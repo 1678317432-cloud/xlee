@@ -1,0 +1,9 @@
+{
+  "spriteSheet": "Resources/UI/Motion/music_global_flow_runtime_sheet.png",
+  "frameWidth": 836,
+  "frameHeight": 470,
+  "frameCount": 60,
+  "columns": 10,
+  "rows": 6,
+  "alphaPremultiplied": false
+}

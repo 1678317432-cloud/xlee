@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="180" viewBox="0 0 560 180" role="img" aria-label="Custom GO option A final refined exclamation energy marks">
+  <defs>
+    <linearGradient id="afrFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4ead2"/>
+      <stop offset="0.50" stop-color="#dfeefa"/>
+      <stop offset="1" stop-color="#cfa55d"/>
+    </linearGradient>
+    <linearGradient id="afrBarFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6e9cd"/>
+      <stop offset="0.48" stop-color="#e4eef2"/>
+      <stop offset="1" stop-color="#caa15a"/>
+    </linearGradient>
+    <filter id="afrGlow" x="-30%" y="-45%" width="160%" height="190%">
+      <feGaussianBlur stdDeviation="3.0" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0.92  0 1 0 0 0.64  0 0 1 0 0.24  0 0 0 0.32 0"/>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="afrBarGlow" x="-95%" y="-42%" width="290%" height="184%">
+      <feGaussianBlur stdDeviation="2.6" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0.86  0 1 0 0 0.62  0 0 1 0 0.28  0 0 0 0.26 0"/>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#afrGlow)" fill="none" stroke="url(#afrFill)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M156 52c-15-13-46-16-67 2-24 20-25 61 0 82 25 21 64 15 82-10V96h-48"/>
+    <path d="M232 64.5c19.4-15.2 52.8-12.8 70.2 5.6 18.1 19.1 17.2 51.8-0.8 69.0-18.8 17.5-51.6 16.6-70.2-2.3-18.1-18.4-17.2-54.0 0.8-72.3z"/>
+  </g>
+  <g filter="url(#afrBarGlow)" fill="url(#afrBarFill)">
+    <rect x="335" y="55" width="9" height="66" rx="4.5" transform="rotate(2 339.5 88)"/>
+    <rect x="363" y="55" width="9" height="66" rx="4.5" transform="rotate(2 367.5 88)"/>
+    <rect x="391" y="55" width="9" height="66" rx="4.5" transform="rotate(2 395.5 88)"/>
+    <circle cx="336" cy="141" r="5.2" opacity="0.82"/>
+    <circle cx="364" cy="141" r="5.2" opacity="0.82"/>
+    <circle cx="392" cy="141" r="5.2" opacity="0.82"/>
+  </g>
+  <g stroke="#ffffff" stroke-opacity="0.20" stroke-width="2" stroke-linecap="round">
+    <path d="M79 47c31-19 76-9 95 20"/>
+    <path d="M236 59.2c18.8-13.4 48.1-11.0 66.1 6.2"/>
+    <path d="M339 58l-2 46"/>
+    <path d="M367 58l-2 46"/>
+    <path d="M395 58l-2 46"/>
+  </g>
+  <g stroke="#03070d" stroke-opacity="0.22" stroke-width="1.6" stroke-linecap="round">
+    <path d="M344 66l-2 46"/>
+    <path d="M372 66l-2 46"/>
+    <path d="M400 66l-2 46"/>
+  </g>
+</svg>

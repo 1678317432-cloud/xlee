@@ -1,0 +1,9 @@
+{
+  "spriteSheet": "Resources/UI/Motion/music_go_orb_flow_sheet.png",
+  "frameWidth": 768,
+  "frameHeight": 768,
+  "frameCount": 60,
+  "columns": 10,
+  "rows": 6,
+  "alphaPremultiplied": false
+}

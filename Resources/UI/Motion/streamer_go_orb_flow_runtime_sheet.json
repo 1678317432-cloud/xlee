@@ -1,0 +1,9 @@
+{
+  "spriteSheet": "Resources/UI/Motion/streamer_go_orb_flow_runtime_sheet.png",
+  "frameWidth": 512,
+  "frameHeight": 512,
+  "frameCount": 60,
+  "columns": 10,
+  "rows": 6,
+  "alphaPremultiplied": false
+}
