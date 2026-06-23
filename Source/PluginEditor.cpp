@@ -18,6 +18,9 @@ constexpr int compactEditorWidth = 1180;
 constexpr int compactEditorHeight = 664;
 constexpr int topStripCropHeight = 24;
 constexpr int compactDefaultHeight = compactEditorHeight - topStripCropHeight;
+constexpr int presetCommandSaveId = 10001;
+constexpr int presetCommandOpenFolderId = 10002;
+constexpr int userPresetItemIdBase = 20000;
 
 juce::String cn(const char* text)
 {
@@ -32,6 +35,35 @@ juce::Colour muted() { return juce::Colour::fromRGB(215, 237, 255); }
 juce::Colour cyberBlue() { return juce::Colour::fromRGB(42, 164, 255); }
 juce::Colour musicGold() { return juce::Colour::fromRGB(255, 203, 86); }
 juce::Colour warmRose() { return juce::Colour::fromRGB(255, 236, 180); }
+
+struct PresetPopupInfo
+{
+    juce::String description;
+    bool special = false;
+};
+
+juce::Colour specialPresetLookAndFeelRed() { return juce::Colour(235, 75, 75); }
+
+PresetPopupInfo findPresetPopupInfo(const juce::String& itemText)
+{
+    const auto matchesPresetName = [&itemText] (const auto& preset)
+    {
+        return itemText == juce::String(preset.displayNameEn)
+            || itemText == juce::String(juce::CharPointer_UTF8(preset.displayNameCn));
+    };
+
+    for (const auto& preset : supervox::core::kStreamerPresets)
+        if (matchesPresetName(preset))
+            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)),
+                     preset.presetCategory == supervox::core::PresetCategory::specialFx };
+
+    for (const auto& preset : supervox::core::kMusicPresets)
+        if (matchesPresetName(preset))
+            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)),
+                     preset.presetCategory == supervox::core::PresetCategory::specialFx };
+
+    return {};
+}
 
 void drawChevronIcon(juce::Graphics& g,
                      juce::Rectangle<float> bounds,
@@ -411,70 +443,6 @@ void drawNineSliceAlphaOverlay(juce::Graphics& g,
 
 }
 
-void SuperVoxAudioProcessorEditor::PresetComboBox::clearPopupItemTexts()
-{
-    popupItemTexts.clear();
-}
-
-void SuperVoxAudioProcessorEditor::PresetComboBox::setPopupItemText(int itemId, const juce::String& text)
-{
-    for (auto& entry : popupItemTexts)
-    {
-        if (entry.first == itemId)
-        {
-            entry.second = text;
-            return;
-        }
-    }
-
-    popupItemTexts.push_back({ itemId, text });
-}
-
-void SuperVoxAudioProcessorEditor::PresetComboBox::showPopup()
-{
-    auto* root = getRootMenu();
-    if (root == nullptr || popupItemTexts.empty())
-    {
-        juce::ComboBox::showPopup();
-        return;
-    }
-
-    std::vector<std::pair<int, juce::String>> originalTexts;
-    originalTexts.reserve(popupItemTexts.size());
-
-    for (const auto& [itemId, popupText] : popupItemTexts)
-    {
-        if (const auto index = indexOfItemId(itemId); index >= 0)
-        {
-            originalTexts.push_back({ itemId, getItemText(index) });
-            for (juce::PopupMenu::MenuItemIterator iterator(*root, true); iterator.next();)
-            {
-                auto& item = iterator.getItem();
-                if (item.itemID == itemId)
-                {
-                    item.text = popupText;
-                    break;
-                }
-            }
-        }
-    }
-
-    juce::ComboBox::showPopup();
-
-    for (const auto& [itemId, originalText] : originalTexts)
-    {
-        for (juce::PopupMenu::MenuItemIterator iterator(*root, true); iterator.next();)
-        {
-            auto& item = iterator.getItem();
-            if (item.itemID == itemId)
-            {
-                item.text = originalText;
-                break;
-            }
-        }
-    }
-}
-
 SuperVoxAudioProcessorEditor::RouteDragHandle::RouteDragHandle(SuperVoxAudioProcessorEditor& ownerIn, int moduleIdIn)
     : owner(ownerIn), moduleId(moduleIdIn)
 {
@@ -779,7 +747,8 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawToggleButton(juce::Gra
 {
     const auto b = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
-    const auto accent = on ? sunsetGold() : sunsetCyan();
+    const auto muteButton = button.getName() == "GLOBAL_MUTE_BUTTON";
+    const auto accent = on ? (muteButton ? juce::Colour::fromRGB(255, 76, 88) : sunsetGold()) : sunsetCyan();
     const auto alpha = on ? 0.48f : shouldDrawButtonAsDown ? 0.36f : shouldDrawButtonAsHighlighted ? 0.30f : 0.20f;
 
     if (button.getName() == "LANGUAGE_SWITCH")
@@ -909,8 +878,8 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::positionComboBoxText(juce:
     label.setFont(getComboBoxFont(box));
     label.setJustificationType(juce::Justification::centred);
     label.setMinimumHorizontalScale(0.96f);
-    label.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(1.0f));
-    label.setColour(juce::Label::textWhenEditingColourId, juce::Colours::white.withAlpha(1.0f));
+    label.setColour(juce::Label::textColourId, box.findColour(juce::ComboBox::textColourId).withAlpha(1.0f));
+    label.setColour(juce::Label::textWhenEditingColourId, box.findColour(juce::ComboBox::textColourId).withAlpha(1.0f));
 }
 
 juce::PopupMenu::Options SuperVoxAudioProcessorEditor::RotaryLookAndFeel::getOptionsForComboBoxPopupMenu(juce::ComboBox& box,
@@ -1026,7 +995,8 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawPopupMenuItem(juce::Gr
     const auto pipe = itemText.indexOfChar('|') >= 0 ? itemText.indexOfChar('|') : itemText.indexOfChar(juce::juce_wchar(0xff5c));
     const auto nameText = pipe >= 0 ? itemText.substring(0, pipe).trim() : itemText;
     const auto detailText = pipe >= 0 ? itemText.substring(pipe + 1).trim() : juce::String();
-    const auto primaryColour = isHighlighted ? findColour(juce::PopupMenu::highlightedTextColourId) : baseText;
+    const auto primaryColour = textColour != nullptr ? baseText
+                                                     : (isHighlighted ? findColour(juce::PopupMenu::highlightedTextColourId) : baseText);
 
     g.setColour(juce::Colours::black.withAlpha(0.32f));
     g.setFont(getPopupMenuFont());
@@ -1057,6 +1027,73 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawPopupMenuItem(juce::Gr
         g.setColour(baseText.withAlpha(0.58f));
         g.strokePath(arrow, juce::PathStrokeType(1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+}
+
+juce::PopupMenu::Options SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::getOptionsForComboBoxPopupMenu(juce::ComboBox& box,
+                                                                                                             juce::Label& label)
+{
+    return RotaryLookAndFeel::getOptionsForComboBoxPopupMenu(box, label)
+        .withStandardItemHeight(42)
+        .withMinimumWidth(box.getWidth() + 34);
+}
+
+void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
+{
+    RotaryLookAndFeel::positionComboBoxText(box, label);
+
+    if (box.getName() != "PRESET_SELECTOR")
+        return;
+
+    const auto info = findPresetPopupInfo(box.getText());
+    const auto colour = info.special ? specialPresetLookAndFeelRed()
+                                     : box.findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
+    label.setColour(juce::Label::textColourId, colour);
+    label.setColour(juce::Label::textWhenEditingColourId, colour);
+}
+
+void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawPopupMenuItem(juce::Graphics& g,
+                                                                            const juce::Rectangle<int>& area,
+                                                                            bool isSeparator,
+                                                                            bool isActive,
+                                                                            bool isHighlighted,
+                                                                            bool isTicked,
+                                                                            bool hasSubMenu,
+                                                                            const juce::String& itemText,
+                                                                            const juce::String& shortcutKeyText,
+                                                                            const juce::Drawable* icon,
+                                                                            const juce::Colour* textColour)
+{
+    const auto info = findPresetPopupInfo(itemText);
+    const auto renderedText = info.description.isNotEmpty() ? itemText + " | " + info.description : itemText;
+    const auto specialColour = specialPresetLookAndFeelRed();
+    RotaryLookAndFeel::drawPopupMenuItem(g,
+                                         area,
+                                         isSeparator,
+                                         isActive,
+                                         isHighlighted,
+                                         isTicked,
+                                         hasSubMenu,
+                                         renderedText,
+                                         shortcutKeyText,
+                                         icon,
+                                         info.special ? &specialColour : textColour);
+}
+
+void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& label)
+{
+    if (auto* parentCombo = dynamic_cast<juce::ComboBox*>(label.getParentComponent()))
+    {
+        if (parentCombo->getName() == "PRESET_SELECTOR")
+        {
+            const auto info = findPresetPopupInfo(parentCombo->getText());
+            const auto colour = info.special ? specialPresetLookAndFeelRed()
+                                             : parentCombo->findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
+            label.setColour(juce::Label::textColourId, colour);
+            label.setColour(juce::Label::textWhenEditingColourId, colour);
+        }
+    }
+
+    RotaryLookAndFeel::drawLabel(g, label);
 }
 
 juce::Font SuperVoxAudioProcessorEditor::RotaryLookAndFeel::getPopupMenuFont()
@@ -1131,7 +1168,7 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawLabel(juce::Graphics& 
         g.drawFittedText(label.getText(), textArea.translated(0, 1), label.getJustificationType(), 1, 0.92f);
     }
 
-    g.setColour((isTopSelectorLabel ? juce::Colours::white : label.findColour(juce::Label::textColourId))
+    g.setColour((isTopSelectorLabel ? label.findColour(juce::Label::textColourId) : label.findColour(juce::Label::textColourId))
                     .withAlpha(isTopSelectorLabel ? 1.0f : (isValueCapsule ? 0.91f : 0.72f)));
     g.setFont(getLabelFont(label));
     g.drawFittedText(label.getText(), textArea, label.getJustificationType(), 1, isValueCapsule ? 0.96f : 0.92f);
@@ -1204,6 +1241,7 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
       outputGainAttachment(voxProcessor.getApvts(), supervox::params::OUTPUT_GAIN_DB, outputGainSlider),
       advancedInputGainAttachment(voxProcessor.getApvts(), supervox::params::INPUT_GAIN_DB, advancedInputGainSlider),
       advancedOutputGainAttachment(voxProcessor.getApvts(), supervox::params::OUTPUT_GAIN_DB, advancedOutputGainSlider),
+      globalMuteAttachment(voxProcessor.getApvts(), supervox::params::GLOBAL_INPUT_MUTE, globalMuteButton),
       delayModeAttachment(voxProcessor.getApvts(), supervox::params::DELAY_MODE, delayModeSelector),
       spaceRoutingAttachment(voxProcessor.getApvts(), supervox::params::SPACE_ROUTING, spaceRoutingSelector),
       delayLeftDivisionAttachment(voxProcessor.getApvts(), supervox::params::DELAY_LEFT_DIVISION, delayLeftDivisionSelector),
@@ -1296,6 +1334,21 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
 
 SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
 {
+    isDestroying = true;
+    stopTimer();
+    cancelPendingUpdate();
+    clearPendingPresetAction();
+    modeSelector.hidePopup();
+    presetSelector.hidePopup();
+    modeSelector.onChange = nullptr;
+    presetSelector.onChange = nullptr;
+    advancedButton.onClick = nullptr;
+    backButton.onClick = nullptr;
+    tubeMod1Button.onClick = nullptr;
+    tubeMod2Button.onClick = nullptr;
+    delayBpmSyncButton.onClick = nullptr;
+    tapTempoButton.onClick = nullptr;
+    presetSelector.setLookAndFeel(nullptr);
     goSlider.removeMouseListener(this);
     goSlider.setLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
@@ -1307,26 +1360,51 @@ void SuperVoxAudioProcessorEditor::configureMainControls()
     styleCombo(presetSelector);
     modeSelector.setName("MODE_SELECTOR");
     presetSelector.setName("PRESET_SELECTOR");
+    presetSelector.setLookAndFeel(&safePresetLookAndFeel);
     modeSelector.setColour(juce::ComboBox::textColourId, juce::Colours::white.withAlpha(1.0f));
-    presetSelector.setColour(juce::ComboBox::textColourId, juce::Colours::white.withAlpha(1.0f));
     modeSelector.onChange = [this]
     {
-        if (suppressPresetCallbacks)
+        if (suppressPresetCallbacks || isDestroying)
             return;
 
-        const auto preserveLanguageCn = isChinese();
         const auto modeIndex = juce::jlimit(0, 1, modeSelector.getSelectedId() - 1);
-        voxProcessor.switchToMode(modeIndex);
-        setPlainParameter(voxProcessor.getApvts(), supervox::params::LANGUAGE_CN, preserveLanguageCn ? 1.0f : 0.0f);
-        rebuildPresetChoices();
-        refreshAfterPresetLoad();
+        queuePresetAction({ PendingPresetActionType::switchMode,
+                            modeSelector.getSelectedId(),
+                            0,
+                            modeIndex,
+                            isChinese() });
     };
     presetSelector.onChange = [this]
     {
-        if (suppressPresetCallbacks)
+        if (suppressPresetCallbacks || isDestroying)
             return;
 
-        handlePresetMenuSelection(presetSelector.getSelectedId());
+        const auto selectedId = presetSelector.getSelectedId();
+        const auto modeIndex = juce::jmax(0, modeSelector.getSelectedId() - 1);
+        if (selectedId == presetCommandSaveId)
+        {
+            queuePresetAction({ PendingPresetActionType::saveUserPreset, selectedId, 0, modeIndex, isChinese() });
+        }
+        else if (selectedId == presetCommandOpenFolderId)
+        {
+            queuePresetAction({ PendingPresetActionType::openPresetFolder, selectedId, 0, modeIndex, isChinese() });
+        }
+        else if (selectedId >= userPresetItemIdBase)
+        {
+            queuePresetAction({ PendingPresetActionType::selectUserPreset,
+                                selectedId,
+                                selectedId - userPresetItemIdBase,
+                                modeIndex,
+                                isChinese() });
+        }
+        else
+        {
+            queuePresetAction({ PendingPresetActionType::selectFactoryPreset,
+                                selectedId,
+                                selectedId - 1,
+                                modeIndex,
+                                isChinese() });
+        }
     };
 
     styleCombo(delayModeSelector);
@@ -1347,6 +1425,9 @@ void SuperVoxAudioProcessorEditor::configureMainControls()
     advancedButton.setName("ADVANCED_NAV");
     styleButton(backButton);
     backButton.setName("BACK_NAV");
+    styleButton(globalMuteButton);
+    globalMuteButton.setName("GLOBAL_MUTE_BUTTON");
+    globalMuteButton.setClickingTogglesState(true);
     advancedButton.onClick = [this]
     {
         isAdvancedView = true;
@@ -1390,10 +1471,11 @@ void SuperVoxAudioProcessorEditor::configureMainControls()
     for (auto* c : { static_cast<juce::Component*>(&modeSelector), static_cast<juce::Component*>(&presetSelector),
                      static_cast<juce::Component*>(&beastModeButton),
                      static_cast<juce::Component*>(&languageButton), static_cast<juce::Component*>(&advancedButton),
-                     static_cast<juce::Component*>(&goSlider), static_cast<juce::Component*>(&spaceMiniSlider),
-                     static_cast<juce::Component*>(&inputGainSlider), static_cast<juce::Component*>(&outputGainSlider),
-                     static_cast<juce::Component*>(&goValueLabel), static_cast<juce::Component*>(&inputLevelLabel),
-                     static_cast<juce::Component*>(&outputLevelLabel) })
+	                     static_cast<juce::Component*>(&goSlider), static_cast<juce::Component*>(&spaceMiniSlider),
+	                     static_cast<juce::Component*>(&inputGainSlider), static_cast<juce::Component*>(&outputGainSlider),
+                         static_cast<juce::Component*>(&globalMuteButton),
+	                     static_cast<juce::Component*>(&goValueLabel), static_cast<juce::Component*>(&inputLevelLabel),
+	                     static_cast<juce::Component*>(&outputLevelLabel) })
     {
         addAndMakeVisible(c);
         mainViewComponents.push_back(c);
@@ -1874,6 +1956,7 @@ void SuperVoxAudioProcessorEditor::resized()
     inputLevelLabel.setBounds(layout.inputLabel);
     outputGainSlider.setBounds(layout.outputSlider);
     outputLevelLabel.setBounds(layout.outputLabel);
+    globalMuteButton.setBounds(layout.globalMuteButton);
 
     if (layer2Labels.size() < 39)
         return;
@@ -2111,6 +2194,9 @@ void SuperVoxAudioProcessorEditor::advanceMotionFoundation(float rmsTarget, floa
 
 void SuperVoxAudioProcessorEditor::timerCallback()
 {
+    if (isDestroying)
+        return;
+
     const auto meterDb = juce::jmax(voxProcessor.getInputMeterDb(), voxProcessor.getOutputMeterDb());
     const auto peakDb = juce::jmax(voxProcessor.getInputPeakDb(), voxProcessor.getOutputPeakDb());
     const auto rmsTarget = juce::jlimit(0.0f, 1.0f, (meterDb + 60.0f) / 42.0f);
@@ -2231,8 +2317,136 @@ void SuperVoxAudioProcessorEditor::itemDropped(const juce::DragAndDropTarget::So
     repaint();
 }
 
+void SuperVoxAudioProcessorEditor::clearPendingPresetAction() noexcept
+{
+    pendingPresetAction = {};
+    hasPendingPresetAction = false;
+}
+
+void SuperVoxAudioProcessorEditor::queuePresetAction(PendingPresetAction action)
+{
+    if (isDestroying)
+        return;
+
+    pendingPresetAction = action;
+    hasPendingPresetAction = action.type != PendingPresetActionType::none;
+    triggerAsyncUpdate();
+}
+
+void SuperVoxAudioProcessorEditor::handleAsyncUpdate()
+{
+    if (isDestroying)
+        return;
+
+    if (hasPendingPresetAction)
+    {
+        const auto action = pendingPresetAction;
+        clearPendingPresetAction();
+
+        const juce::ScopedValueSetter<bool> actionGuard(presetActionExecuting, true);
+        executePendingPresetAction(action);
+    }
+
+    flushDeferredUiRefresh();
+}
+
+bool SuperVoxAudioProcessorEditor::canRefreshUiImmediately() const noexcept
+{
+    return ! isDestroying && ! presetActionExecuting;
+}
+
+void SuperVoxAudioProcessorEditor::requestPresetChoicesRebuild()
+{
+    presetMenuRebuildPending = true;
+    if (canRefreshUiImmediately())
+        triggerAsyncUpdate();
+}
+
+void SuperVoxAudioProcessorEditor::requestLocalizedChoicesRebuild()
+{
+    localizedChoicesRebuildPending = true;
+    if (canRefreshUiImmediately())
+        triggerAsyncUpdate();
+}
+
+void SuperVoxAudioProcessorEditor::requestControlsRefresh()
+{
+    controlsRefreshPending = true;
+    repaintRefreshPending = true;
+    if (canRefreshUiImmediately())
+        triggerAsyncUpdate();
+}
+
+void SuperVoxAudioProcessorEditor::flushDeferredUiRefresh()
+{
+    if (! canRefreshUiImmediately())
+        return;
+
+    if (localizedChoicesRebuildPending)
+    {
+        localizedChoicesRebuildPending = false;
+        presetMenuRebuildPending = false;
+        rebuildLocalizedChoicesNow();
+    }
+    else if (presetMenuRebuildPending)
+    {
+        presetMenuRebuildPending = false;
+        rebuildPresetChoicesNow();
+    }
+
+    if (controlsRefreshPending)
+    {
+        controlsRefreshPending = false;
+        refreshControlsFromApvtsNow();
+    }
+
+    if (repaintRefreshPending)
+    {
+        repaintRefreshPending = false;
+        updateLanguageText();
+        resized();
+        repaint();
+    }
+}
+
+void SuperVoxAudioProcessorEditor::executePendingPresetAction(const PendingPresetAction& action)
+{
+    if (isDestroying)
+        return;
+
+    switch (action.type)
+    {
+        case PendingPresetActionType::switchMode:
+        {
+            voxProcessor.switchToMode(action.modeIndex);
+            setPlainParameter(voxProcessor.getApvts(), supervox::params::LANGUAGE_CN, action.preserveLanguageCn ? 1.0f : 0.0f);
+            requestPresetChoicesRebuild();
+            requestControlsRefresh();
+            break;
+        }
+        case PendingPresetActionType::saveUserPreset:
+            presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
+            promptAndSaveUserPreset();
+            break;
+        case PendingPresetActionType::openPresetFolder:
+            presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
+            openCurrentUserPresetFolder();
+            break;
+        case PendingPresetActionType::selectUserPreset:
+        case PendingPresetActionType::selectFactoryPreset:
+            handlePresetMenuSelection(action.selectedId);
+            break;
+        case PendingPresetActionType::none:
+        default:
+            break;
+    }
+}
+
 void SuperVoxAudioProcessorEditor::updateLanguageText()
 {
+    if (isDestroying)
+        return;
+
     const auto zh = isChinese();
     const auto popupAccent = getModeAccent();
     const auto accent = getModeAccent();
@@ -2260,7 +2474,7 @@ void SuperVoxAudioProcessorEditor::updateLanguageText()
     if (zh != lastLanguageState)
     {
         lastLanguageState = zh;
-        rebuildLocalizedChoices();
+        requestLocalizedChoicesRebuild();
     }
 
     beastModeButton.setButtonText(beastModeButton.getToggleState()
@@ -2277,6 +2491,7 @@ void SuperVoxAudioProcessorEditor::updateLanguageText()
     reverbSmartButton.setButtonText(getText("Smart", reinterpret_cast<const char*>(u8"智能")));
     delaySmartButton.setButtonText(getText("Smart", reinterpret_cast<const char*>(u8"智能")));
     delayBpmSyncButton.setButtonText(getText("BPM Sync", reinterpret_cast<const char*>(u8"BPM同步")));
+    globalMuteButton.setButtonText(getText("Mute", reinterpret_cast<const char*>(u8"静音")));
     tubeMod1Button.setButtonText(getText("Mic Warmth", reinterpret_cast<const char*>(u8"麦克风暖味")));
     tubeMod2Button.setButtonText(getText("Crush Route", reinterpret_cast<const char*>(u8"压碎路由")));
     if (auto* tubeRoute = voxProcessor.getApvts().getRawParameterValue(supervox::params::TUBE_MOD2))
@@ -2292,6 +2507,17 @@ void SuperVoxAudioProcessorEditor::updateLanguageText()
 }
 
 void SuperVoxAudioProcessorEditor::rebuildLocalizedChoices()
+{
+    if (! canRefreshUiImmediately())
+    {
+        requestLocalizedChoicesRebuild();
+        return;
+    }
+
+    rebuildLocalizedChoicesNow();
+}
+
+void SuperVoxAudioProcessorEditor::rebuildLocalizedChoicesNow()
 {
     const juce::ScopedValueSetter<bool> callbackGuard(suppressPresetCallbacks, true);
     auto getParameterChoiceId = [this] (const char* parameterId, int fallbackId)
@@ -2322,7 +2548,7 @@ void SuperVoxAudioProcessorEditor::rebuildLocalizedChoices()
     modeSelector.addItem(getText("Streamer Mode", reinterpret_cast<const char*>(u8"主播模式")), 1);
     modeSelector.addItem(getText("Music Mode", reinterpret_cast<const char*>(u8"音乐模式")), 2);
     modeSelector.setSelectedId(juce::jlimit(1, 2, modeId > 0 ? modeId : 1), juce::dontSendNotification);
-    rebuildPresetChoices();
+    rebuildPresetChoicesNow();
 
     delayModeSelector.clear(juce::dontSendNotification);
     delayModeSelector.addItem(getText("Ping-Pong", reinterpret_cast<const char*>(u8"乒乓延迟")), 1);
@@ -2353,26 +2579,43 @@ void SuperVoxAudioProcessorEditor::rebuildLocalizedChoices()
 
 void SuperVoxAudioProcessorEditor::rebuildPresetChoices()
 {
+    if (! canRefreshUiImmediately())
+    {
+        requestPresetChoicesRebuild();
+        return;
+    }
+
+    rebuildPresetChoicesNow();
+}
+
+void SuperVoxAudioProcessorEditor::rebuildPresetChoicesNow()
+{
     const auto folderIndex = juce::jmax(0, modeSelector.getSelectedId() - 1);
     const auto& folder = supervox::core::getFolderByIndex(folderIndex);
     userPresetEntries = voxProcessor.getUserPresetsForMode(folderIndex);
+    auto& selectedUserPresetName = selectedUserPresetNameByMode[static_cast<std::size_t>(juce::jlimit(0, 1, folderIndex))];
+    selectedUserPresetName = voxProcessor.getCurrentUserPresetNameForMode(folderIndex);
 
-    auto factoryId = 100;
+    auto factoryId = 1;
     if (auto* preset = voxProcessor.getApvts().getRawParameterValue(supervox::params::PRESET_SELECT))
         factoryId += static_cast<int>(preset->load(std::memory_order_relaxed) + 0.5f);
 
     presetSelector.clear(juce::dontSendNotification);
-    presetSelector.clearPopupItemTexts();
-    presetSelector.addItem(getText("Save Current As User Preset...", reinterpret_cast<const char*>(u8"保存当前为我的预制...")), 1);
-    presetSelector.addItem(getText("Open Preset Folder...", reinterpret_cast<const char*>(u8"打开预设文件夹...")), 2);
+
+    const auto saveLabel = getText("Save Current As User Preset...", reinterpret_cast<const char*>(u8"保存当前为我的预制..."));
+    const auto openLabel = getText("Open Preset Folder...", reinterpret_cast<const char*>(u8"打开预设文件夹..."));
+    presetSelector.addItem(saveLabel, presetCommandSaveId);
+    presetSelector.addItem(openLabel, presetCommandOpenFolderId);
     presetSelector.addSeparator();
     presetSelector.addSectionHeading(getText("Factory Presets", reinterpret_cast<const char*>(u8"官方预制")));
     for (std::size_t i = 0; i < folder.presetCount; ++i)
     {
         const auto& preset = folder.presets[i];
-        const auto itemId = static_cast<int>(i) + 100;
+        if (! preset.visibleInPresetMenu)
+            continue;
+
+        const auto itemId = static_cast<int>(i) + 1;
         presetSelector.addItem(getPresetDisplayText(preset), itemId);
-        presetSelector.setPopupItemText(itemId, getPresetMenuText(preset));
     }
 
     if (! userPresetEntries.isEmpty())
@@ -2380,19 +2623,40 @@ void SuperVoxAudioProcessorEditor::rebuildPresetChoices()
         presetSelector.addSeparator();
         presetSelector.addSectionHeading(getText("User Presets", reinterpret_cast<const char*>(u8"我的预制")));
         for (int i = 0; i < userPresetEntries.size(); ++i)
-            presetSelector.addItem(userPresetEntries.getReference(i).name, 1000 + i);
+        {
+            const auto name = userPresetEntries.getReference(i).name;
+            const auto itemId = userPresetItemIdBase + i;
+            presetSelector.addItem(name, itemId);
+        }
     }
 
-    const auto maxFactoryId = static_cast<int>(folder.presetCount > 0 ? folder.presetCount - 1 : 0) + 100;
+    const auto maxFactoryId = static_cast<int>(folder.presetCount);
+    auto firstVisibleFactoryId = 1;
+    for (std::size_t i = 0; i < folder.presetCount; ++i)
+    {
+        if (folder.presets[i].visibleInPresetMenu)
+        {
+            firstVisibleFactoryId = static_cast<int>(i) + 1;
+            break;
+        }
+    }
+
+    const auto isVisibleFactoryId = [&folder] (int itemId)
+    {
+        const auto presetIndex = itemId - 1;
+        return presetIndex >= 0
+            && presetIndex < static_cast<int>(folder.presetCount)
+            && folder.presets[static_cast<std::size_t>(presetIndex)].visibleInPresetMenu;
+    };
+
     auto selectedId = 0;
-    auto& selectedUserPresetName = selectedUserPresetNameByMode[static_cast<std::size_t>(juce::jlimit(0, 1, folderIndex))];
     if (selectedUserPresetName.isNotEmpty())
     {
         for (int i = 0; i < userPresetEntries.size(); ++i)
         {
             if (userPresetEntries.getReference(i).name == selectedUserPresetName)
             {
-                selectedId = 1000 + i;
+                selectedId = userPresetItemIdBase + i;
                 break;
             }
         }
@@ -2401,32 +2665,35 @@ void SuperVoxAudioProcessorEditor::rebuildPresetChoices()
     if (selectedId == 0)
     {
         selectedUserPresetName.clear();
-        selectedId = juce::jlimit(100, maxFactoryId, factoryId);
+        selectedId = juce::jlimit(1, maxFactoryId, factoryId);
+        if (! isVisibleFactoryId(selectedId))
+            selectedId = firstVisibleFactoryId;
     }
 
     lastPresetSelectorId = selectedId;
     presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
+    presetSelector.repaint();
 }
 
 void SuperVoxAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
 {
-    if (selectedId == 1)
+    if (selectedId == presetCommandSaveId)
     {
         presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
         promptAndSaveUserPreset();
         return;
     }
 
-    if (selectedId == 2)
+    if (selectedId == presetCommandOpenFolderId)
     {
         presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
         openCurrentUserPresetFolder();
         return;
     }
 
-    if (selectedId >= 1000)
+    if (selectedId >= userPresetItemIdBase)
     {
-        const auto userIndex = selectedId - 1000;
+        const auto userIndex = selectedId - userPresetItemIdBase;
         if (userIndex >= 0 && userIndex < userPresetEntries.size())
         {
             const auto preserveLanguageCn = isChinese();
@@ -2438,6 +2705,7 @@ void SuperVoxAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
                 selectedUserPresetNameByMode[static_cast<std::size_t>(userMode)] = userPresetEntries.getReference(userIndex).name;
                 lastPresetSelectorId = selectedId;
                 presetSelector.setSelectedId(selectedId, juce::dontSendNotification);
+                presetSelector.repaint();
                 refreshAfterPresetLoad();
                 return;
             }
@@ -2451,9 +2719,19 @@ void SuperVoxAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
         return;
     }
 
-    if (selectedId >= 100)
+    if (selectedId >= 1)
     {
-        const auto factoryIndex = selectedId - 100;
+        const auto factoryIndex = selectedId - 1;
+        const auto folderIndex = juce::jmax(0, modeSelector.getSelectedId() - 1);
+        const auto& folder = supervox::core::getFolderByIndex(folderIndex);
+        if (factoryIndex < 0
+            || factoryIndex >= static_cast<int>(folder.presetCount)
+            || ! folder.presets[static_cast<std::size_t>(factoryIndex)].visibleInPresetMenu)
+        {
+            presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
+            return;
+        }
+
         const auto preserveLanguageCn = isChinese();
         setPlainParameter(voxProcessor.getApvts(), supervox::params::PRESET_SELECT, static_cast<float>(factoryIndex));
         voxProcessor.applyCurrentPresetToParameters();
@@ -2461,6 +2739,7 @@ void SuperVoxAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
         const auto modeIndex = juce::jlimit(0, 1, modeSelector.getSelectedId() - 1);
         selectedUserPresetNameByMode[static_cast<std::size_t>(modeIndex)].clear();
         lastPresetSelectorId = selectedId;
+        presetSelector.repaint();
         refreshAfterPresetLoad();
         return;
     }
@@ -2470,6 +2749,7 @@ void SuperVoxAudioProcessorEditor::handlePresetMenuSelection(int selectedId)
 
 void SuperVoxAudioProcessorEditor::promptAndSaveUserPreset()
 {
+    juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
     auto alert = std::make_unique<juce::AlertWindow>("Save User Preset",
                                                     "Enter a name for the current Super Vox settings.",
                                                     juce::AlertWindow::NoIcon,
@@ -2480,9 +2760,12 @@ void SuperVoxAudioProcessorEditor::promptAndSaveUserPreset()
 
     auto* alertPtr = alert.get();
     alert->enterModalState(true,
-        juce::ModalCallbackFunction::create([this, alertPtr] (int result)
+        juce::ModalCallbackFunction::create([safeThis, alertPtr] (int result)
         {
             std::unique_ptr<juce::AlertWindow> ownedAlert(alertPtr);
+            if (safeThis == nullptr)
+                return;
+
             if (result != 1)
                 return;
 
@@ -2490,8 +2773,8 @@ void SuperVoxAudioProcessorEditor::promptAndSaveUserPreset()
             if (requestedName.isEmpty())
                 return;
 
-            const auto modeIndex = juce::jmax(0, modeSelector.getSelectedId() - 1);
-            saveUserPresetWithName(requestedName, modeIndex, false);
+            const auto modeIndex = juce::jmax(0, safeThis->modeSelector.getSelectedId() - 1);
+            safeThis->saveUserPresetWithName(requestedName, modeIndex, false);
         }),
         false);
     alert.release();
@@ -2503,16 +2786,17 @@ void SuperVoxAudioProcessorEditor::saveUserPresetWithName(const juce::String& re
 {
     if (! allowOverwrite && voxProcessor.userPresetNameExists(requestedName, modeIndex))
     {
+        juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
         juce::AlertWindow::showOkCancelBox(juce::AlertWindow::WarningIcon,
                                            "Super Vox",
                                            "A preset with this name already exists. Replace it?",
                                            "Replace",
                                            "Cancel / Rename",
                                            this,
-                                           juce::ModalCallbackFunction::create([this, requestedName, modeIndex] (int result)
+                                           juce::ModalCallbackFunction::create([safeThis, requestedName, modeIndex] (int result)
                                            {
-                                               if (result == 1)
-                                                   saveUserPresetWithName(requestedName, modeIndex, true);
+                                               if (result == 1 && safeThis != nullptr)
+                                                   safeThis->saveUserPresetWithName(requestedName, modeIndex, true);
                                            }));
         return;
     }
@@ -2529,13 +2813,15 @@ void SuperVoxAudioProcessorEditor::saveUserPresetWithName(const juce::String& re
 
     const juce::ScopedValueSetter<bool> guard(suppressPresetCallbacks, true);
     selectedUserPresetNameByMode[static_cast<std::size_t>(modeIndex == 1 ? 1 : 0)] = savedName;
+    voxProcessor.markCurrentUserPresetSelection(modeIndex, savedName);
     rebuildPresetChoices();
     for (int i = 0; i < userPresetEntries.size(); ++i)
     {
         if (userPresetEntries.getReference(i).name == savedName)
         {
-            lastPresetSelectorId = 1000 + i;
+            lastPresetSelectorId = userPresetItemIdBase + i;
             presetSelector.setSelectedId(lastPresetSelectorId, juce::dontSendNotification);
+            presetSelector.repaint();
             break;
         }
     }
@@ -2557,6 +2843,17 @@ void SuperVoxAudioProcessorEditor::openCurrentUserPresetFolder()
 }
 
 void SuperVoxAudioProcessorEditor::refreshControlsFromApvts()
+{
+    if (! canRefreshUiImmediately())
+    {
+        requestControlsRefresh();
+        return;
+    }
+
+    refreshControlsFromApvtsNow();
+}
+
+void SuperVoxAudioProcessorEditor::refreshControlsFromApvtsNow()
 {
     const juce::ScopedValueSetter<bool> callbackGuard(suppressPresetCallbacks, true);
     auto choiceId = [this] (const char* parameterId, int fallbackId)
@@ -2590,7 +2887,18 @@ void SuperVoxAudioProcessorEditor::refreshControlsFromApvts()
 
 void SuperVoxAudioProcessorEditor::refreshAfterPresetLoad()
 {
-    refreshControlsFromApvts();
+    if (! canRefreshUiImmediately())
+    {
+        requestControlsRefresh();
+        return;
+    }
+
+    refreshAfterPresetLoadNow();
+}
+
+void SuperVoxAudioProcessorEditor::refreshAfterPresetLoadNow()
+{
+    refreshControlsFromApvtsNow();
     updateLanguageText();
     resized();
     repaint();
@@ -3090,6 +3398,7 @@ SuperVoxAudioProcessorEditor::TargetLayout SuperVoxAudioProcessorEditor::getTarg
                                                      juce::roundToInt(canvas.getHeight() * 0.041f));
     layout.outputLabel = layout.outputCard.reduced(juce::roundToInt(canvas.getWidth() * 0.024f),
                                                     juce::roundToInt(canvas.getHeight() * 0.006f)).removeFromBottom(juce::roundToInt(canvas.getHeight() * 0.026f));
+    layout.globalMuteButton = scaleRect(canvas, 0.438f, 0.780f, 0.124f, 0.052f);
 
     layout.advancedPanel = scaleRect(canvas, 0.010f, 0.030f, 0.980f, 0.925f);
     layout.advancedTitleRow = scaleRect(canvas, 0.036f, 0.052f, 0.928f, 0.058f);
@@ -3171,23 +3480,6 @@ bool SuperVoxAudioProcessorEditor::isChinese() const
 juce::String SuperVoxAudioProcessorEditor::getText(const char* enText, const char* cnText) const
 {
     return isChinese() ? juce::String(juce::CharPointer_UTF8(cnText)) : juce::String(enText);
-}
-
-juce::String SuperVoxAudioProcessorEditor::getPresetMenuText(const supervox::core::SuperVoxPreset& preset) const
-{
-    if (isChinese())
-    {
-        const auto separator = juce::String(juce::CharPointer_UTF8(reinterpret_cast<const char*>(u8"｜")));
-        return juce::String(juce::CharPointer_UTF8(preset.displayNameCn))
-            + separator
-            + juce::String(juce::CharPointer_UTF8(preset.suitabilityCn))
-            + separator
-            + juce::String(juce::CharPointer_UTF8(preset.descriptionCn));
-    }
-
-    return juce::String(preset.displayNameEn)
-        + " | " + juce::String(preset.suitabilityEn)
-        + " | " + juce::String(preset.descriptionEn);
 }
 
 juce::String SuperVoxAudioProcessorEditor::getPresetDisplayText(const supervox::core::SuperVoxPreset& preset) const

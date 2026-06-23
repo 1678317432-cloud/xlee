@@ -1,0 +1,30 @@
+{
+  "input_dir":"Tests/V2_A2B_UserAudio/Input",
+  "renders":[
+    {"file":"Rendered/music_drop_main_vocal_yongyuan__BASELINE_TARGET_MODULES_OFF.wav","variant":"BASELINE_TARGET_MODULES_OFF"},
+    {"file":"Rendered/music_drop_main_vocal_yongyuan__A3_EQ_ONLY.wav","variant":"A3_EQ_ONLY"},
+    {"file":"Rendered/music_drop_main_vocal_yongyuan__A3_COMP_ONLY.wav","variant":"A3_COMP_ONLY"},
+    {"file":"Rendered/music_drop_main_vocal_yongyuan__A3_TAPE_ONLY.wav","variant":"A3_TAPE_ONLY"},
+    {"file":"Rendered/music_drop_main_vocal_yongyuan__A3_ALL_THREE.wav","variant":"A3_ALL_THREE"},
+    {"file":"Rendered/music_main_voice_yongsheng__BASELINE_TARGET_MODULES_OFF.wav","variant":"BASELINE_TARGET_MODULES_OFF"},
+    {"file":"Rendered/music_main_voice_yongsheng__A3_EQ_ONLY.wav","variant":"A3_EQ_ONLY"},
+    {"file":"Rendered/music_main_voice_yongsheng__A3_COMP_ONLY.wav","variant":"A3_COMP_ONLY"},
+    {"file":"Rendered/music_main_voice_yongsheng__A3_TAPE_ONLY.wav","variant":"A3_TAPE_ONLY"},
+    {"file":"Rendered/music_main_voice_yongsheng__A3_ALL_THREE.wav","variant":"A3_ALL_THREE"},
+    {"file":"Rendered/music_unfixed_zhi_ai_yu_shi__BASELINE_TARGET_MODULES_OFF.wav","variant":"BASELINE_TARGET_MODULES_OFF"},
+    {"file":"Rendered/music_unfixed_zhi_ai_yu_shi__A3_EQ_ONLY.wav","variant":"A3_EQ_ONLY"},
+    {"file":"Rendered/music_unfixed_zhi_ai_yu_shi__A3_COMP_ONLY.wav","variant":"A3_COMP_ONLY"},
+    {"file":"Rendered/music_unfixed_zhi_ai_yu_shi__A3_TAPE_ONLY.wav","variant":"A3_TAPE_ONLY"},
+    {"file":"Rendered/music_unfixed_zhi_ai_yu_shi__A3_ALL_THREE.wav","variant":"A3_ALL_THREE"},
+    {"file":"Rendered/streamer_clean_dry_2_gansheng__BASELINE_TARGET_MODULES_OFF.wav","variant":"BASELINE_TARGET_MODULES_OFF"},
+    {"file":"Rendered/streamer_clean_dry_2_gansheng__A3_EQ_ONLY.wav","variant":"A3_EQ_ONLY"},
+    {"file":"Rendered/streamer_clean_dry_2_gansheng__A3_COMP_ONLY.wav","variant":"A3_COMP_ONLY"},
+    {"file":"Rendered/streamer_clean_dry_2_gansheng__A3_TAPE_ONLY.wav","variant":"A3_TAPE_ONLY"},
+    {"file":"Rendered/streamer_clean_dry_2_gansheng__A3_ALL_THREE.wav","variant":"A3_ALL_THREE"},
+    {"file":"Rendered/streamer_demo_vv_demo__BASELINE_TARGET_MODULES_OFF.wav","variant":"BASELINE_TARGET_MODULES_OFF"},
+    {"file":"Rendered/streamer_demo_vv_demo__A3_EQ_ONLY.wav","variant":"A3_EQ_ONLY"},
+    {"file":"Rendered/streamer_demo_vv_demo__A3_COMP_ONLY.wav","variant":"A3_COMP_ONLY"},
+    {"file":"Rendered/streamer_demo_vv_demo__A3_TAPE_ONLY.wav","variant":"A3_TAPE_ONLY"},
+    {"file":"Rendered/streamer_demo_vv_demo__A3_ALL_THREE.wav","variant":"A3_ALL_THREE"}
+  ]
+}

@@ -55,6 +55,9 @@ public:
                                juce::String& errorMessage,
                                bool allowOverwrite = false);
     bool loadUserPreset(const UserPresetInfo& preset, juce::String& errorMessage);
+    juce::String getCurrentUserPresetNameForMode(int modeIndex) const;
+    void markCurrentUserPresetSelection(int modeIndex, const juce::String& presetName);
+    void markCurrentFactoryPresetSelection(int modeIndex, int factoryIndex);
     juce::File getUserPresetRootDirectory() const;
     float getInputMeterDb() const noexcept { return inputMeterDb.load(std::memory_order_relaxed); }
     float getInputPeakDb() const noexcept { return inputPeakDb.load(std::memory_order_relaxed); }
@@ -74,10 +77,16 @@ private:
     void captureModeState(int modeIndex);
     void restoreModeState(int modeIndex);
     void syncModeMemoryFromCurrentState();
+    void sanitizePresetSelectionState();
+    void setCurrentModePresetSelection(int modeIndex, const juce::String& userPresetName);
+    juce::Array<UserPresetInfo> scanUserPresetsForMode(int modeIndex) const;
+    void invalidateUserPresetCacheForMode(int modeIndex) const noexcept;
     void applySmoothedTrim(juce::AudioBuffer<float>& buffer,
                            int numChannels,
                            juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>& smoother,
                            float gainDb) noexcept;
+    void captureInputMeter(const juce::AudioBuffer<float>& buffer, int inputChannels) noexcept;
+    void applyGlobalInputMute(juce::AudioBuffer<float>& buffer, int numChannels, bool muted) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
     supervox::params::ParameterHandles parameterHandles;
@@ -94,8 +103,11 @@ private:
     std::atomic<bool> hostTempoAvailable { false };
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGainSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> globalInputMuteSmoothed;
     std::array<juce::ValueTree, 2> modeWorkingStates;
     std::array<bool, 2> modeWorkingStateValid { false, false };
+    mutable std::array<juce::Array<UserPresetInfo>, 2> userPresetCache;
+    mutable std::array<bool, 2> userPresetCacheValid { false, false };
     int activeModeIndex = 0;
     enum class InputChannelLock { unknown, leftOnlyMic, rightOnlyMic, trueStereo };
     InputChannelLock inputChannelLock = InputChannelLock::unknown;

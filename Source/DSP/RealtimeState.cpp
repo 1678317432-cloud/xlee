@@ -27,6 +27,15 @@ SmartMicLevel::Profile loadSmartMicProfile(std::atomic<float>* value, SmartMicLe
     const auto index = juce::jlimit(0, 4, static_cast<int>(value->load(std::memory_order_relaxed) + 0.5f));
     return static_cast<SmartMicLevel::Profile>(index);
 }
+
+core::SpecialFxType loadSpecialFxType(std::atomic<float>* value, core::SpecialFxType fallback) noexcept
+{
+    if (value == nullptr)
+        return fallback;
+
+    const auto index = juce::jlimit(0, 6, static_cast<int>(value->load(std::memory_order_relaxed) + 0.5f));
+    return static_cast<core::SpecialFxType>(index);
+}
 }
 
 RealtimeState readRealtimeState(const params::ParameterHandles& h) noexcept
@@ -38,6 +47,8 @@ RealtimeState readRealtimeState(const params::ParameterHandles& h) noexcept
     s.inputGainDb = juce::jlimit(-60.0f, 12.0f, loadValue(h.inputGainDb, s.inputGainDb));
     s.outputGainDb = juce::jlimit(-60.0f, 12.0f, loadValue(h.outputGainDb, s.outputGainDb));
     s.smartMicLevelProfile = loadSmartMicProfile(h.smartMicLevelProfile, s.smartMicLevelProfile);
+    s.globalInputMute = loadBool(h.globalInputMute, s.globalInputMute);
+    s.specialFxType = loadSpecialFxType(h.specialFxType, s.specialFxType);
 
     const auto modeIndex = static_cast<int>(loadValue(h.modeSelect, 0.0f) + 0.5f);
     s.mode = modeIndex == 1 ? params::ModeSelect::vocalist : params::ModeSelect::streamer;

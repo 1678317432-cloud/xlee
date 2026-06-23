@@ -1,0 +1,13 @@
+{
+  "source":"/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/streamer_clean_dry_2_gansheng.wav",
+  "profile":"streamer",
+  "sample_rate":48000,
+  "rendered_seconds":27.2727,
+  "files":[
+    {"name":"streamer_clean_dry_2_gansheng__AI_OFF.wav","voice_level_match_gain":1},
+    {"name":"streamer_clean_dry_2_gansheng__AI_ON_A2.wav","voice_level_match_gain":1.05108},
+    {"name":"streamer_clean_dry_2_gansheng__AI_ON_A2_SIBILANCE_SAFE.wav","voice_level_match_gain":1.05118},
+    {"name":"streamer_clean_dry_2_gansheng__AI_ON_A2_MUSIC_SMOOTH.wav","voice_level_match_gain":1.03673},
+    {"name":"streamer_clean_dry_2_gansheng__AI_ON_A2_STREAMER_STRONG.wav","voice_level_match_gain":1.05551}
+  ]
+}

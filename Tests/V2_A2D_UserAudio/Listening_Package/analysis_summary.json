@@ -1,0 +1,141 @@
+{
+  "package": "Tests/V2_A2D_UserAudio/Listening_Package",
+  "rendered_dir": "Tests/V2_A2D_UserAudio/Listening_Package/Rendered",
+  "notes": [
+    "AI_OFF and AI_ON_A2D were rendered with the same level-matching method used by the A2-B renderer.",
+    "AI_ON_A2C was preserved as the pre-A2D reference render.",
+    "Numbers are coarse listening aids, not final subjective approval."
+  ],
+  "items": [
+    {
+      "stem": "music_drop_main_vocal_yongyuan",
+      "mode": "Music",
+      "profile": "natural",
+      "seconds": 60.0,
+      "variants": {
+        "AI_OFF": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": 0.0,
+          "upper_mid_2_5k_delta_db": 0.0,
+          "sibilance_5_6_9_2k_delta_db": 0.0
+        },
+        "AI_ON_A2C": {
+          "active_rms_delta_db": -0.0,
+          "air_10k_plus_delta_db": -0.718,
+          "upper_mid_2_5k_delta_db": -0.034,
+          "sibilance_5_6_9_2k_delta_db": -0.319
+        },
+        "AI_ON_A2D": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": -0.505,
+          "upper_mid_2_5k_delta_db": -0.031,
+          "sibilance_5_6_9_2k_delta_db": -0.251
+        }
+      }
+    },
+    {
+      "stem": "music_main_voice_yongsheng",
+      "mode": "Music",
+      "profile": "natural",
+      "seconds": 60.0,
+      "variants": {
+        "AI_OFF": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": 0.0,
+          "upper_mid_2_5k_delta_db": 0.0,
+          "sibilance_5_6_9_2k_delta_db": 0.0
+        },
+        "AI_ON_A2C": {
+          "active_rms_delta_db": -0.113,
+          "air_10k_plus_delta_db": -1.947,
+          "upper_mid_2_5k_delta_db": -0.929,
+          "sibilance_5_6_9_2k_delta_db": -1.682
+        },
+        "AI_ON_A2D": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": -0.838,
+          "upper_mid_2_5k_delta_db": -0.326,
+          "sibilance_5_6_9_2k_delta_db": -0.73
+        }
+      }
+    },
+    {
+      "stem": "music_unfixed_zhi_ai_yu_shi",
+      "mode": "Music",
+      "profile": "natural",
+      "seconds": 60.0,
+      "variants": {
+        "AI_OFF": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": 0.0,
+          "upper_mid_2_5k_delta_db": 0.0,
+          "sibilance_5_6_9_2k_delta_db": 0.0
+        },
+        "AI_ON_A2C": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": -0.708,
+          "upper_mid_2_5k_delta_db": -0.23,
+          "sibilance_5_6_9_2k_delta_db": -0.504
+        },
+        "AI_ON_A2D": {
+          "active_rms_delta_db": -0.0,
+          "air_10k_plus_delta_db": -0.543,
+          "upper_mid_2_5k_delta_db": -0.184,
+          "sibilance_5_6_9_2k_delta_db": -0.448
+        }
+      }
+    },
+    {
+      "stem": "streamer_clean_dry_2_gansheng",
+      "mode": "Streamer",
+      "profile": "streamer",
+      "seconds": 27.273,
+      "variants": {
+        "AI_OFF": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": 0.0,
+          "upper_mid_2_5k_delta_db": 0.0,
+          "sibilance_5_6_9_2k_delta_db": 0.0
+        },
+        "AI_ON_A2C": {
+          "active_rms_delta_db": -0.0,
+          "air_10k_plus_delta_db": -0.505,
+          "upper_mid_2_5k_delta_db": -0.03,
+          "sibilance_5_6_9_2k_delta_db": -0.199
+        },
+        "AI_ON_A2D": {
+          "active_rms_delta_db": -0.0,
+          "air_10k_plus_delta_db": -0.583,
+          "upper_mid_2_5k_delta_db": -0.036,
+          "sibilance_5_6_9_2k_delta_db": -0.236
+        }
+      }
+    },
+    {
+      "stem": "streamer_demo_vv_demo",
+      "mode": "Streamer",
+      "profile": "streamer",
+      "seconds": 60.0,
+      "variants": {
+        "AI_OFF": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": 0.0,
+          "upper_mid_2_5k_delta_db": 0.0,
+          "sibilance_5_6_9_2k_delta_db": 0.0
+        },
+        "AI_ON_A2C": {
+          "active_rms_delta_db": -0.0,
+          "air_10k_plus_delta_db": -1.14,
+          "upper_mid_2_5k_delta_db": -0.378,
+          "sibilance_5_6_9_2k_delta_db": -0.864
+        },
+        "AI_ON_A2D": {
+          "active_rms_delta_db": 0.0,
+          "air_10k_plus_delta_db": -1.359,
+          "upper_mid_2_5k_delta_db": -0.464,
+          "sibilance_5_6_9_2k_delta_db": -1.054
+        }
+      }
+    }
+  ]
+}

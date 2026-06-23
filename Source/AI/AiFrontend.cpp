@@ -31,6 +31,7 @@ void AiFrontend::prepare(double newSampleRate, int maximumBlockSize, int maximum
     fifo.setTotalSize(fifoSamples);
     fifoBuffer.setSize(maxChannels, fifoSamples);
     chunkBuffer.setSize(maxChannels, chunkSizeSamples);
+    dryAirBuffer.setSize(maxChannels, juce::jmax(1, maximumBlockSize));
     lookaheadPower.assign(static_cast<std::size_t>(juce::jmax(1, maximumBlockSize)), 0.0f);
     lookaheadMotion.assign(static_cast<std::size_t>(juce::jmax(1, maximumBlockSize)), 0.0f);
     lookaheadPrefix.assign(static_cast<std::size_t>(juce::jmax(2, maximumBlockSize + 1)), 0.0f);
@@ -44,6 +45,15 @@ void AiFrontend::prepare(double newSampleRate, int maximumBlockSize, int maximum
     musicSpectralLowGainZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 1.0f);
     musicSpectralMidGainZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 1.0f);
     musicSpectralHighGainZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 1.0f);
+    naturalAirRestoreDryLowZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    naturalAirRestoreWetLowZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    deEssLowZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    deEssHighZ.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    deEssBandEnv.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    deEssFullEnv.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    deEssGain.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 1.0f);
+    extremeClickPrevInput.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
+    extremeClickGuardGain.assign(static_cast<std::size_t>(juce::jmax(1, maximumChannels)), 0.0f);
     reset();
 }
 
@@ -52,6 +62,7 @@ void AiFrontend::reset()
     fifo.reset();
     fifoBuffer.clear();
     chunkBuffer.clear();
+    dryAirBuffer.clear();
     std::fill(lookaheadPower.begin(), lookaheadPower.end(), 0.0f);
     std::fill(lookaheadMotion.begin(), lookaheadMotion.end(), 0.0f);
     std::fill(lookaheadPrefix.begin(), lookaheadPrefix.end(), 0.0f);
@@ -65,6 +76,15 @@ void AiFrontend::reset()
     std::fill(musicSpectralLowGainZ.begin(), musicSpectralLowGainZ.end(), 1.0f);
     std::fill(musicSpectralMidGainZ.begin(), musicSpectralMidGainZ.end(), 1.0f);
     std::fill(musicSpectralHighGainZ.begin(), musicSpectralHighGainZ.end(), 1.0f);
+    std::fill(naturalAirRestoreDryLowZ.begin(), naturalAirRestoreDryLowZ.end(), 0.0f);
+    std::fill(naturalAirRestoreWetLowZ.begin(), naturalAirRestoreWetLowZ.end(), 0.0f);
+    std::fill(deEssLowZ.begin(), deEssLowZ.end(), 0.0f);
+    std::fill(deEssHighZ.begin(), deEssHighZ.end(), 0.0f);
+    std::fill(deEssBandEnv.begin(), deEssBandEnv.end(), 0.0f);
+    std::fill(deEssFullEnv.begin(), deEssFullEnv.end(), 0.0f);
+    std::fill(deEssGain.begin(), deEssGain.end(), 1.0f);
+    std::fill(extremeClickPrevInput.begin(), extremeClickPrevInput.end(), 0.0f);
+    std::fill(extremeClickGuardGain.begin(), extremeClickGuardGain.end(), 0.0f);
     qualityFollowerDb = -60.0f;
     smoothedDetailGain = 1.0f;
     estimatedNoiseFloor = 0.001f;
@@ -73,12 +93,14 @@ void AiFrontend::reset()
     motionEnvelope = 0.0f;
     expanderGain = 1.0f;
     cleanupGain = 1.0f;
+    autoDenoiseAmount = 0.0f;
     loudnessSafetyTrim = 1.0f;
     musicNoiseAssistAmount = 0.0f;
     musicExtremeNoiseAssistAmount = 0.0f;
     musicSpectralCleanupAmount = 0.0f;
     adaptiveHighCutHz = 20000.0f;
     adaptiveHighCutNoiseAmount = 0.0f;
+    v2Hooks = {};
     expanderHoldSamples = 0;
     tailPreserveSamples = 0;
     speechGateOpen = false;
@@ -103,6 +125,15 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
     if (channels <= 0 || samples <= 0)
         return;
 
+    const auto dryAirSamples = juce::jmin(samples, dryAirBuffer.getNumSamples());
+    const auto dryAirChannels = juce::jmin(channels, dryAirBuffer.getNumChannels());
+    if (profile == CleanupProfile::natural && dryAirSamples > 0 && dryAirChannels > 0)
+    {
+        dryAirBuffer.clear();
+        for (int channel = 0; channel < dryAirChannels; ++channel)
+            dryAirBuffer.copyFrom(channel, 0, buffer, channel, 0, dryAirSamples);
+    }
+
     RNNoise::process(buffer);
     LoudnessControl::processAGC(buffer);
 
@@ -120,6 +151,9 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
         float tailPreserveSeconds;
         float nonSpeechReleaseSeconds;
         float cleanupReleaseSeconds;
+        float cleanupRestoreSeconds;
+        float spectralReduceSeconds;
+        float spectralRestoreSeconds;
         float highNoiseThresholdLiftDb;
     };
 
@@ -128,14 +162,14 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
         switch (profile)
         {
             case CleanupProfile::noiseSafe:
-                return ProfileSettings { 0.28f, 0.58f, -50.0f, -32.0f, 8.0f, 0.00016f, 0.0200f, 0.14f, 0.54f, 0.460f, 0.320f, 0.260f, 0.0f };
+                return ProfileSettings { 0.28f, 0.58f, -50.0f, -32.0f, 8.0f, 0.00016f, 0.0200f, 0.14f, 0.54f, 0.460f, 0.320f, 0.260f, 0.050f, 0.050f, 0.240f, 0.0f };
             case CleanupProfile::streamer:
-                return ProfileSettings { 0.22f, 0.42f, -52.0f, -34.0f, 9.0f, 0.00014f, 0.0160f, 0.24f, 0.68f, 0.560f, 0.420f, 0.360f, 0.0f };
+                return ProfileSettings { 0.22f, 0.30f, -52.0f, -34.0f, 9.0f, 0.00014f, 0.0160f, 0.24f, 0.68f, 0.560f, 0.360f, 0.340f, 0.150f, 0.060f, 0.320f, 0.0f };
             case CleanupProfile::lowLatency:
-                return ProfileSettings { 0.18f, 0.34f, -53.0f, -36.0f, 10.0f, 0.00014f, 0.0120f, 0.40f, 0.78f, 0.500f, 0.360f, 0.300f, 0.0f };
+                return ProfileSettings { 0.18f, 0.34f, -53.0f, -36.0f, 10.0f, 0.00014f, 0.0120f, 0.40f, 0.78f, 0.500f, 0.360f, 0.300f, 0.040f, 0.040f, 0.220f, 0.0f };
             case CleanupProfile::natural:
             default:
-                return ProfileSettings { 0.15f, 0.28f, -58.0f, -42.0f, 12.0f, 0.00012f, 0.0080f, 0.94f, 0.97f, 0.820f, 0.820f, 0.780f, 2.5f };
+                return ProfileSettings { 0.15f, 0.24f, -58.0f, -42.0f, 12.0f, 0.00012f, 0.0080f, 0.94f, 0.97f, 0.360f, 0.360f, 0.105f, 0.045f, 0.180f, 0.205f, 2.5f };
         }
     }();
 
@@ -143,11 +177,10 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
     // like low-presence cleanup. Streamer profiles use adaptive noise-floor
     // tracking for low-level detail control only; the global expander/gate gain
     // remains bypassed so phrase endings and Space tails are not chopped.
-    const auto wetAmount = settings.wetAmount;
-    const auto dryAmount = 1.0f - wetAmount;
+    const auto baseWetAmount = settings.wetAmount;
     static constexpr auto noiseFloorRms = 0.0010f;
     const auto maxDownwardDetailReduction = settings.maxDetailReduction;
-    static constexpr auto maxSibilanceSafetyReduction = 0.10f;
+    static constexpr auto maxSibilanceSafetyReduction = 0.04f;
     static constexpr auto maxLoudnessTrimDb = 0.55f;
     static constexpr auto activeSpeechFloor = 0.985f;
     static constexpr auto uncertainFloor = 0.07f;
@@ -240,8 +273,11 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
         ? juce::Decibels::gainToDecibels(juce::jmax(settings.noiseFloorMinRms, inputRms), -120.0f)
         : estimatedNoiseDb;
     const auto rawHighCutNoise = juce::jlimit(0.0f, 1.0f, (broadNoiseDb - -64.0f) / 18.0f);
-    const auto profileHighCutBias = profile == CleanupProfile::natural ? 1.0f
-        : profile == CleanupProfile::streamer ? 1.05f
+    const auto streamerLowNoiseHighCutGuard = profile == CleanupProfile::streamer
+        ? juce::jlimit(0.0f, 1.0f, (-58.0f - broadNoiseDb) / 12.0f)
+        : 0.0f;
+    const auto profileHighCutBias = profile == CleanupProfile::natural ? 0.18f * musicExtremeNoiseAssistCore
+        : profile == CleanupProfile::streamer ? 1.05f * (1.0f - streamerLowNoiseHighCutGuard * 0.35f)
         : profile == CleanupProfile::noiseSafe ? 1.18f
         : 0.95f;
     const auto targetHighCutNoise = juce::jlimit(0.0f, 1.0f, rawHighCutNoise * profileHighCutBias);
@@ -249,10 +285,14 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
     const auto highCutSmoothing = 1.0f - std::exp(-static_cast<float>(samples)
                                                  / juce::jmax(1.0f, static_cast<float>(sampleRate) * highCutTimeSeconds));
     adaptiveHighCutNoiseAmount += (targetHighCutNoise - adaptiveHighCutNoiseAmount) * highCutSmoothing;
-    const auto targetHighCutHz = 20000.0f - adaptiveHighCutNoiseAmount * 4000.0f;
+    const auto targetHighCutHz = profile == CleanupProfile::natural
+        ? 20000.0f - adaptiveHighCutNoiseAmount * 700.0f
+        : 20000.0f - adaptiveHighCutNoiseAmount * 4000.0f;
     const auto cutoffSmoothing = 1.0f - std::exp(-static_cast<float>(samples)
                                                 / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.90f));
-    adaptiveHighCutHz += (juce::jlimit(16000.0f, 20000.0f, targetHighCutHz) - adaptiveHighCutHz) * cutoffSmoothing;
+    adaptiveHighCutHz += (juce::jlimit(profile == CleanupProfile::natural ? 19300.0f : 16000.0f,
+                                       20000.0f,
+                                       targetHighCutHz) - adaptiveHighCutHz) * cutoffSmoothing;
 
     const auto highNoiseLiftDb = settings.highNoiseThresholdLiftDb > 0.0f
         ? juce::jlimit(0.0f,
@@ -268,20 +308,82 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
                                                      juce::jmax(adaptiveThresholdRms, estimatedNoiseFloor * 2.2f + inputRms * 0.025f));
     const auto voicePresence = juce::jlimit(0.0f, 1.0f, (inputRms - estimatedNoiseFloor) / juce::jmax(settings.noiseFloorMinRms * 4.0f,
                                                                                                       adaptiveOpenRmsForBlock - estimatedNoiseFloor));
+    updateV2Hooks(profile, inputRms, estimatedNoiseDb, voicePresence, adaptiveThresholdDb, musicExtremeNoiseAssist);
+    const auto blockNoiseDb = juce::Decibels::gainToDecibels(juce::jmax(settings.noiseFloorMinRms, inputRms), -120.0f);
+    const auto noiseAboveFloor = juce::jlimit(0.0f, 1.0f, (blockNoiseDb - estimatedNoiseDb - 1.5f) / 18.0f);
+    const auto absoluteStreamerNoise = juce::jlimit(0.0f, 1.0f, (broadNoiseDb - -62.0f) / 15.0f);
+    const auto absoluteMusicNoise = juce::jlimit(0.0f, 1.0f, (broadNoiseDb - -46.0f) / 11.0f);
+    const auto streamerAbsoluteNoiseGate = juce::jlimit(0.0f, 1.0f, (broadNoiseDb - -64.0f) / 14.0f);
+    const auto instantNonVoice = juce::jlimit(0.0f, 1.0f, 1.0f - voicePresence);
+    const auto nonVoiceConfidence = juce::jlimit(0.0f, 1.0f, 1.0f - v2Hooks.dryVoiceConfidence * 0.82f);
+    const auto streamerAutoTarget = juce::jlimit(0.0f,
+                                                 1.0f,
+                                                 v2Hooks.backgroundNoiseConfidence * streamerAbsoluteNoiseGate * 0.90f
+                                                     + noiseAboveFloor * nonVoiceConfidence * streamerAbsoluteNoiseGate * 0.74f
+                                                     + absoluteStreamerNoise * (0.42f + instantNonVoice * 0.78f) * (0.30f + nonVoiceConfidence * 0.70f));
+    const auto musicAutoTarget = juce::jlimit(0.0f,
+                                              1.0f,
+                                              v2Hooks.musicExtremeNoisePotential * 0.58f
+                                                  + v2Hooks.musicSmoothCurveAmount * 0.32f
+                                                  + musicExtremeNoiseAssistCore * nonVoiceConfidence * 0.26f
+                                                  + absoluteMusicNoise * instantNonVoice * 0.24f);
+    const auto targetAutoDenoise = profile == CleanupProfile::natural
+        ? musicAutoTarget
+        : (profile == CleanupProfile::lowLatency ? streamerAutoTarget * 0.62f : streamerAutoTarget);
+    const auto autoRiseSeconds = profile == CleanupProfile::natural ? 1.80f : 0.260f;
+    const auto autoFallSeconds = profile == CleanupProfile::natural
+        ? (voicePresence > 0.34f ? 0.62f : 2.20f)
+        : 0.32f;
+    const auto autoTimeSeconds = targetAutoDenoise > autoDenoiseAmount ? autoRiseSeconds : autoFallSeconds;
+    const auto autoSmoothing = 1.0f - std::exp(-static_cast<float>(samples)
+                                               / juce::jmax(1.0f, static_cast<float>(sampleRate) * autoTimeSeconds));
+    autoDenoiseAmount += (targetAutoDenoise - autoDenoiseAmount) * autoSmoothing;
+    const auto essRms = std::sqrt(essSquares / static_cast<double>(juce::jmax(1, count)));
+    const auto fullBandRms = std::sqrt(fullBandSquares / static_cast<double>(juce::jmax(1, count)));
+    const auto essRatio = static_cast<float>(essRms / juce::jmax(1.0e-6, fullBandRms));
+    const auto voiceProtection = juce::jlimit(0.0f, 1.0f, voicePresence * 0.55f + v2Hooks.dryVoiceConfidence * 0.45f);
+    const auto streamerLowNoiseProtection = profile == CleanupProfile::streamer
+        ? juce::jlimit(0.0f, 1.0f, (0.34f - autoDenoiseAmount) / 0.34f)
+            * juce::jlimit(0.0f, 1.0f, (0.72f - v2Hooks.backgroundNoiseConfidence) / 0.72f)
+            * juce::jlimit(0.0f, 1.0f, voiceProtection * 1.15f)
+        : 0.0f;
+    const auto naturalLowNoiseAirRelease = profile == CleanupProfile::natural
+        ? juce::jlimit(0.0f, 1.0f, (0.26f - autoDenoiseAmount) / 0.26f)
+            * juce::jlimit(0.0f, 1.0f, (0.16f - musicExtremeNoiseAssistCore) / 0.16f)
+            * juce::jlimit(0.0f, 1.0f, voiceProtection * 1.26f)
+        : 0.0f;
+    const auto detailAutoLift = profile == CleanupProfile::natural
+        ? autoDenoiseAmount * (1.0f - voiceProtection) * 0.08f
+        : autoDenoiseAmount * (1.0f - voiceProtection * 0.72f) * 0.18f * (1.0f - streamerLowNoiseProtection * 0.45f);
     const auto effectiveDetailReduction = juce::jlimit(0.0f,
                                                        0.48f,
-                                                       maxDownwardDetailReduction + musicNoiseAssist * 0.12f + musicExtremeNoiseAssistCore * 0.08f);
-    const auto targetDetailGain = 1.0f - (1.0f - voicePresence) * effectiveDetailReduction;
+                                                       maxDownwardDetailReduction + detailAutoLift + musicNoiseAssist * 0.08f + musicExtremeNoiseAssistCore * 0.05f);
+    const auto blockTransientProtection = juce::jlimit(0.0f, 0.92f, (essRatio - 0.12f) / 0.28f)
+        * juce::jlimit(0.0f,
+                       1.0f,
+                       (inputRms - estimatedNoiseFloor * 1.08f)
+                           / juce::jmax(settings.noiseFloorMinRms * 2.4f, adaptiveOpenRmsForBlock * 0.82f));
+    const auto transientDetailProtection = blockTransientProtection * (profile == CleanupProfile::natural ? 0.64f : 0.94f);
+    const auto protectedDetailReduction = effectiveDetailReduction
+        * (1.0f - streamerLowNoiseProtection * 0.12f)
+        * (1.0f - naturalLowNoiseAirRelease * 0.38f);
+    const auto targetDetailGain = 1.0f - (1.0f - voicePresence) * protectedDetailReduction * (1.0f - transientDetailProtection);
     const auto previousDetailGain = smoothedDetailGain;
-    const auto detailTimeSeconds = targetDetailGain < smoothedDetailGain ? 0.065f : 0.320f;
+    const auto detailTimeSeconds = targetDetailGain < smoothedDetailGain
+        ? (profile == CleanupProfile::natural ? 0.105f : 0.090f)
+        : (blockTransientProtection > 0.24f
+            ? (profile == CleanupProfile::natural ? 0.064f : 0.032f)
+            : (naturalLowNoiseAirRelease > 0.35f ? 0.220f : 0.260f));
     const auto smoothing = 1.0f - std::exp(-static_cast<float>(samples)
                                            / juce::jmax(1.0f, static_cast<float>(sampleRate) * detailTimeSeconds));
     smoothedDetailGain += (targetDetailGain - smoothedDetailGain) * smoothing;
 
-    const auto essRms = std::sqrt(essSquares / static_cast<double>(juce::jmax(1, count)));
-    const auto fullBandRms = std::sqrt(fullBandSquares / static_cast<double>(juce::jmax(1, count)));
-    const auto essRatio = static_cast<float>(essRms / juce::jmax(1.0e-6, fullBandRms));
-    const auto sibilanceSafety = 1.0f - juce::jlimit(0.0f, 1.0f, (essRatio - 0.18f) / 0.42f) * maxSibilanceSafetyReduction * wetAmount * (1.0f + musicNoiseAssist * 0.09f + musicExtremeNoiseAssistCore * 0.22f);
+    const auto wetAmount = baseWetAmount * (1.0f - naturalLowNoiseAirRelease * 0.34f);
+    const auto dryAmount = 1.0f - wetAmount;
+    const auto sibilanceSafety = 1.0f - juce::jlimit(0.0f, 1.0f, (essRatio - 0.22f) / 0.50f)
+        * maxSibilanceSafetyReduction
+        * wetAmount
+        * (profile == CleanupProfile::natural ? 0.28f : 1.0f + musicNoiseAssist * 0.09f + musicExtremeNoiseAssistCore * 0.18f);
     double outputSquares = 0.0;
 
     for (int channel = 0; channel < channels; ++channel)
@@ -295,12 +397,78 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             auto wet = dry * detailGain * sibilanceSafety;
             const auto mixed = dry * dryAmount + wet * wetAmount;
             out[sample] = juce::jlimit(-0.98f, 0.98f, mixed);
+            }
+    }
+
+    if (static_cast<int>(deEssLowZ.size()) >= channels
+        && static_cast<int>(deEssHighZ.size()) >= channels
+        && static_cast<int>(deEssBandEnv.size()) >= channels
+        && static_cast<int>(deEssFullEnv.size()) >= channels
+        && static_cast<int>(deEssGain.size()) >= channels)
+    {
+        const auto lowCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 5600.0f / static_cast<float>(sampleRate));
+        const auto highCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 9200.0f / static_cast<float>(sampleRate));
+        const auto envAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0018f));
+        const auto envRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0035f));
+        const auto gainAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0012f));
+        const auto gainRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0035f));
+        const auto maxDeEssDb = profile == CleanupProfile::natural
+            ? 14.90f
+            : (profile == CleanupProfile::lowLatency ? 4.60f : 4.0f);
+        const auto ratioScale = profile == CleanupProfile::natural ? 0.34f
+            : (profile == CleanupProfile::lowLatency ? 0.44f : 0.48f);
+        const auto ratioStart = profile == CleanupProfile::lowLatency ? 0.030f : 0.035f;
+        const auto bandStart = profile == CleanupProfile::lowLatency ? 0.000020f : 0.000025f;
+
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            auto* out = buffer.getWritePointer(channel);
+            auto lowZ = deEssLowZ[static_cast<std::size_t>(channel)];
+            auto highZ = deEssHighZ[static_cast<std::size_t>(channel)];
+            auto bandEnv = deEssBandEnv[static_cast<std::size_t>(channel)];
+            auto fullEnv = deEssFullEnv[static_cast<std::size_t>(channel)];
+            auto gain = deEssGain[static_cast<std::size_t>(channel)];
+
+            for (int sample = 0; sample < samples; ++sample)
+            {
+                const auto x = std::isfinite(out[sample]) ? out[sample] : 0.0f;
+                lowZ += lowCoeff * (x - lowZ);
+                highZ += highCoeff * (x - highZ);
+                const auto band = highZ - lowZ;
+                const auto bandAbs = std::abs(band);
+                const auto airAbs = std::abs(x - highZ);
+                const auto fullAbs = std::abs(x);
+
+                bandEnv += ((bandAbs > bandEnv) ? envAttack : envRelease) * (bandAbs - bandEnv);
+                fullEnv += ((fullAbs > fullEnv) ? envAttack : envRelease) * (fullAbs - fullEnv);
+
+                const auto ratio = bandEnv / juce::jmax(1.0e-5f, fullEnv * ratioScale);
+                const auto airProtection = profile == CleanupProfile::natural
+                    ? juce::jlimit(0.0f, 0.98f, (airAbs / juce::jmax(1.0e-6f, bandAbs) - 0.12f) / 0.42f)
+                    : juce::jlimit(0.0f, 0.95f, (airAbs / juce::jmax(1.0e-6f, bandAbs) - 0.18f) / 0.55f);
+                const auto strongEssEvent = profile == CleanupProfile::natural
+                    ? juce::jlimit(0.0f, 0.86f, (bandEnv - 0.00135f) / 0.0058f)
+                    : juce::jlimit(0.0f, 0.70f, (bandEnv - 0.0016f) / 0.0065f);
+                const auto effectiveAirProtection = airProtection * (1.0f - strongEssEvent);
+                const auto eventAmount = juce::jlimit(0.0f, 1.0f, (ratio - ratioStart) / 0.22f)
+                    * juce::jlimit(0.0f, 1.0f, (bandEnv - bandStart) / 0.0032f)
+                    * (1.0f - effectiveAirProtection);
+                const auto targetGain = juce::Decibels::decibelsToGain(-eventAmount * maxDeEssDb);
+                gain += ((targetGain < gain) ? gainAttack : gainRelease) * (targetGain - gain);
+                out[sample] = juce::jlimit(-0.98f, 0.98f, x - band * (1.0f - gain));
+            }
+
+            deEssLowZ[static_cast<std::size_t>(channel)] = lowZ;
+            deEssHighZ[static_cast<std::size_t>(channel)] = highZ;
+            deEssBandEnv[static_cast<std::size_t>(channel)] = bandEnv;
+            deEssFullEnv[static_cast<std::size_t>(channel)] = fullEnv;
+            deEssGain[static_cast<std::size_t>(channel)] = gain;
         }
     }
 
     if (adaptiveHighCutHz < 19950.0f && ! adaptiveHighCutZ1.empty() && ! adaptiveHighCutZ2.empty())
     {
-        const auto cutoff = juce::jlimit(16000.0f,
+        const auto cutoff = juce::jlimit(profile == CleanupProfile::natural ? 19300.0f : 16000.0f,
                                         static_cast<float>(sampleRate * 0.475),
                                         adaptiveHighCutHz);
         const auto onePoleCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * cutoff / static_cast<float>(sampleRate));
@@ -339,9 +507,9 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
     {
         const auto targetSpectralCleanup = juce::jlimit(0.0f,
                                                         1.0f,
-                                                        (musicNoiseAssist - 0.04f) / 0.55f
-                                                            + musicExtremeNoiseAssistCore * 0.90f);
-        const auto spectralTimeSeconds = targetSpectralCleanup > musicSpectralCleanupAmount ? 0.58f : 6.50f;
+                                                        (musicNoiseAssist - 0.08f) / 0.70f
+                                                            + musicExtremeNoiseAssistCore * 0.52f);
+        const auto spectralTimeSeconds = targetSpectralCleanup > musicSpectralCleanupAmount ? 0.220f : 0.520f;
         const auto spectralSmoothing = 1.0f - std::exp(-static_cast<float>(samples)
                                                        / juce::jmax(1.0f, static_cast<float>(sampleRate) * spectralTimeSeconds));
         musicSpectralCleanupAmount += (targetSpectralCleanup - musicSpectralCleanupAmount) * spectralSmoothing;
@@ -350,18 +518,17 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
         const auto highCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 3600.0f / static_cast<float>(sampleRate));
         const auto noiseTrackCoeff = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.060f));
         const auto noiseClearCoeff = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.380f));
-        const auto musicDenoiseFloor = 0.38f - musicExtremeNoiseAssistCore * 0.08f;
-        const auto activeVocalReduction = 0.050f + musicExtremeNoiseAssistCore * 0.030f;
-        const auto breathReduction = 0.15f + musicExtremeNoiseAssistCore * 0.050f;
-        const auto nonVocalReduction = 0.82f + musicExtremeNoiseAssistCore * 0.22f;
-        const auto uncertainReduction = 0.36f + musicExtremeNoiseAssistCore * 0.10f;
-        const auto blockSpeechProtection = inputRms > adaptiveOpenRmsForBlock * 1.45f
-            ? juce::jlimit(0.0f, 0.85f, voicePresence * 0.72f) * (1.0f - musicExtremeNoiseAssistCore * 0.92f)
+        const auto musicDenoiseFloor = 0.72f - musicExtremeNoiseAssistCore * 0.04f;
+        const auto activeVocalReduction = 0.015f + musicExtremeNoiseAssistCore * 0.010f;
+        const auto breathReduction = 0.045f + musicExtremeNoiseAssistCore * 0.020f;
+        const auto nonVocalReduction = 0.78f + autoDenoiseAmount * 0.18f + musicExtremeNoiseAssistCore * 0.20f;
+        const auto uncertainReduction = 0.20f + musicExtremeNoiseAssistCore * 0.08f;
+        const auto blockSpeechProtection = inputRms > adaptiveOpenRmsForBlock * 1.20f
+            ? juce::jlimit(0.0f, 0.94f, voicePresence * 0.94f) * (1.0f - musicExtremeNoiseAssistCore * 0.25f)
             : 0.0f;
         const auto blockTailProtection = tailPreserveSamples > 0 && inputRms > estimatedNoiseFloor * 2.4f
             ? juce::jlimit(0.0f, 0.82f, 0.52f + musicNoiseAssist * 0.20f)
             : 0.0f;
-
         for (int channel = 0; channel < channels; ++channel)
         {
             auto* out = buffer.getWritePointer(channel);
@@ -372,8 +539,8 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             auto lowGainZ = musicSpectralLowGainZ[static_cast<std::size_t>(channel)];
             auto midGainZ = musicSpectralMidGainZ[static_cast<std::size_t>(channel)];
             auto highGainZ = musicSpectralHighGainZ[static_cast<std::size_t>(channel)];
-            const auto spectralGainReduceCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.018f));
-            const auto spectralGainRestoreCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.145f));
+            const auto spectralGainReduceCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * settings.spectralReduceSeconds));
+            const auto spectralGainRestoreCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * settings.spectralRestoreSeconds));
 
             for (int sample = 0; sample < samples; ++sample)
             {
@@ -395,31 +562,46 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
                 const auto localNoise = juce::jmax(estimatedNoiseFloor + (noiseLowZ + noiseHighZ) * 0.42f,
                                                    inputRms * musicExtremeNoiseAssistCore * 0.42f);
                 const auto localSnr = sampleEnergy / juce::jmax(settings.noiseFloorMinRms, localNoise);
-                const auto vocalSnrThreshold = 1.95f + musicExtremeNoiseAssistCore * 0.65f;
-                const auto onsetLike = std::abs(high) > std::abs(mid) * (0.52f + musicExtremeNoiseAssistCore * 0.36f)
-                    && localSnr > 1.22f + musicExtremeNoiseAssistCore * 0.48f;
-                const auto breathLike = absHigh > absLow * 1.38f
-                    && sampleEnergy < adaptiveOpenRmsForBlock * 1.20f
-                    && localSnr > 0.72f;
+                const auto vocalSnrThreshold = 1.85f + musicExtremeNoiseAssistCore * 0.15f;
+                const auto onsetLike = (std::abs(high) > std::abs(mid) * (0.42f + musicExtremeNoiseAssistCore * 0.10f)
+                    && localSnr > 0.92f + musicExtremeNoiseAssistCore * 0.10f)
+                    || (blockTransientProtection > 0.30f && localSnr > 0.72f);
+                const auto breathLike = absHigh > absLow * 1.16f
+                    && sampleEnergy < adaptiveOpenRmsForBlock * 1.92f
+                    && localSnr > 0.48f;
                 const auto vocalLike = localSnr > vocalSnrThreshold || onsetLike;
                 const auto tailLike = localSnr > 1.05f && sampleEnergy > estimatedNoiseFloor * 1.45f;
 
                 const auto protection = juce::jmax(blockSpeechProtection,
                                                    blockTailProtection,
-                                                   vocalLike ? 1.0f : (breathLike ? 0.70f : (tailLike ? 0.46f : 0.0f)));
+                                                   blockTransientProtection,
+                                                   vocalLike ? 1.0f : (breathLike ? 0.76f : (tailLike ? 0.54f : 0.0f)));
                 const auto baseReduction = vocalLike
                     ? activeVocalReduction
                     : (breathLike ? breathReduction : (tailLike ? uncertainReduction : nonVocalReduction));
-                const auto spectralStrength = musicSpectralCleanupAmount * juce::jlimit(0.0f, 1.0f, 1.0f - protection * 0.72f);
+                const auto steadyNoiseLike = ! vocalLike && ! breathLike && ! tailLike && protection < 0.30f;
+                const auto highHissLike = steadyNoiseLike
+                    && absHigh > absLow * 1.18f
+                    && sampleEnergy < adaptiveOpenRmsForBlock * 1.80f;
+                const auto spectralStrength = musicSpectralCleanupAmount * juce::jlimit(0.0f, 1.0f, 1.0f - protection * 0.98f);
+                const auto lowReduction = steadyNoiseLike
+                    ? (0.42f + musicExtremeNoiseAssistCore * 0.10f + autoDenoiseAmount * 0.08f)
+                    : baseReduction * 0.10f;
+                const auto midReduction = steadyNoiseLike
+                    ? (0.08f + musicExtremeNoiseAssistCore * 0.035f)
+                    : baseReduction * 0.018f;
+                const auto highReduction = highHissLike
+                    ? (0.13f + musicExtremeNoiseAssistCore * 0.06f)
+                    : (steadyNoiseLike ? 0.045f : baseReduction * 0.012f);
                 const auto lowGain = juce::jlimit(musicDenoiseFloor,
                                                   1.0f,
-                                                  1.0f - spectralStrength * baseReduction * 0.42f);
-                const auto midGain = juce::jlimit(musicDenoiseFloor,
+                                                  1.0f - spectralStrength * lowReduction);
+                const auto midGain = juce::jlimit(0.88f,
                                                   1.0f,
-                                                  1.0f - spectralStrength * baseReduction * 0.70f);
-                const auto highGain = juce::jlimit(musicDenoiseFloor,
+                                                  1.0f - spectralStrength * midReduction);
+                const auto highGain = juce::jlimit(0.90f,
                                                    1.0f,
-                                                   1.0f - spectralStrength * baseReduction * 1.05f);
+                                                   1.0f - spectralStrength * highReduction);
                 lowGainZ = lowGain + (lowGain < lowGainZ ? spectralGainReduceCoeff : spectralGainRestoreCoeff) * (lowGainZ - lowGain);
                 midGainZ = midGain + (midGain < midGainZ ? spectralGainReduceCoeff : spectralGainRestoreCoeff) * (midGainZ - midGain);
                 highGainZ = highGain + (highGain < highGainZ ? spectralGainReduceCoeff : spectralGainRestoreCoeff) * (highGainZ - highGain);
@@ -589,39 +771,90 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             && essRatio > 0.22f
             && inputRms > estimatedNoiseFloor * 1.18f
             && inputRms < (0.030f + musicExtremeNoiseAssist * 0.030f);
+        const auto transientCandidate = blockTransientProtection > (profile == CleanupProfile::natural ? 0.24f : 0.18f)
+            && inputRms > estimatedNoiseFloor * (profile == CleanupProfile::natural ? 1.22f : 1.08f);
+        const auto transientLikeContent = transientCandidate
+            && (activeSpeech
+                || clearSpeechMotion
+                || strongSpeechLevel
+                || lowLevelBreathLikeContent
+                || voicePresence > (profile == CleanupProfile::natural ? 0.46f : 0.32f));
+        const auto confirmedMusicNoiseGap = profile == CleanupProfile::natural
+            && (autoDenoiseAmount > 0.035f || musicExtremeNoiseAssistCore > 0.10f)
+            && inputRms < (0.040f + musicExtremeNoiseAssistCore * 0.080f)
+            && ! heldSpeechTail
+            && ! lowLevelBreathLikeContent
+            && ! transientLikeContent
+            && ! strongSpeechLevel;
         const auto lowLevelMusicNoise = profile == CleanupProfile::natural
             && musicNoiseAssist > 0.20f
             && inputRms < (0.020f + musicExtremeNoiseAssist * 0.040f)
             && ! heldSpeechTail
-            && ! lowLevelBreathLikeContent;
+            && ! lowLevelBreathLikeContent
+            && ! transientLikeContent
+            && ! strongSpeechLevel
+            && ! activeSpeech
+            && ! clearSpeechMotion
+            && voicePresence < 0.35f;
         const auto extremeSteadyNoise = profile == CleanupProfile::natural
             && musicExtremeNoiseAssist > 0.30f
             && inputRms < (0.042f + musicExtremeNoiseAssistCore * 0.110f)
             && ! heldSpeechTail
             && ! lowLevelBreathLikeContent
-            && (! strongSpeechLevel || musicExtremeNoiseAssistCore > 0.20f);
-        const auto protectedMusicContent = (confidentSpeech && ! lowLevelMusicNoise && ! extremeSteadyNoise)
-            || heldSpeechTail
-            || lowLevelBreathLikeContent;
-        const auto transientContentProtection = juce::jlimit(0.0f, 0.18f, (essRatio - 0.22f) * 0.42f);
+            && ! transientLikeContent
+            && ! strongSpeechLevel
+            && ! activeSpeech
+            && ! clearSpeechMotion
+            && voicePresence < 0.32f;
+        const auto autoNoiseTakingOver = profile != CleanupProfile::natural
+            && autoDenoiseAmount > 0.42f
+            && ! activeSpeech
+            && ! clearSpeechMotion
+            && ! strongSpeechLevel
+            && shortSpeechEnvelope < openThreshold * 0.78f;
+        const auto heldTailProtectedForCleanup = heldSpeechTail && ! autoNoiseTakingOver;
+        const auto protectedMusicContent = ((confidentSpeech || activeSpeech || clearSpeechMotion || strongSpeechLevel)
+                && ! lowLevelMusicNoise
+                && ! extremeSteadyNoise
+                && ! confirmedMusicNoiseGap)
+            || heldTailProtectedForCleanup
+            || lowLevelBreathLikeContent
+            || transientLikeContent;
+        const auto transientContentProtection = juce::jlimit(0.0f, 0.24f, blockTransientProtection * 0.28f);
+        const auto autoNoiseFloorMin = profile == CleanupProfile::natural
+            ? juce::jlimit(0.48f, 0.76f, 0.66f - autoDenoiseAmount * 0.18f)
+            : juce::jlimit(0.34f, 0.94f, 0.94f - autoDenoiseAmount * 0.58f);
         const auto assistedNoiseFloor = extremeSteadyNoise
-            ? juce::jlimit(0.62f,
+            ? juce::jlimit(autoNoiseFloorMin,
                            1.0f,
-                           settings.sustainedNoiseGain - musicNoiseAssist * 0.20f - musicExtremeNoiseAssist * 0.14f + transientContentProtection)
+                           settings.sustainedNoiseGain - musicNoiseAssist * 0.20f - musicExtremeNoiseAssist * 0.14f - autoDenoiseAmount * 0.18f + transientContentProtection)
             : (lowLevelMusicNoise
-                ? juce::jlimit(0.56f,
+                ? juce::jlimit(autoNoiseFloorMin,
                                1.0f,
-                               settings.sustainedNoiseGain - musicNoiseAssist * 0.50f + transientContentProtection)
-                : juce::jlimit(0.60f, 1.0f, settings.sustainedNoiseGain - musicNoiseAssist * 0.22f - musicExtremeNoiseAssistCore * 0.08f));
-        const auto assistedUncertainFloor = juce::jlimit(0.76f, 1.0f, settings.uncertainNoiseGain - musicNoiseAssist * 0.12f - musicExtremeNoiseAssistCore * 0.08f);
+                               settings.sustainedNoiseGain - musicNoiseAssist * 0.50f - autoDenoiseAmount * 0.16f + transientContentProtection)
+                : (confirmedMusicNoiseGap
+                    ? juce::jlimit(autoNoiseFloorMin, 1.0f, settings.sustainedNoiseGain - musicNoiseAssist * 0.38f - musicExtremeNoiseAssistCore * 0.18f - autoDenoiseAmount * 0.22f + transientContentProtection)
+                    : juce::jlimit(autoNoiseFloorMin, 1.0f, settings.sustainedNoiseGain - musicNoiseAssist * 0.22f - musicExtremeNoiseAssistCore * 0.08f - autoDenoiseAmount * 0.12f + transientContentProtection)));
+        const auto assistedUncertainFloor = juce::jlimit(profile == CleanupProfile::natural ? 0.88f : 0.62f,
+                                                         1.0f,
+                                                         settings.uncertainNoiseGain - musicNoiseAssist * 0.10f - musicExtremeNoiseAssistCore * 0.06f - autoDenoiseAmount * 0.12f + transientContentProtection * 0.60f);
         const auto cleanupTarget = protectedMusicContent
             ? 1.0f
-            : (sustainedSilence || lowLevelMusicNoise || extremeSteadyNoise
+            : (sustainedSilence || lowLevelMusicNoise || extremeSteadyNoise || confirmedMusicNoiseGap
                 ? assistedNoiseFloor
                 : juce::jmax(assistedUncertainFloor,
                              assistedNoiseFloor + (settings.uncertainNoiseGain - settings.sustainedNoiseGain) * cleanupPresence));
+        const auto cleanupRestoreSeconds = profile == CleanupProfile::natural && protectedMusicContent
+            ? 0.026f
+            : (transientLikeContent
+            ? (profile == CleanupProfile::natural
+                ? juce::jmax(0.020f, settings.cleanupRestoreSeconds * 0.28f)
+                : juce::jmax(0.008f, settings.cleanupRestoreSeconds * 0.18f))
+            : (confidentSpeech
+                ? juce::jmax(0.028f, settings.cleanupRestoreSeconds * 0.76f)
+                : settings.cleanupRestoreSeconds));
         const auto cleanupAttackCoeff = cleanupTarget > cleanupGain
-            ? std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.010f))
+            ? std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * cleanupRestoreSeconds))
             : cleanupReleaseCoeff;
         cleanupGain = cleanupTarget + cleanupAttackCoeff * (cleanupGain - cleanupTarget);
         const auto scopedExpanderGain = cleanupGain;
@@ -632,6 +865,54 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             out[sample] = juce::jlimit(-0.98f, 0.98f, out[sample] * scopedExpanderGain);
             outputSquares += static_cast<double>(out[sample]) * out[sample];
         }
+    }
+
+    const auto naturalAirRestore = profile == CleanupProfile::natural
+        ? naturalLowNoiseAirRelease
+            * juce::jlimit(0.0f, 1.0f, 1.0f - musicExtremeNoiseAssistCore * 1.20f)
+            * juce::jlimit(0.0f, 1.0f, 1.0f - (essRatio - 0.20f) / 0.25f)
+            * 0.62f
+        : 0.0f;
+    if (naturalAirRestore > 0.001f
+        && dryAirSamples >= samples
+        && dryAirChannels >= channels
+        && static_cast<int>(naturalAirRestoreDryLowZ.size()) >= channels
+        && static_cast<int>(naturalAirRestoreWetLowZ.size()) >= channels)
+    {
+        const auto airCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 10000.0f / static_cast<float>(sampleRate));
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            const auto* dry = dryAirBuffer.getReadPointer(channel);
+            auto* out = buffer.getWritePointer(channel);
+            auto dryLow = naturalAirRestoreDryLowZ[static_cast<std::size_t>(channel)];
+            auto wetLow = naturalAirRestoreWetLowZ[static_cast<std::size_t>(channel)];
+
+            for (int sample = 0; sample < samples; ++sample)
+            {
+                const auto drySample = std::isfinite(dry[sample]) ? dry[sample] : 0.0f;
+                const auto wetSample = std::isfinite(out[sample]) ? out[sample] : 0.0f;
+                dryLow += airCoeff * (drySample - dryLow);
+                wetLow += airCoeff * (wetSample - wetLow);
+                const auto dryAir = drySample - dryLow;
+                const auto wetAir = wetSample - wetLow;
+                const auto missingAir = dryAir - wetAir;
+                const auto restoreScale = std::abs(wetAir) < std::abs(dryAir) ? naturalAirRestore : naturalAirRestore * 0.35f;
+                out[sample] = juce::jlimit(-0.98f, 0.98f, wetSample + missingAir * restoreScale);
+            }
+
+            naturalAirRestoreDryLowZ[static_cast<std::size_t>(channel)] = dryLow;
+            naturalAirRestoreWetLowZ[static_cast<std::size_t>(channel)] = wetLow;
+        }
+    }
+
+    processExtremeClickGuard(buffer);
+
+    outputSquares = 0.0;
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        const auto* out = buffer.getReadPointer(channel);
+        for (int sample = 0; sample < samples; ++sample)
+            outputSquares += static_cast<double>(out[sample]) * out[sample];
     }
 
     const auto outputRms = static_cast<float>(std::sqrt(outputSquares / static_cast<double>(juce::jmax(1, count))));
@@ -722,5 +1003,84 @@ float AiFrontend::estimateRmsDb(const juce::AudioBuffer<float>& buffer) const no
 
     const auto rms = std::sqrt(sumSquares / static_cast<double> (juce::jmax(1, count)));
     return static_cast<float> (juce::Decibels::gainToDecibels(rms, -120.0));
+}
+
+void AiFrontend::updateV2Hooks(CleanupProfile profile,
+                               float inputRms,
+                               float estimatedNoiseDb,
+                               float voicePresence,
+                               float adaptiveThresholdDb,
+                               float musicExtremeNoiseAssist) noexcept
+{
+    const auto blockNoiseDb = juce::Decibels::gainToDecibels(juce::jmax(1.0e-6f, inputRms), -120.0f);
+    const auto noiseConfidence = juce::jlimit(0.0f, 1.0f, (blockNoiseDb - estimatedNoiseDb) / 24.0f);
+    const auto hookCoeff = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.080f));
+
+    v2Hooks.dryVoiceConfidence += (voicePresence - v2Hooks.dryVoiceConfidence) * hookCoeff;
+    v2Hooks.backgroundNoiseConfidence += ((1.0f - voicePresence) * noiseConfidence - v2Hooks.backgroundNoiseConfidence) * hookCoeff;
+    v2Hooks.adaptiveNoiseThresholdDb += (adaptiveThresholdDb - v2Hooks.adaptiveNoiseThresholdDb) * hookCoeff;
+    v2Hooks.smoothedNoiseFloorDb += (estimatedNoiseDb - v2Hooks.smoothedNoiseFloorDb) * hookCoeff;
+
+    if (profile == CleanupProfile::natural)
+    {
+        const auto musicExtreme = juce::jlimit(0.0f, 1.0f, musicExtremeNoiseAssist);
+        v2Hooks.musicExtremeNoisePotential += (musicExtreme - v2Hooks.musicExtremeNoisePotential) * hookCoeff;
+        v2Hooks.musicSmoothCurveAmount += (musicExtreme * (1.0f - voicePresence) - v2Hooks.musicSmoothCurveAmount) * hookCoeff;
+        v2Hooks.streamerDenoisePotential += (0.0f - v2Hooks.streamerDenoisePotential) * hookCoeff;
+    }
+    else
+    {
+        const auto streamerPotential = juce::jlimit(0.0f, 1.0f, v2Hooks.backgroundNoiseConfidence * 1.15f);
+        v2Hooks.streamerDenoisePotential += (streamerPotential - v2Hooks.streamerDenoisePotential) * hookCoeff;
+        v2Hooks.musicExtremeNoisePotential += (0.0f - v2Hooks.musicExtremeNoisePotential) * hookCoeff;
+        v2Hooks.musicSmoothCurveAmount += (0.0f - v2Hooks.musicSmoothCurveAmount) * hookCoeff;
+    }
+}
+
+void AiFrontend::processExtremeClickGuard(juce::AudioBuffer<float>& buffer) noexcept
+{
+    const auto channels = buffer.getNumChannels();
+    const auto samples = buffer.getNumSamples();
+    if (channels <= 0 || samples <= 2
+        || static_cast<int>(extremeClickPrevInput.size()) < channels
+        || static_cast<int>(extremeClickGuardGain.size()) < channels)
+        return;
+
+    const auto releaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0011f));
+
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        auto* out = buffer.getWritePointer(channel);
+        auto previousRaw = extremeClickPrevInput[static_cast<std::size_t>(channel)];
+        auto guardGain = extremeClickGuardGain[static_cast<std::size_t>(channel)];
+
+        for (int sample = 0; sample < samples; ++sample)
+        {
+            const auto x = std::isfinite(out[sample]) ? out[sample] : 0.0f;
+            const auto nextRaw = sample + 1 < samples && std::isfinite(out[sample + 1]) ? out[sample + 1] : x;
+            const auto local = 0.5f * (previousRaw + nextRaw);
+            const auto residual = x - local;
+            const auto residualAbs = std::abs(residual);
+            const auto neighbourSlope = std::abs(nextRaw - previousRaw);
+            const auto neighbourFloor = juce::jmin(std::abs(previousRaw), std::abs(nextRaw));
+            const auto localLevel = juce::jmax(0.010f, neighbourFloor * 1.6f);
+            const auto threshold = juce::jmax(0.18f, localLevel * 5.8f);
+            const auto isolatedSpike = residualAbs > threshold
+                && residualAbs > 0.20f
+                && residualAbs > neighbourSlope * 0.42f;
+
+            const auto targetGain = isolatedSpike
+                ? juce::jlimit(0.0f, 0.90f, (residualAbs - threshold) / juce::jmax(0.16f, threshold * 0.92f))
+                : 0.0f;
+            guardGain = targetGain > guardGain ? targetGain : guardGain * releaseCoeff;
+
+            const auto corrected = x + (local - x) * guardGain;
+            out[sample] = juce::jlimit(-0.98f, 0.98f, corrected);
+            previousRaw = out[sample];
+        }
+
+        extremeClickPrevInput[static_cast<std::size_t>(channel)] = previousRaw;
+        extremeClickGuardGain[static_cast<std::size_t>(channel)] = guardGain;
+    }
 }
 } // namespace supervox::ai

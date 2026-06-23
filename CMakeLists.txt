@@ -12,6 +12,8 @@ if (APPLE AND NOT DEFINED CMAKE_OSX_ARCHITECTURES)
     set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Build Apple Silicon by default for Logic Pro ARM64." FORCE)
 endif()
 
+include_directories(SYSTEM BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/signalsmith-stretch")
+
 # Option A: pass -DJUCE_DIR=/path/to/JUCE from the command line.
 # Option B: add JUCE as a submodule at External/JUCE.
 if (DEFINED JUCE_DIR)
@@ -55,6 +57,7 @@ target_sources(SuperVox
         Source/AI/AiFrontend.cpp
         Source/DSP/SmartMicLevel.cpp
         Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
         Source/DSP/SuperVoxAudioEngine.cpp
         Source/DSP/RealtimeState.cpp
 )
@@ -141,6 +144,7 @@ add_executable(SuperVoxDspProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -169,6 +173,7 @@ add_executable(SuperVoxLowBufferProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -202,6 +207,7 @@ add_executable(SuperVoxLowBufferRealtimeStressProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -231,6 +237,7 @@ add_executable(SuperVoxRealtimeBitcrushArtifactProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -259,6 +266,7 @@ add_executable(SuperVoxModuleListeningRenders
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -288,6 +296,7 @@ add_executable(SuperVoxFactoryPresetRenders
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -317,6 +326,7 @@ add_executable(SuperVoxSpaceTailAiProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/RealtimeState.cpp
 )
 
@@ -436,6 +446,7 @@ add_executable(SuperVoxMusicDenoiseEffectivenessProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -454,6 +465,301 @@ target_compile_definitions(SuperVoxMusicDenoiseEffectivenessProbe
 target_link_libraries(SuperVoxMusicDenoiseEffectivenessProbe
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2AiDenoiseProbe
+    Tools/v2_a2_ai_denoise_probe.cpp
+    Source/AI/AiFrontend.cpp
+)
+
+target_include_directories(SuperVoxV2A2AiDenoiseProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2AiDenoiseProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2AiDenoiseProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2BBlackboxRenderer
+    Tools/v2_a2b_ai_blackbox_render.cpp
+    Source/AI/AiFrontend.cpp
+)
+
+target_include_directories(SuperVoxV2A2BBlackboxRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2BBlackboxRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2BBlackboxRenderer
+    PRIVATE
+        juce::juce_audio_formats
+        juce::juce_audio_utils
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2CAiAutoMuteProbe
+    Tools/v2_a2c_ai_auto_mute_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A2CAiAutoMuteProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2CAiAutoMuteProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2CAiAutoMuteProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2DMusicAiProbe
+    Tools/v2_a2d_music_ai_probe.cpp
+    Source/AI/AiFrontend.cpp
+)
+
+target_include_directories(SuperVoxV2A2DMusicAiProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2DMusicAiProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2DMusicAiProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2EMusicDeEssMuteUiProbe
+    Tools/v2_a2e_music_deess_mute_ui_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A2EMusicDeEssMuteUiProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2EMusicDeEssMuteUiProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2EMusicDeEssMuteUiProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2FAirBlackboxDeEssProbe
+    Tools/v2_a2f_air_blackbox_deess_probe.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A2FAirBlackboxDeEssProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2FAirBlackboxDeEssProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2FAirBlackboxDeEssProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2F2AirClickProbe
+    Tools/v2_a2f2_air_click_probe.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A2F2AirClickProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2F2AirClickProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2F2AirClickProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2F2AirClickListeningRenderer
+    Tools/v2_a2f2_air_click_listening_render.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A2F2AirClickListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2F2AirClickListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2F2AirClickListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A2FAirListeningRenderer
+    Tools/v2_a2f_air_listening_render.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A2FAirListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A2FAirListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A2FAirListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A3EqCompTapeProbe
+    Tools/v2_a3_eq_comp_tape_probe.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A3EqCompTapeProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A3EqCompTapeProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A3EqCompTapeProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A3EqCompTapeListeningRenderer
+    Tools/v2_a3_eq_comp_tape_listening_render.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A3EqCompTapeListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A3EqCompTapeListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A3EqCompTapeListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
         juce::juce_dsp
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags
@@ -492,6 +798,7 @@ add_executable(SuperVoxChannelRoutingProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -526,6 +833,7 @@ add_executable(SuperVoxRightOnlyInputMusicNoiseProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -560,6 +868,7 @@ add_executable(SuperVoxOneSidedMicHoldProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -594,6 +903,7 @@ add_executable(SuperVoxUserPresetProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -628,6 +938,7 @@ add_executable(SuperVoxZeroLagPresetProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -662,6 +973,7 @@ add_executable(SuperVoxSmartMicLevelProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -696,6 +1008,7 @@ add_executable(SuperVoxModeStateMemoryProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -730,6 +1043,7 @@ add_executable(SuperVoxLiveReadyDryOpenProbe
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/SuperVoxAudioEngine.cpp
     Source/DSP/RealtimeState.cpp
 )
@@ -779,6 +1093,7 @@ target_link_libraries(SuperVoxPresetBugfixSanityProbe
 add_executable(SuperVoxWetTailGainProbe
     Tools/wet_tail_gain_probe.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/RealtimeState.cpp
 )
 
@@ -804,6 +1119,7 @@ target_link_libraries(SuperVoxWetTailGainProbe
 add_executable(SuperVoxDryReferencedAutoGainProbe
     Tools/dry_referenced_auto_gain_probe.cpp
     Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
     Source/DSP/RealtimeState.cpp
 )
 
@@ -821,6 +1137,725 @@ target_compile_definitions(SuperVoxDryReferencedAutoGainProbe
 target_link_libraries(SuperVoxDryReferencedAutoGainProbe
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A1ArchitectureProbe
+    Tools/v2_a1_architecture_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+        Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A1ArchitectureProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A1ArchitectureProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A1ArchitectureProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4SpecialFxProbe
+    Tools/v2_a4_special_fx_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4SpecialFxProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4SpecialFxProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4SpecialFxProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4SpecialFxListeningRenderer
+    Tools/v2_a4_special_fx_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4SpecialFxListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4SpecialFxListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4SpecialFxListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4BSpecialFxRetuneProbe
+    Tools/v2_a4b_special_fx_retune_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4BSpecialFxRetuneProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4BSpecialFxRetuneProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4BSpecialFxRetuneProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4BSpecialFxRetuneListeningRenderer
+    Tools/v2_a4b_special_fx_retune_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4BSpecialFxRetuneListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4BSpecialFxRetuneListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4BSpecialFxRetuneListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4CSpecialFxHardCorrectionProbe
+    Tools/v2_a4c_special_fx_hard_correction_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4CSpecialFxHardCorrectionProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4CSpecialFxHardCorrectionProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4CSpecialFxHardCorrectionProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4CSpecialFxHardCorrectionListeningRenderer
+    Tools/v2_a4c_special_fx_hard_correction_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4CSpecialFxHardCorrectionListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4CSpecialFxHardCorrectionListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4CSpecialFxHardCorrectionListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4C2LogicAuStabilityProbe
+    Tools/v2_a4c2_logic_au_stability_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A4C2LogicAuStabilityProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4C2LogicAuStabilityProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4C2LogicAuStabilityProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4DSpecialFxAlgorithmUiProbe
+    Tools/v2_a4d_special_fx_algorithm_ui_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4DSpecialFxAlgorithmUiProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4DSpecialFxAlgorithmUiProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4DSpecialFxAlgorithmUiProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4DSpecialFxAlgorithmUiListeningRenderer
+    Tools/v2_a4d_special_fx_algorithm_ui_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4DSpecialFxAlgorithmUiListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4DSpecialFxAlgorithmUiListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4DSpecialFxAlgorithmUiListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4ESpecialFxAlgorithmRebuildProbe
+    Tools/v2_a4e_special_fx_algorithm_rebuild_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4ESpecialFxAlgorithmRebuildProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4ESpecialFxAlgorithmRebuildProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4ESpecialFxAlgorithmRebuildProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4ESpecialFxOpenSourceRebuildListeningRenderer
+    Tools/v2_a4e_special_fx_open_source_rebuild_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4ESpecialFxOpenSourceRebuildListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4ESpecialFxOpenSourceRebuildListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4ESpecialFxOpenSourceRebuildListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4FSpecialFxBlackboxRebuildProbe
+    Tools/v2_a4f_special_fx_blackbox_rebuild_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4FSpecialFxBlackboxRebuildProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4FSpecialFxBlackboxRebuildProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4FSpecialFxBlackboxRebuildProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4FSpecialFxBlackboxRebuildListeningRenderer
+    Tools/v2_a4f_special_fx_blackbox_rebuild_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4FSpecialFxBlackboxRebuildListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4FSpecialFxBlackboxRebuildListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4FSpecialFxBlackboxRebuildListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4GPitchRobotUiProbe
+    Tools/v2_a4g_pitch_robot_ui_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4GPitchRobotUiProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4GPitchRobotUiProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4GPitchRobotUiProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4GPitchRobotUiListeningRenderer
+    Tools/v2_a4g_pitch_robot_ui_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4GPitchRobotUiListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4GPitchRobotUiListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4GPitchRobotUiListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4HPresetMappingV1RestoreProbe
+    Tools/v2_a4h_preset_mapping_v1_restore_probe.cpp
+)
+
+add_executable(SuperVoxV2A4IRobotPitchClickMuteProbe
+    Tools/v2_a4i_robot_pitch_click_mute_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/AI/AiFrontend.cpp
+)
+
+target_include_directories(SuperVoxV2A4IRobotPitchClickMuteProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4IRobotPitchClickMuteProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4IRobotPitchClickMuteProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4IRobotPitchClickMuteListeningRenderer
+    Tools/v2_a4i_robot_pitch_click_mute_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/AI/AiFrontend.cpp
+)
+
+target_include_directories(SuperVoxV2A4IRobotPitchClickMuteListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4IRobotPitchClickMuteListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4IRobotPitchClickMuteListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4JFormantRobotQualityProbe
+    Tools/v2_a4j_formant_robot_quality_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4JFormantRobotQualityProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4JFormantRobotQualityProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4JFormantRobotQualityProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4JFormantRobotQualityListeningRenderer
+    Tools/v2_a4j_formant_robot_quality_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4JFormantRobotQualityListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4JFormantRobotQualityListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4JFormantRobotQualityListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4KFormantRobotRefinementProbe
+    Tools/v2_a4k_formant_robot_refinement_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4KFormantRobotRefinementProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4KFormantRobotRefinementProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4KFormantRobotRefinementProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4KFormantRobotRefinementListeningRenderer
+    Tools/v2_a4k_formant_robot_refinement_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4KFormantRobotRefinementListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4KFormantRobotRefinementListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4KFormantRobotRefinementListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4LLogicCrashPitchFullWetRobotProbe
+    Tools/v2_a4l_logic_crash_pitch_fullwet_robot_probe.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4LLogicCrashPitchFullWetRobotProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4LLogicCrashPitchFullWetRobotProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4LLogicCrashPitchFullWetRobotProbe
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4LLogicCrashPitchFullWetRobotListeningRenderer
+    Tools/v2_a4l_logic_crash_pitch_fullwet_robot_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4LLogicCrashPitchFullWetRobotListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4LLogicCrashPitchFullWetRobotListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4LLogicCrashPitchFullWetRobotListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4MPresetV1RestoreNoCrashProbe
+    Tools/v2_a4m_preset_v1_restore_no_crash_probe.cpp
+)
+
+add_executable(SuperVoxV2A4MRemoveRobotSpecialModesProbe
+    Tools/v2_a4m_remove_robot_special_modes_probe.cpp
+)
+
+add_executable(SuperVoxV2A4NFactoryPresetSnapshotReplaceProbe
+    Tools/v2_a4n_factory_preset_snapshot_replace_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A4NFactoryPresetSnapshotReplaceProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4NFactoryPresetSnapshotReplaceProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4NFactoryPresetSnapshotReplaceProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4OFinalStabilityFastOpenProbe
+    Tools/v2_a4o_final_stability_fast_open_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxV2A4OFinalStabilityFastOpenProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4OFinalStabilityFastOpenProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4OFinalStabilityFastOpenProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxV2A4MFinalSpecialModesListeningRenderer
+    Tools/v2_a4m_final_special_modes_listening_render.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+)
+
+target_include_directories(SuperVoxV2A4MFinalSpecialModesListeningRenderer
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxV2A4MFinalSpecialModesListeningRenderer
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxV2A4MFinalSpecialModesListeningRenderer
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_formats
         juce::juce_dsp
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags

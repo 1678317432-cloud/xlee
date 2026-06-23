@@ -19,7 +19,8 @@ struct SuperVoxPreset;
 class SuperVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                            public juce::DragAndDropContainer,
                                            public juce::DragAndDropTarget,
-                                           private juce::Timer
+                                           private juce::Timer,
+                                           private juce::AsyncUpdater
 {
 public:
     explicit SuperVoxAudioProcessorEditor(SuperVoxAudioProcessor&);
@@ -38,7 +39,7 @@ private:
     using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
 
-    struct RotaryLookAndFeel final : juce::LookAndFeel_V4
+    struct RotaryLookAndFeel : juce::LookAndFeel_V4
     {
         void drawRotarySlider(juce::Graphics&,
                               int x,
@@ -106,23 +107,28 @@ private:
         juce::Font getLabelFont(juce::Label&) override;
     };
 
+    struct SafePresetLookAndFeel final : RotaryLookAndFeel
+    {
+        juce::PopupMenu::Options getOptionsForComboBoxPopupMenu(juce::ComboBox&, juce::Label&) override;
+        void positionComboBoxText(juce::ComboBox&, juce::Label&) override;
+        void drawPopupMenuItem(juce::Graphics&,
+                               const juce::Rectangle<int>& area,
+                               bool isSeparator,
+                               bool isActive,
+                               bool isHighlighted,
+                               bool isTicked,
+                               bool hasSubMenu,
+                               const juce::String& text,
+                               const juce::String& shortcutKeyText,
+                               const juce::Drawable* icon,
+                               const juce::Colour* textColour) override;
+        void drawLabel(juce::Graphics&, juce::Label&) override;
+    };
+
     struct Block
     {
         juce::String title;
         juce::Rectangle<int> bounds;
-    };
-
-    class PresetComboBox final : public juce::ComboBox
-    {
-    public:
-        using juce::ComboBox::ComboBox;
-
-        void clearPopupItemTexts();
-        void setPopupItemText(int itemId, const juce::String& text);
-        void showPopup() override;
-
-    private:
-        std::vector<std::pair<int, juce::String>> popupItemTexts;
     };
 
     class GoHitSlider final : public juce::Slider
@@ -164,6 +170,7 @@ private:
         juce::Rectangle<int> outputCard;
         juce::Rectangle<int> outputSlider;
         juce::Rectangle<int> outputLabel;
+        juce::Rectangle<int> globalMuteButton;
         juce::Rectangle<int> advancedPanel;
         juce::Rectangle<int> advancedTitleRow;
         juce::Rectangle<int> advancedTabs;
@@ -192,7 +199,27 @@ private:
         bool highlighted = false;
     };
 
+    enum class PendingPresetActionType
+    {
+        none,
+        selectFactoryPreset,
+        selectUserPreset,
+        saveUserPreset,
+        openPresetFolder,
+        switchMode
+    };
+
+    struct PendingPresetAction
+    {
+        PendingPresetActionType type = PendingPresetActionType::none;
+        int selectedId = 0;
+        int itemIndex = 0;
+        int modeIndex = 0;
+        bool preserveLanguageCn = true;
+    };
+
     void timerCallback() override;
+    void handleAsyncUpdate() override;
     static float smoothVisualValue(float current, float target, float attack, float release) noexcept;
     void advanceMotionFoundation(float rmsTarget, float peakTarget, float goTarget);
     bool isInterestedInDragSource(const juce::DragAndDropTarget::SourceDetails&) override;
@@ -203,13 +230,25 @@ private:
     void configureLayer2Controls();
     void updateLanguageText();
     void rebuildLocalizedChoices();
+    void rebuildLocalizedChoicesNow();
     void rebuildPresetChoices();
+    void rebuildPresetChoicesNow();
     void handlePresetMenuSelection(int selectedId);
+    void queuePresetAction(PendingPresetAction action);
+    void executePendingPresetAction(const PendingPresetAction& action);
+    void clearPendingPresetAction() noexcept;
+    void requestPresetChoicesRebuild();
+    void requestLocalizedChoicesRebuild();
+    void requestControlsRefresh();
+    void flushDeferredUiRefresh();
+    bool canRefreshUiImmediately() const noexcept;
     void promptAndSaveUserPreset();
     void saveUserPresetWithName(const juce::String& requestedName, int modeIndex, bool allowOverwrite);
     void openCurrentUserPresetFolder();
     void refreshControlsFromApvts();
+    void refreshControlsFromApvtsNow();
     void refreshAfterPresetLoad();
+    void refreshAfterPresetLoadNow();
     void layoutSliderWithLabel(juce::Slider&, juce::Label&, juce::Rectangle<int>);
     void layoutFaderWithLabel(juce::Slider&, juce::Label&, juce::Rectangle<int>);
     void renderSunsetLayer(juce::Graphics&, juce::Rectangle<int>, float goAmount, float phase);
@@ -237,7 +276,6 @@ private:
     juce::Colour getModeAccent2() const;
     bool isChinese() const;
     juce::String getText(const char* enText, const char* cnText) const;
-    juce::String getPresetMenuText(const supervox::core::SuperVoxPreset& preset) const;
     juce::String getPresetDisplayText(const supervox::core::SuperVoxPreset& preset) const;
     void updateViewVisibility();
     juce::String getRouteModuleTitle(int moduleId) const;
@@ -251,9 +289,10 @@ private:
 
     SuperVoxAudioProcessor& voxProcessor;
     RotaryLookAndFeel rotaryLookAndFeel;
+    SafePresetLookAndFeel safePresetLookAndFeel;
 
     juce::ComboBox modeSelector;
-    PresetComboBox presetSelector;
+    juce::ComboBox presetSelector;
     juce::TextButton beastModeButton;
     juce::ToggleButton languageButton;
     juce::TextButton advancedButton;
@@ -264,6 +303,7 @@ private:
     juce::Slider outputGainSlider;
     juce::Slider advancedInputGainSlider;
     juce::Slider advancedOutputGainSlider;
+    juce::ToggleButton globalMuteButton;
     juce::Label goValueLabel;
     juce::Label inputLevelLabel;
     juce::Label outputLevelLabel;
@@ -335,6 +375,14 @@ private:
     std::array<std::unique_ptr<RouteDragHandle>, 5> routeDragHandles;
     juce::Array<SuperVoxAudioProcessor::UserPresetInfo> userPresetEntries;
     std::array<juce::String, 2> selectedUserPresetNameByMode;
+    PendingPresetAction pendingPresetAction;
+    bool hasPendingPresetAction = false;
+    bool isDestroying = false;
+    bool presetActionExecuting = false;
+    bool presetMenuRebuildPending = false;
+    bool localizedChoicesRebuildPending = false;
+    bool controlsRefreshPending = false;
+    bool repaintRefreshPending = false;
     juce::Image bluePhase3SceneLayer;
     juce::Image goldPhase3SceneLayer;
     juce::Image bluePhase3ParticleLayer;
@@ -368,6 +416,7 @@ private:
     SliderAttachment outputGainAttachment;
     SliderAttachment advancedInputGainAttachment;
     SliderAttachment advancedOutputGainAttachment;
+    ButtonAttachment globalMuteAttachment;
     ComboBoxAttachment delayModeAttachment;
     ComboBoxAttachment spaceRoutingAttachment;
     ComboBoxAttachment delayLeftDivisionAttachment;

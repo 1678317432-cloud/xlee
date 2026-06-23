@@ -208,6 +208,8 @@ void SuperDSPBase::prepare(const juce::dsp::ProcessSpec& spec)
     deEsserHighPass.prepare(spec);
     crushDeEsserHighPass.prepare(spec);
     parallelDeEsserHighPass.prepare(spec);
+    airMidAirBandPass.prepare(spec);
+    airLinkedDeEsserBandPass.prepare(spec);
     deEsserTrim.prepare(spec);
     crushShaper.prepare(spec);
     tapeShaper.prepare(spec);
@@ -227,13 +229,14 @@ void SuperDSPBase::prepare(const juce::dsp::ProcessSpec& spec)
     spaceGain.prepare(spec);
     preClipGain.prepare(spec);
     postClipGain.prepare(spec);
+    specialFxProcessor.prepare(spec);
 
     setHighPass(eqCompChain.get<highPassIndex>(), sampleRate, 72.0f, 0.70f);
     setPeak(eqCompChain.get<boxCutIndex>(), sampleRate, 620.0f, 1.15f, -4.0f);
     setPeak(eqCompChain.get<presenceIndex>(), sampleRate, 3200.0f, 0.90f, 3.0f);
-    setLowPass(airExciterChain.get<airHighCutIndex>(), sampleRate, 19000.0f, 0.58f);
-    setHighShelf(airExciterChain.get<airShelfIndex>(), sampleRate, 13800.0f, 0.34f, 4.5f);
-    setPeak(airExciterChain.get<resonanceTamerIndex>(), sampleRate, 7800.0f, 3.4f, -3.6f);
+    setHighPass(airExciterChain.get<airHighCutIndex>(), sampleRate, 8800.0f, 0.62f);
+    setHighShelf(airExciterChain.get<airShelfIndex>(), sampleRate, 12600.0f, 0.42f, 7.0f);
+    setPeak(airExciterChain.get<resonanceTamerIndex>(), sampleRate, 7900.0f, 4.4f, -2.0f);
     for (std::size_t i = 0; i < manualEqBands.size(); ++i)
         setPeak(manualEqBands[i], sampleRate, 500.0f + static_cast<float>(i) * 900.0f, 0.78f, 0.0f);
     setBandPass(smartResonanceBands[0], sampleRate, 6100.0f, 4.4f);
@@ -250,6 +253,8 @@ void SuperDSPBase::prepare(const juce::dsp::ProcessSpec& spec)
     setHighPass(deEsserHighPass, sampleRate, 6500.0f, 1.10f);
     setHighPass(crushDeEsserHighPass, sampleRate, 6500.0f, 1.10f);
     setHighPass(parallelDeEsserHighPass, sampleRate, 6500.0f, 1.10f);
+    setBandPass(airMidAirBandPass, sampleRate, 5200.0f, 0.46f);
+    setBandPass(airLinkedDeEsserBandPass, sampleRate, 7350.0f, 1.24f);
 
     const auto rampSeconds = 0.018;
     crushMixSmoothed.reset(sampleRate, rampSeconds);
@@ -296,6 +301,8 @@ void SuperDSPBase::reset()
     deEsserHighPass.reset();
     crushDeEsserHighPass.reset();
     parallelDeEsserHighPass.reset();
+    airMidAirBandPass.reset();
+    airLinkedDeEsserBandPass.reset();
     deEsserTrim.reset();
     crushShaper.reset();
     tapeShaper.reset();
@@ -315,9 +322,16 @@ void SuperDSPBase::reset()
     spaceGain.reset();
     preClipGain.reset();
     postClipGain.reset();
+    specialFxProcessor.reset();
 
     smartResonanceEnvelopes = {};
     smartResonanceReferenceEnvelopes = {};
+    airClickGuardEnvelope = { 0.0f, 0.0f };
+    airLinkedDeEssEnvelope = { 0.0f, 0.0f };
+    airLinkedDeEssReferenceEnvelope = { 0.0f, 0.0f };
+    airLinkedDeEssReduction = { 0.0f, 0.0f };
+    tapeLowState = { 0.0f, 0.0f };
+    tapeSmoothState = { 0.0f, 0.0f };
     forcePresetRefresh = true;
     lastAutoGain = 1.0f;
     autoGainInputRms = 0.0f;
@@ -349,6 +363,8 @@ void SuperDSPBase::process(juce::AudioBuffer<float>& buffer, const RealtimeState
     if (! state.tubeMod2)
         processTubePreWarm(buffer, state, hostSamples);
 
+    // V2 chain: AI Frontend -> Parallel Tube/Mic pre-warm -> hidden Special FX slot -> Main De-Esser.
+    specialFxProcessor.process(buffer, state.specialFxType);
     processMainDeEsser(buffer, hostSamples);
 
     std::array<bool, 5> processedModules {};
@@ -384,6 +400,8 @@ void SuperDSPBase::process(juce::AudioBuffer<float>& buffer, const RealtimeState
             default: break;
         }
     }
+
+    processAirLinkedDeEsser(buffer, state, hostSamples);
 
     const auto routedDryRms = estimateRms(buffer, hostSamples);
 
@@ -502,40 +520,70 @@ void SuperDSPBase::updateForState(const RealtimeState& state) noexcept
     const auto smartMix = juce::jlimit(0.0f, 1.0f, state.smartEqMix);
     juce::ignoreUnused(smartMix);
     const auto eqSmartWeight = state.eqSmart ? 0.88f : 1.0f;
-    const std::array<float, 5> wideQs {{ 0.58f, 0.78f, 0.70f, 0.68f, 0.55f }};
+    const std::array<float, 5> wideQs {{ 0.48f, 0.56f, 0.50f, 0.52f, 0.40f }};
     const auto hp = state.beastMode ? 105.0f : juce::jlimit(70.0f, 140.0f, state.eqFreqHz[0] * 0.62f);
     const auto boxFreq = juce::jlimit(360.0f, 1200.0f, state.eqFreqHz[1]);
-    const auto boxGain = state.eqGainDbBands[1] * eqSmartWeight * 0.82f;
+    const auto boxGain = state.eqGainDbBands[1] * eqSmartWeight * (state.eqGainDbBands[1] > 0.0f ? 0.68f : 0.78f);
     const auto presenceFreq = clampHz(sampleRate, state.eqFrequencyHz);
-    const auto presenceGain = state.eqGainDb * eqSmartWeight * (0.12f + goMacro * 0.46f);
+    const auto presenceIsHarshZone = presenceFreq >= 2000.0f && presenceFreq <= 8200.0f;
+    const auto presenceBoostTrim = state.eqGainDb > 0.0f && presenceIsHarshZone ? 0.76f : 1.0f;
+    const auto presenceGain = state.eqGainDb * eqSmartWeight * presenceBoostTrim * (0.10f + goMacro * 0.38f);
 
-    setHighPass(eqCompChain.get<highPassIndex>(), sampleRate, hp, 0.88f);
-    setPeak(eqCompChain.get<boxCutIndex>(), sampleRate, boxFreq, 1.05f, boxGain);
-    setPeak(eqCompChain.get<presenceIndex>(), sampleRate, presenceFreq, 0.82f, presenceGain);
+    setHighPass(eqCompChain.get<highPassIndex>(), sampleRate, hp, 0.68f);
+    setPeak(eqCompChain.get<boxCutIndex>(), sampleRate, boxFreq, 0.78f, boxGain);
+    setPeak(eqCompChain.get<presenceIndex>(), sampleRate, presenceFreq, 0.54f, presenceGain);
     for (std::size_t i = 0; i < manualEqBands.size(); ++i)
     {
         const auto freq = state.eqFreqHz[i];
-        const auto gain = state.eqGainDbBands[i] * eqSmartWeight;
-        setPeak(manualEqBands[i], sampleRate, freq, wideQs[i], gain * goMacro);
+        const auto rawGain = state.eqGainDbBands[i] * eqSmartWeight;
+        const auto positiveGain = rawGain > 0.0f;
+        const auto passiveTrim = [&]
+        {
+            if (i == 0 || i == 4)
+                return positiveGain ? 0.86f : 0.78f;
+            if (i == 3)
+                return positiveGain ? 0.98f : 0.82f;
+            if (i == 2)
+                return positiveGain ? 0.74f : 0.82f;
+            return positiveGain ? 0.76f : 0.84f;
+        }();
+        const auto gain = rawGain * passiveTrim * goMacro;
+
+        if (i == 0)
+            setPeak(manualEqBands[i], sampleRate, freq, 0.58f, gain * 1.42f);
+        else if (i == 4)
+            setHighShelf(manualEqBands[i], sampleRate, freq, 0.46f, gain);
+        else
+            setPeak(manualEqBands[i], sampleRate, freq, wideQs[i], gain);
     }
     setLowShelf(smartEqLowShelf, sampleRate, juce::jlimit(80.0f, 260.0f, state.eqFreqHz[0]), 0.92f, 0.0f);
     setPeak(smartEqPresence, sampleRate, presenceFreq, 0.74f, 0.0f);
 
     auto& comp = eqCompChain.get<compressorIndex>();
-    comp.setThreshold(state.compThresholdDb);
-    comp.setRatio(state.compRatio);
-    comp.setAttack(state.compAttackMs);
-    comp.setRelease(state.compReleaseMs);
+    const auto compSmartAmount = state.compSmart ? 1.0f : 0.0f;
+    const auto fairchildRatio = 1.0f + (state.compRatio - 1.0f) * (1.0f - compSmartAmount * 0.42f);
+    const auto fairchildThreshold = state.compThresholdDb + compSmartAmount * 3.2f;
+    const auto fairchildAttack = state.compAttackMs * (1.0f + compSmartAmount * 0.18f) + compSmartAmount * 3.5f;
+    const auto fairchildRelease = state.compReleaseMs * (1.0f + compSmartAmount * 0.24f) + compSmartAmount * 48.0f;
+    comp.setThreshold(fairchildThreshold);
+    comp.setRatio(juce::jlimit(1.0f, 12.0f, fairchildRatio));
+    comp.setAttack(juce::jlimit(0.5f, 80.0f, fairchildAttack));
+    comp.setRelease(juce::jlimit(20.0f, 800.0f, fairchildRelease));
     eqCompChain.get<makeupIndex>().setGainDecibels(state.compEnable ? state.compGainDb * (0.15f + goMacro * 0.19f) : 0.0f);
 
-    const auto airLiftNorm = std::pow(juce::jlimit(0.0f, 1.0f, state.airMix), 1.22f);
-    const auto highCutHz = clampHz(sampleRate, static_cast<float>(juce::jmin(21200.0, sampleRate * 0.475)));
-    const auto airShelfHz = clampHz(sampleRate, juce::jlimit(12200.0f, 15800.0f, state.airFreqHz * 1.08f + 1600.0f));
-    const auto airExciterDb = juce::jlimit(0.0f, 10.2f, 3.2f + airLiftNorm * 7.4f) * goMacro * 1.06f;
-    const auto tameFreq = juce::jlimit(7600.0f, 9400.0f, state.airFreqHz * 0.54f + 1200.0f);
-    setLowPass(airExciterChain.get<airHighCutIndex>(), sampleRate, highCutHz, 0.58f);
-    setHighShelf(airExciterChain.get<airShelfIndex>(), sampleRate, airShelfHz, 0.34f, airExciterDb);
-    setPeak(airExciterChain.get<resonanceTamerIndex>(), sampleRate, tameFreq, 3.4f, -2.4f - goMacro * 2.6f * airLiftNorm);
+    const auto airLiftNorm = std::pow(juce::jlimit(0.0f, 1.0f, state.airMix), 0.72f);
+    const auto airDriveNorm = std::pow(juce::jlimit(0.0f, 1.0f, state.airMix), 1.45f);
+    const auto airFocusHz = clampHz(sampleRate, juce::jlimit(8200.0f, 10400.0f, state.airFreqHz * 0.62f + 2500.0f));
+    const auto midAirHz = clampHz(sampleRate, juce::jlimit(4100.0f, 6100.0f, state.airFreqHz * 0.25f + 2500.0f));
+    const auto airShelfHz = clampHz(sampleRate, juce::jlimit(10400.0f, 14200.0f, state.airFreqHz * 0.94f + 1200.0f));
+    const auto airExciterDb = juce::jlimit(0.0f, 18.0f, 4.8f + airLiftNorm * 13.8f) * (0.52f + goMacro * 0.78f);
+    const auto tameFreq = juce::jlimit(7000.0f, 8600.0f, state.airFreqHz * 0.46f + 2300.0f);
+    const auto hiddenEssHz = juce::jlimit(6400.0f, 8200.0f, state.airFreqHz * 0.46f + 2350.0f);
+    setHighPass(airExciterChain.get<airHighCutIndex>(), sampleRate, airFocusHz, 0.62f);
+    setBandPass(airMidAirBandPass, sampleRate, midAirHz, 0.46f);
+    setHighShelf(airExciterChain.get<airShelfIndex>(), sampleRate, airShelfHz, 0.42f, airExciterDb);
+    setPeak(airExciterChain.get<resonanceTamerIndex>(), sampleRate, tameFreq, 4.4f, -0.8f - goMacro * 2.6f * airDriveNorm);
+    setBandPass(airLinkedDeEsserBandPass, sampleRate, hiddenEssHz, 1.24f);
 
     setHighPass(deEsserHighPass, sampleRate, juce::jlimit(6200.0f, 7600.0f, state.airFreqHz * 0.52f), 1.10f);
     deEsserTrim.setGainDecibels(-6.5f - state.smartEqMix * 2.5f);
@@ -737,9 +785,33 @@ void SuperDSPBase::processCompBlock(juce::AudioBuffer<float>& buffer, const Real
     if (safeSamples <= 0)
         return;
 
+    copyBufferNoAlloc(compBuffer, buffer, safeSamples);
     const auto beforeRms = estimateRms(buffer, safeSamples);
     auto block = juce::dsp::AudioBlock<float>(buffer).getSubBlock(0, static_cast<size_t> (safeSamples));
     eqCompChain.get<compressorIndex>().process(juce::dsp::ProcessContextReplacing<float>(block));
+    if (state.compSmart)
+    {
+        const auto ratioNorm = juce::jlimit(0.0f, 1.0f, (state.compRatio - 1.0f) / 11.0f);
+        const auto toneAmount = juce::jlimit(0.0f, 0.075f, 0.016f + ratioNorm * 0.052f);
+        const auto dryBlend = juce::jlimit(0.06f, 0.18f, 0.075f + ratioNorm * 0.055f);
+        const auto densityDrive = 1.0f + toneAmount * 4.2f;
+        const auto asymmetry = 0.010f + ratioNorm * 0.014f;
+
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            auto* wet = buffer.getWritePointer(channel);
+            const auto* dry = compBuffer.getReadPointer(channel);
+            for (int sample = 0; sample < safeSamples; ++sample)
+            {
+                const auto wetSample = cleanSample(wet[sample], 1.0f);
+                const auto drySample = cleanSample(dry[sample], 1.0f);
+                const auto rounded = std::tanh(wetSample * densityDrive) / std::tanh(densityDrive);
+                const auto even = (rounded * rounded - 0.045f) * asymmetry;
+                const auto colored = cleanSample(rounded + even, 1.0f);
+                wet[sample] = cleanSample(colored + (drySample - colored) * dryBlend, 1.02f);
+            }
+        }
+    }
     const auto afterRms = estimateRms(buffer, safeSamples);
     const auto beforeDb = juce::Decibels::gainToDecibels(beforeRms, -90.0f);
     const auto afterDb = juce::Decibels::gainToDecibels(afterRms, -90.0f);
@@ -750,36 +822,144 @@ void SuperDSPBase::processCompBlock(juce::AudioBuffer<float>& buffer, const Real
 void SuperDSPBase::processAirExciter(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept
 {
     if (! state.airExciterEnable || state.goAmount <= 0.001f || state.airMix <= 0.001f)
+    {
+        airClickGuardEnvelope = { 0.0f, 0.0f };
         return;
+    }
 
-    const int safeSamples = explicitSamplesFor(buffer, resonanceBuffer, numSamples);
+    const int safeSamples = juce::jmin(explicitSamplesFor(buffer, resonanceBuffer, numSamples),
+                                       explicitSamplesFor(buffer, deEssBuffer, numSamples));
     if (safeSamples <= 0)
         return;
 
     copyBufferNoAlloc(resonanceBuffer, buffer, safeSamples);
+    copyBufferNoAlloc(deEssBuffer, buffer, safeSamples);
     auto wetBlock = juce::dsp::AudioBlock<float>(resonanceBuffer).getSubBlock(0, static_cast<size_t> (safeSamples));
     airExciterChain.get<airHighCutIndex>().process(juce::dsp::ProcessContextReplacing<float>(wetBlock));
     airExciterChain.get<airShelfIndex>().process(juce::dsp::ProcessContextReplacing<float>(wetBlock));
+    airExciterChain.get<resonanceTamerIndex>().process(juce::dsp::ProcessContextReplacing<float>(wetBlock));
+    auto midBlock = juce::dsp::AudioBlock<float>(deEssBuffer).getSubBlock(0, static_cast<size_t> (safeSamples));
+    airMidAirBandPass.process(juce::dsp::ProcessContextReplacing<float>(midBlock));
 
-    const auto airLiftTarget = std::pow(juce::jlimit(0.0f, 1.0f, state.airMix), 1.22f);
+    const auto airLiftTarget = std::pow(juce::jlimit(0.0f, 1.0f, state.airMix), 0.72f);
     airMixSmoothed.setTargetValue(airLiftTarget);
     const auto goMacro = goDrive(state.goAmount);
+    const auto airWeight = 0.52f + goMacro * 0.78f;
+    const auto clickAttackCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.00032f));
+    const auto clickReleaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0065f));
+    auto clickEnvelope = airClickGuardEnvelope;
+
     for (int sample = 0; sample < safeSamples; ++sample)
     {
         const auto airLiftNorm = airMixSmoothed.getNextValue();
-        const auto mix = juce::jlimit(0.0f, 0.74f, airLiftNorm * goMacro * 1.18f);
+        const auto intensity = std::pow(airLiftNorm, 1.35f);
+        const auto midCurve = std::pow(airLiftNorm, 0.92f);
+        const auto highCurve = std::pow(airLiftNorm, 1.18f);
+        const auto midPresenceTrim = 1.0f - juce::jlimit(0.0f, 0.18f, std::pow(airLiftNorm, 2.5f) * 0.18f);
+        const auto midMix = juce::jlimit(0.0f, 0.54f, (0.024f + midCurve * 0.50f) * airWeight * midPresenceTrim);
+        const auto highMix = juce::jlimit(0.0f, 1.24f, (0.07f + highCurve * 1.16f) * airWeight);
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto* out = buffer.getWritePointer(channel);
             const auto* wet = resonanceBuffer.getReadPointer(channel);
+            const auto* midWet = deEssBuffer.getReadPointer(channel);
             const auto dry = cleanSample(out[sample], 1.08f);
             const auto w = std::isfinite(wet[sample]) ? wet[sample] : dry;
-            // Keep Air broad and sweet: use the shelf difference as the gloss
-            // source, with only a tiny non-linear sheen on that difference.
-            const auto lift = cleanSample(w - dry, 0.36f);
-            const auto sheen = std::tanh(lift * 1.45f) * 0.018f * airLiftNorm;
-            out[sample] = cleanSample(dry + lift * mix + sheen * goMacro, 1.08f);
+            const auto m = std::isfinite(midWet[sample]) ? midWet[sample] : 0.0f;
+            const auto midAir = cleanSample(m, 0.42f);
+            const auto airBand = cleanSample(w, 0.62f);
+            const auto stateIndex = static_cast<std::size_t>(juce::jmin(channel, 1));
+            const auto previousClickEnv = clickEnvelope[stateIndex];
+            const auto airBandAbs = std::abs(airBand);
+            const auto spikeOverEnv = airBandAbs - (previousClickEnv * 1.72f + 0.0065f);
+            const auto spikeRatio = spikeOverEnv > 0.0f
+                ? spikeOverEnv / juce::jmax(0.004f, previousClickEnv + 0.004f)
+                : 0.0f;
+            const auto clickGuard = 1.0f - juce::jlimit(0.0f, 0.24f, spikeRatio * (0.10f + airLiftNorm * 0.12f));
+            const auto sheen = (std::tanh(airBand * (2.2f + intensity * 7.5f)) - std::tanh(airBand * 0.85f))
+                * (0.010f + intensity * 0.055f) * airWeight;
+            out[sample] = cleanSample(dry + midAir * midMix + (airBand * highMix + sheen) * clickGuard, 1.10f);
+
+            clickEnvelope[stateIndex] = airBandAbs
+                + ((airBandAbs > previousClickEnv) ? clickAttackCoeff : clickReleaseCoeff) * (previousClickEnv - airBandAbs);
         }
+    }
+
+    airClickGuardEnvelope = clickEnvelope;
+}
+
+void SuperDSPBase::processAirLinkedDeEsser(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept
+{
+    const auto air = juce::jlimit(0.0f, 1.0f, state.airMix);
+    if (! state.airExciterEnable || state.goAmount <= 0.001f || air <= 0.001f)
+    {
+        airLinkedDeEssEnvelope = { 0.0f, 0.0f };
+        airLinkedDeEssReferenceEnvelope = { 0.0f, 0.0f };
+        airLinkedDeEssReduction = { 0.0f, 0.0f };
+        return;
+    }
+
+    const int safeSamples = explicitSamplesFor(buffer, deEssBuffer, numSamples);
+    if (safeSamples <= 0)
+        return;
+
+    const auto goMacro = goDrive(state.goAmount);
+    const auto airLink = std::pow(air, 1.35f) * (0.20f + goMacro * 1.05f);
+    const auto maxReduction = juce::jlimit(0.0f, 0.44f, 0.025f + airLink * 0.38f);
+    if (maxReduction <= 0.002f)
+        return;
+
+    copyBufferNoAlloc(deEssBuffer, buffer, safeSamples);
+    auto essBlock = juce::dsp::AudioBlock<float>(deEssBuffer).getSubBlock(0, static_cast<size_t> (safeSamples));
+    airLinkedDeEsserBandPass.process(juce::dsp::ProcessContextReplacing<float>(essBlock));
+
+    const auto attackCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.00045f));
+    const auto releaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0075f));
+    const auto refAttackCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0014f));
+    const auto refReleaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0160f));
+    const auto reductionAttackCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.00032f));
+    const auto reductionReleaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0032f));
+    const auto channelCount = juce::jmin(buffer.getNumChannels(),
+                                        deEssBuffer.getNumChannels(),
+                                        static_cast<int>(airLinkedDeEssEnvelope.size()));
+
+    for (int channel = 0; channel < channelCount; ++channel)
+    {
+        auto* dry = buffer.getWritePointer(channel);
+        const auto* ess = deEssBuffer.getReadPointer(channel);
+        auto bandEnv = airLinkedDeEssEnvelope[static_cast<std::size_t>(channel)];
+        auto refEnv = airLinkedDeEssReferenceEnvelope[static_cast<std::size_t>(channel)];
+        auto reductionEnv = airLinkedDeEssReduction[static_cast<std::size_t>(channel)];
+
+        for (int sample = 0; sample < safeSamples; ++sample)
+        {
+            const auto x = cleanSample(dry[sample], 1.10f);
+            const auto band = cleanSample(ess[sample], 0.84f);
+            const auto bandAbs = std::abs(band);
+            const auto refAbs = std::abs(x);
+
+            bandEnv = bandAbs + ((bandAbs > bandEnv) ? attackCoeff : releaseCoeff) * (bandEnv - bandAbs);
+            refEnv = refAbs + ((refAbs > refEnv) ? refAttackCoeff : refReleaseCoeff) * (refEnv - refAbs);
+
+            const auto ratio = bandEnv / juce::jmax(1.0e-6f, refEnv * (0.31f - juce::jmin(0.07f, airLink * 0.04f)));
+            const auto ratioConfidence = juce::jlimit(0.0f, 1.0f, (ratio - 0.84f) / 1.55f);
+            const auto bandConfidence = juce::jlimit(0.0f,
+                                                     1.0f,
+                                                     (bandEnv - (0.00032f + refEnv * 0.006f)) / (0.0045f + refEnv * 0.030f));
+            const auto bodyDominance = juce::jlimit(0.0f, 1.0f, (refEnv - bandEnv * 1.35f) / juce::jmax(0.0010f, refEnv));
+            const auto tinyEventGuard = juce::jlimit(0.0f, 1.0f, (0.0015f - bandEnv) / 0.0015f);
+            const auto confidence = ratioConfidence * bandConfidence * (1.0f - bodyDominance * 0.86f) * (1.0f - tinyEventGuard * 0.72f);
+            const auto targetReduction = confidence * maxReduction;
+            reductionEnv = targetReduction
+                + ((targetReduction > reductionEnv) ? reductionAttackCoeff : reductionReleaseCoeff) * (reductionEnv - targetReduction);
+            const auto reduction = juce::jlimit(0.0f, maxReduction, reductionEnv);
+
+            dry[sample] = cleanSample(x - band * reduction, 1.10f);
+        }
+
+        airLinkedDeEssEnvelope[static_cast<std::size_t>(channel)] = bandEnv;
+        airLinkedDeEssReferenceEnvelope[static_cast<std::size_t>(channel)] = refEnv;
+        airLinkedDeEssReduction[static_cast<std::size_t>(channel)] = cleanSample(reductionEnv, 1.0f);
     }
 }
 
@@ -866,10 +1046,57 @@ void SuperDSPBase::processTapeSaturation(juce::AudioBuffer<float>& buffer, const
     if (safeSamples <= 0)
         return;
 
-    applyGainNoAlloc(buffer, safeSamples, dbToGain(state.colorDrive * goDrive(state.goAmount) * (state.tubeMod1 ? 2.2f : 1.3f)));
-    auto block = juce::dsp::AudioBlock<float>(buffer).getSubBlock(0, static_cast<size_t> (safeSamples));
-    tapeShaper.process(juce::dsp::ProcessContextReplacing<float>(block));
-    applyGainNoAlloc(buffer, safeSamples, dbToGain(-state.colorDrive * goDrive(state.goAmount) * 1.7f));
+    const auto amount = juce::jlimit(0.0f, 1.0f, state.colorDrive * goDrive(state.goAmount));
+    const auto drive = 1.0f + amount * (state.tubeMod1 ? 1.02f : 0.82f);
+    const auto wet = juce::jlimit(0.0f, 0.62f, 0.12f + amount * 0.58f);
+    const auto asymmetry = 0.012f + amount * 0.036f;
+    const auto bodyAmount = amount * 0.022f;
+    const auto hfSmoothAmount = juce::jlimit(0.0f, 0.105f, 0.028f + amount * 0.092f);
+    const auto lowCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 155.0f / static_cast<float>(sampleRate));
+    const auto hfCutHz = 15000.0f - amount * 3100.0f;
+    const auto hfCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * hfCutHz / static_cast<float>(sampleRate));
+    const auto trim = dbToGain(-amount * 4.60f);
+
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    {
+        auto* samples = buffer.getWritePointer(channel);
+        const auto stateIndex = static_cast<std::size_t>(juce::jmin(channel, 1));
+        auto lowState = tapeLowState[stateIndex];
+        auto smoothState = tapeSmoothState[stateIndex];
+        auto channelPeak = 0.0f;
+
+        for (int sample = 0; sample < safeSamples; ++sample)
+            channelPeak = juce::jmax(channelPeak, std::abs(cleanSample(samples[sample], 1.08f)));
+
+        if (channelPeak <= 1.0e-9f)
+        {
+            tapeLowState[stateIndex] = 0.0f;
+            tapeSmoothState[stateIndex] = 0.0f;
+            buffer.clear(channel, 0, safeSamples);
+            continue;
+        }
+
+        for (int sample = 0; sample < safeSamples; ++sample)
+        {
+            const auto dry = cleanSample(samples[sample], 1.08f);
+            lowState += lowCoeff * (dry - lowState);
+
+            const auto driven = cleanSample(dry * drive, 1.35f);
+            const auto odd = std::tanh(driven) / std::tanh(drive);
+            const auto even = (odd * odd - 0.040f) * asymmetry;
+            const auto thirdDensity = (odd * odd * odd - odd) * amount * 0.020f;
+            auto colored = cleanSample(odd + even + thirdDensity + lowState * bodyAmount, 1.08f);
+
+            smoothState += hfCoeff * (colored - smoothState);
+            colored += (smoothState - colored) * hfSmoothAmount;
+            colored = cleanSample(colored * trim, 1.08f);
+
+            samples[sample] = cleanSample(dry + (colored - dry) * wet, 1.08f);
+        }
+
+        tapeLowState[stateIndex] = cleanSample(lowState, 1.0f);
+        tapeSmoothState[stateIndex] = cleanSample(smoothState, 1.0f);
+    }
 }
 
 void SuperDSPBase::processSpaceDelay(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept

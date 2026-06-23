@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Core/SpecialFxTypes.h"
 
 namespace supervox::params
 {
@@ -14,6 +15,8 @@ inline constexpr auto LANGUAGE_CN = "LANGUAGE_CN";
 inline constexpr auto INPUT_GAIN_DB = "INPUT_GAIN_DB";
 inline constexpr auto OUTPUT_GAIN_DB = "OUTPUT_GAIN_DB";
 inline constexpr auto SMART_MIC_LEVEL_PROFILE = "SMART_MIC_LEVEL_PROFILE";
+inline constexpr auto GLOBAL_INPUT_MUTE = "GLOBAL_INPUT_MUTE";
+inline constexpr auto SPECIAL_FX_TYPE = "SPECIAL_FX_TYPE";
 
 inline constexpr auto ROUTING_ORDER = "ROUTING_ORDER";
 inline constexpr auto ROUTE_MODULE_0 = "ROUTE_MODULE_0";
@@ -94,6 +97,8 @@ struct ParameterHandles
     std::atomic<float>* inputGainDb = nullptr;
     std::atomic<float>* outputGainDb = nullptr;
     std::atomic<float>* smartMicLevelProfile = nullptr;
+    std::atomic<float>* globalInputMute = nullptr;
+    std::atomic<float>* specialFxType = nullptr;
     std::atomic<float>* routingOrder = nullptr;
     std::array<std::atomic<float>*, 5> routeModules {};
     std::atomic<float>* eqEnable = nullptr;

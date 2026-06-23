@@ -1,0 +1,41 @@
+{
+  "reference_zip": "/Users/warsx/X-Lee/plugin design by xlee/Super Vox/reference/归档.zip",
+  "render_seconds_per_long_clip": 60.0,
+  "audio": [
+    {
+      "id": "streamer_clean_dry_2_gansheng",
+      "role": "Streamer clean/dry close mic",
+      "profile": "streamer",
+      "path": "/Users/warsx/X-Lee/plugin design by xlee/Super Vox/测试黑盒/2-干声.wav",
+      "copied_path": "/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/streamer_clean_dry_2_gansheng.wav"
+    },
+    {
+      "id": "streamer_demo_vv_demo",
+      "role": "Streamer/demo voice",
+      "profile": "streamer",
+      "path": "/Volumes/xlee1/xwars 1/合作/2026.5.15 with axer Heavy/vv demo.wav",
+      "copied_path": "/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/streamer_demo_vv_demo.wav"
+    },
+    {
+      "id": "music_unfixed_zhi_ai_yu_shi",
+      "role": "Music noisy/unfixed vocal",
+      "profile": "natural",
+      "path": "/Users/warsx/X-Lee/X-Lee project/止爱于世/修音/未修_1.wav",
+      "copied_path": "/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/music_unfixed_zhi_ai_yu_shi.wav"
+    },
+    {
+      "id": "music_main_voice_yongsheng",
+      "role": "Music main vocal",
+      "profile": "natural",
+      "path": "/Users/warsx/X-Lee/X-Lee project/永生永世都要在一起 /永生永世都要在一起  人声 分轨/主voice_1.wav",
+      "copied_path": "/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/music_main_voice_yongsheng.wav"
+    },
+    {
+      "id": "music_drop_main_vocal_yongyuan",
+      "role": "Music drop main vocal / sibilance check",
+      "profile": "natural",
+      "path": "/Users/warsx/X-Lee/X-Lee project/永远不会忘记/永远不会忘记 人声分轨/drop main vocal_1.wav",
+      "copied_path": "/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/music_drop_main_vocal_yongyuan.wav"
+    }
+  ]
+}

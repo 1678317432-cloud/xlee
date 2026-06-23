@@ -3,6 +3,7 @@
 #include <array>
 #include <juce_dsp/juce_dsp.h>
 #include "RealtimeState.h"
+#include "SpecialFxProcessor.h"
 
 namespace supervox::dsp
 {
@@ -37,6 +38,7 @@ private:
     void processCompBlock(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processColor(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processAirExciter(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
+    void processAirLinkedDeEsser(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processResonanceTamer(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processSmartResonanceBand(juce::AudioBuffer<float>& buffer,
                                    int numSamples,
@@ -89,6 +91,8 @@ private:
     Filter deEsserHighPass;
     Filter crushDeEsserHighPass;
     Filter parallelDeEsserHighPass;
+    Filter airMidAirBandPass;
+    Filter airLinkedDeEsserBandPass;
     juce::dsp::Gain<float> deEsserTrim;
     juce::dsp::Compressor<float> crushLeveler;
     juce::dsp::Compressor<float> parallelLeveler;
@@ -105,6 +109,7 @@ private:
     juce::dsp::Gain<float> spaceGain;
     juce::dsp::Gain<float> preClipGain;
     juce::dsp::Gain<float> postClipGain;
+    SpecialFxProcessor specialFxProcessor;
 
     juce::AudioBuffer<float> crushBuffer;
     juce::AudioBuffer<float> drySafetyBuffer;
@@ -118,6 +123,12 @@ private:
     juce::AudioBuffer<float> parallelSourceBuffer;
     std::array<std::array<float, 2>, 5> smartResonanceEnvelopes {};
     std::array<std::array<float, 2>, 5> smartResonanceReferenceEnvelopes {};
+    std::array<float, 2> airClickGuardEnvelope { 0.0f, 0.0f };
+    std::array<float, 2> airLinkedDeEssEnvelope { 0.0f, 0.0f };
+    std::array<float, 2> airLinkedDeEssReferenceEnvelope { 0.0f, 0.0f };
+    std::array<float, 2> airLinkedDeEssReduction { 0.0f, 0.0f };
+    std::array<float, 2> tapeLowState { 0.0f, 0.0f };
+    std::array<float, 2> tapeSmoothState { 0.0f, 0.0f };
     std::array<float, 2> spaceFeedbackState { 0.0f, 0.0f };
     std::array<float, 2> pingPongFeedbackState { 0.0f, 0.0f };
     std::array<float, 2> spaceDuckingEnvelope { 0.0f, 0.0f };

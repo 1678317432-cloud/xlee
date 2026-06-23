@@ -1,0 +1,13 @@
+{
+  "source":"/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/streamer_demo_vv_demo.wav",
+  "profile":"streamer",
+  "sample_rate":48000,
+  "rendered_seconds":60,
+  "files":[
+    {"name":"streamer_demo_vv_demo__AI_OFF.wav","voice_level_match_gain":1},
+    {"name":"streamer_demo_vv_demo__AI_ON_A2.wav","voice_level_match_gain":1.05358},
+    {"name":"streamer_demo_vv_demo__AI_ON_A2_SIBILANCE_SAFE.wav","voice_level_match_gain":1.05405},
+    {"name":"streamer_demo_vv_demo__AI_ON_A2_MUSIC_SMOOTH.wav","voice_level_match_gain":1.03886},
+    {"name":"streamer_demo_vv_demo__AI_ON_A2_STREAMER_STRONG.wav","voice_level_match_gain":1.07821}
+  ]
+}

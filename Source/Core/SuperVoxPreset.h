@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include "Core/SpecialFxTypes.h"
 
 namespace supervox::core
 {
@@ -84,6 +85,10 @@ struct SuperVoxPreset
     bool aiSuperModeAllowed;
     bool lowLatencyCompatible;
     AdvancedParameterSnapshot parameters;
+    PresetCategory presetCategory = PresetCategory::normal;
+    SpecialFxType specialFxType = SpecialFxType::none;
+    PresetUiColorHint uiColorHint = PresetUiColorHint::normal;
+    bool visibleInPresetMenu = true;
 };
 
 struct PresetFolder
@@ -679,66 +684,98 @@ inline AdvancedParameterSnapshot makeMusicSnapshot(int variation) noexcept
     return s;
 }
 
-inline const std::array<SuperVoxPreset, 6> kStreamerPresets {{
+#include "Core/SuperVoxA4NUserSnapshots.h"
+
+inline const std::array<SuperVoxPreset, 12> kStreamerPresets {{
     { Category::Streamer, "streamer_live_ready", reinterpret_cast<const char*>(u8"开播即用"), "Live Ready",
       reinterpret_cast<const char*>(u8"直播连麦，插麦即用"), "Go live with one click",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0) },
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerLiveReadySnapshot() },
     { Category::Streamer, "streamer_pure_voice", reinterpret_cast<const char*>(u8"原声主播"), "Pure Voice",
       reinterpret_cast<const char*>(u8"保留原声，轻微美化"), "Natural voice, lightly polished",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(6) },
-    { Category::Streamer, "streamer_radio_body", reinterpret_cast<const char*>(u8"电台主播"), "Streamer 1",
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerPureVoiceSnapshot() },
+    { Category::Streamer, "streamer_radio_body", reinterpret_cast<const char*>(u8"电台直播"), "Streamer 1",
       reinterpret_cast<const char*>(u8"更厚更近，电台质感"), "Thicker, closer broadcast tone",
       reinterpret_cast<const char*>(u8"男声"), "Male",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(3) },
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerRadioLiveSnapshot() },
     { Category::Streamer, "streamer_bright_cut", reinterpret_cast<const char*>(u8"亮声穿透"), "Bright Cut",
       reinterpret_cast<const char*>(u8"声音更亮，更清楚"), "Clearer voice with more presence",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(4) },
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerBrightCutSnapshot() },
     { Category::Streamer, "streamer_noise_safe", reinterpret_cast<const char*>(u8"干净直播"), "Noise Safe",
       reinterpret_cast<const char*>(u8"降低杂音，不吞字"), "Cleaner sound without cutting words",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(5) },
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerNoiseSafeSnapshot() },
     { Category::Streamer, "streamer_zero_lag_game", reinterpret_cast<const char*>(u8"开黑低延迟"), "Game 1",
       reinterpret_cast<const char*>(u8"游戏连麦，低延迟稳定"), "Low-latency voice for gaming",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(1) }
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerZeroLagGameSnapshot() },
+    { Category::Streamer, "streamer_fx_telephone", reinterpret_cast<const char*>(u8"电话音"), "Telephone",
+      reinterpret_cast<const char*>(u8"老电话窄带质感，适合整活、复古通话、直播效果。"), "Classic narrow-band telephone tone for retro calls and live FX.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
+      PresetCategory::specialFx, SpecialFxType::telephone, PresetUiColorHint::red },
+    { Category::Streamer, "streamer_fx_robot", reinterpret_cast<const char*>(u8"机器人"), "Robot",
+      reinterpret_cast<const char*>(u8"Talkbox / Vocoder 风格机器人声，用你的声音调制电子载体。"), "Talkbox/vocoder-style robot voice shaped by your own vocal tone.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
+      PresetCategory::specialFx, SpecialFxType::robot, PresetUiColorHint::red, false },
+    { Category::Streamer, "streamer_fx_electric", reinterpret_cast<const char*>(u8"电音"), "Electric",
+      reinterpret_cast<const char*>(u8"Auto-Tune 风格电音人声，适合说唱、唱歌和直播整活。"), "Auto-Tune-style electric vocal for rap, singing, and live FX.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
+      PresetCategory::specialFx, SpecialFxType::electric, PresetUiColorHint::red, false },
+    { Category::Streamer, "streamer_fx_monster", reinterpret_cast<const char*>(u8"怪兽音"), "Monster",
+      reinterpret_cast<const char*>(u8"低沉、变形、清晰的怪兽声，保持字头和内容可懂。"), "Deep transformed monster voice while keeping speech clear.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerMonsterSnapshot(),
+      PresetCategory::specialFx, SpecialFxType::monster, PresetUiColorHint::red },
+    { Category::Streamer, "streamer_fx_minion", reinterpret_cast<const char*>(u8"小黄人"), "Minion",
+      reinterpret_cast<const char*>(u8"上扬、搞怪、清晰的高音角色声，保持内容可懂。"), "Up-shifted cartoon voice while keeping speech clear.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
+      PresetCategory::specialFx, SpecialFxType::minion, PresetUiColorHint::red },
+    { Category::Streamer, "streamer_fx_funhouse", reinterpret_cast<const char*>(u8"哈哈镜"), "Funhouse",
+      reinterpret_cast<const char*>(u8"像哈哈镜一样上下摆动音高，丝滑但夸张的变形人声。"), "Smooth funhouse pitch-warp voice with obvious up/down movement.",
+      reinterpret_cast<const char*>(u8"特殊"), "Special",
+      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerFunhouseSnapshot(),
+      PresetCategory::specialFx, SpecialFxType::funhouse, PresetUiColorHint::red }
 }};
 
 inline const std::array<SuperVoxPreset, 8> kMusicPresets {{
-    { Category::Music, "music_hit_vocal", reinterpret_cast<const char*>(u8"热单主唱"), "Hit Vocal",
+    { Category::Music, "music_hit_vocal", reinterpret_cast<const char*>(u8"热单主播"), "Hit Vocal",
       reinterpret_cast<const char*>(u8"流行翻唱，成品感强"), "Polished pop vocal, ready fast",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(0) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicHitVocalSnapshot() },
     { Category::Music, "music_viral_pop", reinterpret_cast<const char*>(u8"明媚甜嗓"), "Viral Pop",
       reinterpret_cast<const char*>(u8"更甜更抓耳，网感更足"), "Sweet, catchy viral vocal",
       reinterpret_cast<const char*>(u8"女声"), "Female",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(4) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicViralPopSnapshot() },
     { Category::Music, "music_sweet_air", reinterpret_cast<const char*>(u8"透亮空气"), "Sweet Air",
       reinterpret_cast<const char*>(u8"高频更甜，更通透"), "Sweeter top end, more air",
       reinterpret_cast<const char*>(u8"女声"), "Female",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(1) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicSweetAirSnapshot() },
     { Category::Music, "music_close_emotion", reinterpret_cast<const char*>(u8"贴脸主唱"), "Close Emotion",
       reinterpret_cast<const char*>(u8"更近更细腻，情绪感强"), "Intimate vocal with more emotion",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(3) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicCloseEmotionSnapshot() },
     { Category::Music, "music_rap_forward", reinterpret_cast<const char*>(u8"硬核说唱"), "Rap Forward",
       reinterpret_cast<const char*>(u8"人声靠前，更有冲击"), "Forward vocal with more impact",
       reinterpret_cast<const char*>(u8"男声"), "Male",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(6) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicRapForwardSnapshot() },
     { Category::Music, "music_hype_shout", reinterpret_cast<const char*>(u8"炸场喊麦"), "Hype Shout",
       reinterpret_cast<const char*>(u8"直播热场，气势更足"), "Big energy for live hype",
       reinterpret_cast<const char*>(u8"男声"), "Male",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(5) },
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicHypeShoutSnapshot() },
     { Category::Music, "music_wide_anthem", reinterpret_cast<const char*>(u8"舞台主唱"), "Wide Anthem",
       reinterpret_cast<const char*>(u8"空间更宽，氛围更大"), "Wide space and bigger atmosphere",
       reinterpret_cast<const char*>(u8"女声"), "Female",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(8) },
-    { Category::Music, "music_vintage_glue", reinterpret_cast<const char*>(u8"复古胶感"), "Vintage Glue",
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicWideAnthemSnapshot() },
+    { Category::Music, "music_vintage_glue", reinterpret_cast<const char*>(u8"复古胶水"), "Vintage Glue",
       reinterpret_cast<const char*>(u8"更厚更稳，模拟质感"), "Thicker tone with analog glue",
       reinterpret_cast<const char*>(u8"通用"), "All",
-      SuperVoxPersona::VocalistSilkAir, true, true, makeMusicSnapshot(7) }
+      SuperVoxPersona::VocalistSilkAir, true, true, makeA4NMusicVintageGlueSnapshot() }
 }};
 
 inline const std::array<PresetFolder, 2> kPresetFolders {{
@@ -776,6 +813,33 @@ inline int clampPresetIndex(Category category, int childIndex) noexcept
 
     const auto maxIndex = static_cast<int>(folder.presetCount) - 1;
     return childIndex < 0 ? 0 : (childIndex > maxIndex ? maxIndex : childIndex);
+}
+
+inline bool isPresetVisibleInMenu(Category category, int childIndex) noexcept
+{
+    const auto& folder = getFolder(category);
+    if (childIndex < 0 || childIndex >= static_cast<int>(folder.presetCount))
+        return false;
+
+    return folder.presets[static_cast<std::size_t>(childIndex)].visibleInPresetMenu;
+}
+
+inline int firstVisiblePresetIndex(Category category) noexcept
+{
+    const auto& folder = getFolder(category);
+    for (std::size_t i = 0; i < folder.presetCount; ++i)
+        if (folder.presets[i].visibleInPresetMenu)
+            return static_cast<int>(i);
+
+    return clampPresetIndex(category, 0);
+}
+
+inline int sanitizePresetIndexForMenu(Category category, int childIndex) noexcept
+{
+    const auto clampedIndex = clampPresetIndex(category, childIndex);
+    return isPresetVisibleInMenu(category, clampedIndex)
+        ? clampedIndex
+        : firstVisiblePresetIndex(category);
 }
 
 inline const SuperVoxPreset& getPreset(Category category, int childIndex) noexcept

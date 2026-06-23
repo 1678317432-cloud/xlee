@@ -2,6 +2,7 @@
 
 #include <array>
 #include "AI/AiFrontend.h"
+#include "Core/SpecialFxTypes.h"
 #include "DSP/SmartMicLevel.h"
 #include "Parameters/SuperVoxParameters.h"
 
@@ -15,6 +16,8 @@ struct RealtimeState
     float inputGainDb = 0.0f;
     float outputGainDb = 0.0f;
     SmartMicLevel::Profile smartMicLevelProfile = SmartMicLevel::Profile::off;
+    bool globalInputMute = false;
+    core::SpecialFxType specialFxType = core::SpecialFxType::none;
     params::ModeSelect mode = params::ModeSelect::streamer;
     int presetIndex = 0;
     ai::CleanupProfile aiCleanupProfile = ai::CleanupProfile::streamer;

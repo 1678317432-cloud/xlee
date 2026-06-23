@@ -1,0 +1,13 @@
+{
+  "source":"/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/SuperVox_V2_DEV_FROM_V1_1.0.0/Tests/V2_A2B_UserAudio/Input/music_main_voice_yongsheng.wav",
+  "profile":"natural",
+  "sample_rate":48000,
+  "rendered_seconds":60,
+  "files":[
+    {"name":"music_main_voice_yongsheng__AI_OFF.wav","voice_level_match_gain":1},
+    {"name":"music_main_voice_yongsheng__AI_ON_A2.wav","voice_level_match_gain":1.18463},
+    {"name":"music_main_voice_yongsheng__AI_ON_A2_SIBILANCE_SAFE.wav","voice_level_match_gain":1.18522},
+    {"name":"music_main_voice_yongsheng__AI_ON_A2_MUSIC_SMOOTH.wav","voice_level_match_gain":1.12821},
+    {"name":"music_main_voice_yongsheng__AI_ON_A2_STREAMER_STRONG.wav","voice_level_match_gain":1.03703}
+  ]
+}

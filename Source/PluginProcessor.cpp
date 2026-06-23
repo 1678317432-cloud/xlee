@@ -27,11 +27,25 @@ void setBoolParameter(juce::AudioProcessorValueTreeState& apvts, const char* par
     }
 }
 
-struct InOutTrimSnapshot
+bool isHiddenV2SpecialFxType(supervox::core::SpecialFxType type) noexcept
 {
-    float inputGainDb = 0.0f;
-    float outputGainDb = 0.0f;
-};
+    return type == supervox::core::SpecialFxType::electric
+        || type == supervox::core::SpecialFxType::robot;
+}
+
+const juce::Identifier& currentUserPresetPropertyForMode(int modeIndex)
+{
+    static const juce::Identifier streamer("A4N_CURRENT_USER_PRESET_STREAMER");
+    static const juce::Identifier music("A4N_CURRENT_USER_PRESET_MUSIC");
+    return modeIndex == 1 ? music : streamer;
+}
+
+    struct GlobalControlSnapshot
+    {
+        float inputGainDb = 0.0f;
+        float outputGainDb = 0.0f;
+        bool globalInputMute = false;
+    };
 
 float getPlainParameter(juce::AudioProcessorValueTreeState& apvts, const char* parameterId, float fallback = 0.0f) noexcept
 {
@@ -41,19 +55,21 @@ float getPlainParameter(juce::AudioProcessorValueTreeState& apvts, const char* p
     return fallback;
 }
 
-InOutTrimSnapshot captureInOutTrims(juce::AudioProcessorValueTreeState& apvts) noexcept
-{
-    return {
-        getPlainParameter(apvts, supervox::params::INPUT_GAIN_DB),
-        getPlainParameter(apvts, supervox::params::OUTPUT_GAIN_DB)
-    };
-}
+    GlobalControlSnapshot captureProtectedGlobalControls(juce::AudioProcessorValueTreeState& apvts) noexcept
+    {
+        return {
+            getPlainParameter(apvts, supervox::params::INPUT_GAIN_DB),
+            getPlainParameter(apvts, supervox::params::OUTPUT_GAIN_DB),
+            getPlainParameter(apvts, supervox::params::GLOBAL_INPUT_MUTE) >= 0.5f
+        };
+    }
 
-void restoreInOutTrims(juce::AudioProcessorValueTreeState& apvts, const InOutTrimSnapshot& trims)
-{
-    setFloatParameter(apvts, supervox::params::INPUT_GAIN_DB, trims.inputGainDb);
-    setFloatParameter(apvts, supervox::params::OUTPUT_GAIN_DB, trims.outputGainDb);
-}
+    void restoreProtectedGlobalControls(juce::AudioProcessorValueTreeState& apvts, const GlobalControlSnapshot& controls)
+    {
+        setFloatParameter(apvts, supervox::params::INPUT_GAIN_DB, controls.inputGainDb);
+        setFloatParameter(apvts, supervox::params::OUTPUT_GAIN_DB, controls.outputGainDb);
+        setBoolParameter(apvts, supervox::params::GLOBAL_INPUT_MUTE, controls.globalInputMute);
+    }
 
 float gainFromTrimDb(float gainDb) noexcept
 {
@@ -224,6 +240,7 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     smartMicLevel.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
     inputGainSmoothed.reset(sampleRate, 0.020);
     outputGainSmoothed.reset(sampleRate, 0.020);
+    globalInputMuteSmoothed.reset(sampleRate, 0.006);
     const auto inputGainDb = apvts.getRawParameterValue(supervox::params::INPUT_GAIN_DB) != nullptr
         ? apvts.getRawParameterValue(supervox::params::INPUT_GAIN_DB)->load(std::memory_order_relaxed)
         : 0.0f;
@@ -232,6 +249,10 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
         : 0.0f;
     inputGainSmoothed.setCurrentAndTargetValue(gainFromTrimDb(inputGainDb));
     outputGainSmoothed.setCurrentAndTargetValue(gainFromTrimDb(outputGainDb));
+    const auto globalMute = apvts.getRawParameterValue(supervox::params::GLOBAL_INPUT_MUTE) != nullptr
+        ? apvts.getRawParameterValue(supervox::params::GLOBAL_INPUT_MUTE)->load(std::memory_order_relaxed) >= 0.5f
+        : false;
+    globalInputMuteSmoothed.setCurrentAndTargetValue(globalMute ? 0.0f : 1.0f);
     inputChannelLock = InputChannelLock::unknown;
     liveMonoSourceChannel = -1;
     trueStereoCandidateSamples = 0;
@@ -284,6 +305,18 @@ bool SuperVoxAudioProcessor::userPresetNameExists(const juce::String& presetName
 
 juce::Array<SuperVoxAudioProcessor::UserPresetInfo> SuperVoxAudioProcessor::getUserPresetsForMode(int modeIndex) const
 {
+    const auto safeMode = modeIndex == 1 ? 1 : 0;
+    const auto cacheIndex = static_cast<std::size_t>(safeMode);
+    if (userPresetCacheValid[cacheIndex])
+        return userPresetCache[cacheIndex];
+
+    userPresetCache[cacheIndex] = scanUserPresetsForMode(safeMode);
+    userPresetCacheValid[cacheIndex] = true;
+    return userPresetCache[cacheIndex];
+}
+
+juce::Array<SuperVoxAudioProcessor::UserPresetInfo> SuperVoxAudioProcessor::scanUserPresetsForMode(int modeIndex) const
+{
     juce::Array<UserPresetInfo> presets;
     const auto safeMode = modeIndex == 1 ? 1 : 0;
     const auto directory = getUserPresetDirectoryForMode(safeMode);
@@ -321,6 +354,12 @@ juce::Array<SuperVoxAudioProcessor::UserPresetInfo> SuperVoxAudioProcessor::getU
     }
 
     return presets;
+}
+
+void SuperVoxAudioProcessor::invalidateUserPresetCacheForMode(int modeIndex) const noexcept
+{
+    const auto safeMode = modeIndex == 1 ? 1 : 0;
+    userPresetCacheValid[static_cast<std::size_t>(safeMode)] = false;
 }
 
 bool SuperVoxAudioProcessor::saveCurrentUserPreset(const juce::String& presetName,
@@ -378,6 +417,7 @@ bool SuperVoxAudioProcessor::saveCurrentUserPreset(const juce::String& presetNam
         return false;
     }
 
+    invalidateUserPresetCacheForMode(safeMode);
     return true;
 }
 
@@ -403,9 +443,11 @@ bool SuperVoxAudioProcessor::loadUserPreset(const UserPresetInfo& preset, juce::
         return false;
     }
 
-    const auto inOutTrims = captureInOutTrims(apvts);
+    const auto protectedControls = captureProtectedGlobalControls(apvts);
     apvts.replaceState(juce::ValueTree::fromXml(*stateXml));
-    restoreInOutTrims(apvts, inOutTrims);
+    sanitizePresetSelectionState();
+    restoreProtectedGlobalControls(apvts, protectedControls);
+    setCurrentModePresetSelection(preset.modeIndex, preset.name);
     updateLatencyFromCurrentState();
     syncModeMemoryFromCurrentState();
     return true;
@@ -449,6 +491,11 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto outputChannels = getTotalNumOutputChannels();
     const auto bufferChannels = buffer.getNumChannels();
     const auto numSamples = buffer.getNumSamples();
+    const auto globalInputMute = apvts.getRawParameterValue(supervox::params::GLOBAL_INPUT_MUTE) != nullptr
+        && apvts.getRawParameterValue(supervox::params::GLOBAL_INPUT_MUTE)->load(std::memory_order_relaxed) >= 0.5f;
+
+    captureInputMeter(buffer, inputChannels);
+    applyGlobalInputMute(buffer, juce::jmin(outputChannels, bufferChannels), globalInputMute);
 
     if (inputChannels == 1 && outputChannels >= 2 && bufferChannels >= 2)
     {
@@ -600,26 +647,6 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             buffer.clear(channel, 0, numSamples);
     }
 
-    auto peak = 0.0f;
-    auto rmsSum = 0.0;
-    auto sampleCount = 0;
-    for (int channel = 0; channel < inputChannels; ++channel)
-    {
-        const auto* samples = buffer.getReadPointer(channel);
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-        {
-            const auto x = samples[sample];
-            peak = juce::jmax(peak, std::abs(x));
-            rmsSum += static_cast<double> (x) * x;
-            ++sampleCount;
-        }
-    }
-
-    const auto rms = std::sqrt(rmsSum / static_cast<double> (juce::jmax(1, sampleCount)));
-    // Input meter is intentionally pre-IN gain so users can see the actual incoming level.
-    inputMeterDb.store(static_cast<float> (juce::Decibels::gainToDecibels(rms, -90.0)), std::memory_order_relaxed);
-    inputPeakDb.store(static_cast<float> (juce::Decibels::gainToDecibels(peak, -90.0f)), std::memory_order_relaxed);
-
     auto state = supervox::dsp::readRealtimeState(parameterHandles);
     state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
     applySmoothedTrim(buffer, outputChannels, inputGainSmoothed, state.inputGainDb);
@@ -628,10 +655,17 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     compGainReductionDb.store(audioEngine.getLastCompGainReductionDb(), std::memory_order_relaxed);
     applySmoothedTrim(buffer, outputChannels, outputGainSmoothed, state.outputGainDb);
 
-    peak = 0.0f;
-    rmsSum = 0.0;
-    sampleCount = 0;
-    for (int channel = 0; channel < outputChannels; ++channel)
+    if (globalInputMute && globalInputMuteSmoothed.getCurrentValue() <= 1.0e-6f)
+    {
+        for (int channel = 0; channel < juce::jmin(outputChannels, bufferChannels); ++channel)
+            buffer.clear(channel, 0, numSamples);
+    }
+
+    auto peak = 0.0f;
+    auto rmsSum = 0.0;
+    auto sampleCount = 0;
+    const auto meterChannels = juce::jlimit(0, bufferChannels, outputChannels);
+    for (int channel = 0; channel < meterChannels; ++channel)
     {
         const auto* samples = buffer.getReadPointer(channel);
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
@@ -679,6 +713,58 @@ void SuperVoxAudioProcessor::applySmoothedTrim(juce::AudioBuffer<float>& buffer,
     }
 }
 
+void SuperVoxAudioProcessor::captureInputMeter(const juce::AudioBuffer<float>& buffer, int inputChannels) noexcept
+{
+    auto peak = 0.0f;
+    auto rmsSum = 0.0;
+    auto sampleCount = 0;
+    const auto channels = juce::jlimit(0, buffer.getNumChannels(), inputChannels);
+
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        const auto* samples = buffer.getReadPointer(channel);
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            const auto x = std::isfinite(samples[sample]) ? samples[sample] : 0.0f;
+            peak = juce::jmax(peak, std::abs(x));
+            rmsSum += static_cast<double> (x) * x;
+            ++sampleCount;
+        }
+    }
+
+    const auto rms = std::sqrt(rmsSum / static_cast<double> (juce::jmax(1, sampleCount)));
+    inputMeterDb.store(static_cast<float> (juce::Decibels::gainToDecibels(rms, -90.0)), std::memory_order_relaxed);
+    inputPeakDb.store(static_cast<float> (juce::Decibels::gainToDecibels(peak, -90.0f)), std::memory_order_relaxed);
+}
+
+void SuperVoxAudioProcessor::applyGlobalInputMute(juce::AudioBuffer<float>& buffer, int numChannels, bool muted) noexcept
+{
+    const auto samples = buffer.getNumSamples();
+    const auto channels = juce::jlimit(0, buffer.getNumChannels(), numChannels);
+    if (samples <= 0 || channels <= 0)
+        return;
+
+    const auto targetGain = muted ? 0.0f : 1.0f;
+    if (targetGain == 0.0f && globalInputMuteSmoothed.getCurrentValue() <= 1.0e-6f)
+    {
+        globalInputMuteSmoothed.setCurrentAndTargetValue(0.0f);
+        for (int channel = 0; channel < channels; ++channel)
+            buffer.clear(channel, 0, samples);
+        return;
+    }
+
+    globalInputMuteSmoothed.setTargetValue(targetGain);
+    for (int sample = 0; sample < samples; ++sample)
+    {
+        const auto gain = globalInputMuteSmoothed.getNextValue();
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            auto* data = buffer.getWritePointer(channel);
+            data[sample] *= gain;
+        }
+    }
+}
+
 void SuperVoxAudioProcessor::setTapTempoBpm(float bpm) noexcept
 {
     const auto safeBpm = juce::jlimit(30.0f, 300.0f, bpm);
@@ -698,9 +784,11 @@ void SuperVoxAudioProcessor::updateLatencyFromCurrentState()
 
 void SuperVoxAudioProcessor::applyCurrentPresetToParameters()
 {
+    sanitizePresetSelectionState();
     const auto category = static_cast<int>(apvts.getRawParameterValue(supervox::params::MODE_SELECT)->load(std::memory_order_relaxed) + 0.5f);
     const auto preset = static_cast<int>(apvts.getRawParameterValue(supervox::params::PRESET_SELECT)->load(std::memory_order_relaxed) + 0.5f);
     applyPresetToParameters(category, preset);
+    sanitizePresetSelectionState();
     syncModeMemoryFromCurrentState();
 }
 
@@ -710,6 +798,7 @@ void SuperVoxAudioProcessor::switchToMode(int modeIndex)
     if (targetMode == activeModeIndex)
         return;
 
+    sanitizePresetSelectionState();
     captureModeState(activeModeIndex);
     restoreModeState(targetMode);
     updateLatencyFromCurrentState();
@@ -718,13 +807,22 @@ void SuperVoxAudioProcessor::switchToMode(int modeIndex)
 void SuperVoxAudioProcessor::applyPresetToParameters(int categoryIndex, int presetIndex)
 {
     const auto category = supervox::core::categoryFromIndex(categoryIndex);
-    const auto& preset = supervox::core::getPreset(category, presetIndex);
+    const auto safePresetIndex = supervox::core::sanitizePresetIndexForMenu(category, presetIndex);
+    if (safePresetIndex != presetIndex)
+        setFloatParameter(apvts, supervox::params::PRESET_SELECT, static_cast<float>(safePresetIndex));
+
+    const auto& preset = supervox::core::getPreset(category, safePresetIndex);
     const auto& s = preset.parameters;
+    const auto effectiveSpecialFxType = isHiddenV2SpecialFxType(preset.specialFxType)
+        ? supervox::core::SpecialFxType::none
+        : preset.specialFxType;
+    markCurrentFactoryPresetSelection(categoryIndex, safePresetIndex);
 
     setFloatParameter(apvts, supervox::params::GO_AMOUNT, s.goAmount);
     // IN/OUT trim are global calibration controls, not preset-scoped sound design.
     setBoolParameter(apvts, supervox::params::BEAST_MODE, s.beastMode);
     setFloatParameter(apvts, supervox::params::SMART_MIC_LEVEL_PROFILE, static_cast<float>(s.smartMicLevelProfile));
+    setFloatParameter(apvts, supervox::params::SPECIAL_FX_TYPE, static_cast<float>(effectiveSpecialFxType));
 
     setBoolParameter(apvts, supervox::params::EQ_ENABLE, s.eqEnable);
     setBoolParameter(apvts, supervox::params::EQ_SMART, s.eqSmart);
@@ -810,7 +908,7 @@ void SuperVoxAudioProcessor::captureModeState(int modeIndex)
 void SuperVoxAudioProcessor::restoreModeState(int modeIndex)
 {
     const auto safeMode = modeIndex == 1 ? 1 : 0;
-    const auto inOutTrims = captureInOutTrims(apvts);
+    const auto protectedControls = captureProtectedGlobalControls(apvts);
     isApplyingModeState = true;
 
     if (modeWorkingStateValid[static_cast<std::size_t>(safeMode)]
@@ -825,7 +923,8 @@ void SuperVoxAudioProcessor::restoreModeState(int modeIndex)
         applyPresetToParameters(safeMode, 0);
     }
 
-    restoreInOutTrims(apvts, inOutTrims);
+    sanitizePresetSelectionState();
+    restoreProtectedGlobalControls(apvts, protectedControls);
     activeModeIndex = safeMode;
     captureModeState(safeMode);
     isApplyingModeState = false;
@@ -836,11 +935,64 @@ void SuperVoxAudioProcessor::syncModeMemoryFromCurrentState()
     if (isApplyingModeState)
         return;
 
+    sanitizePresetSelectionState();
     const auto currentMode = apvts.getRawParameterValue(supervox::params::MODE_SELECT) != nullptr
         ? static_cast<int>(apvts.getRawParameterValue(supervox::params::MODE_SELECT)->load(std::memory_order_relaxed) + 0.5f)
         : 0;
     activeModeIndex = currentMode == 1 ? 1 : 0;
     captureModeState(activeModeIndex);
+}
+
+void SuperVoxAudioProcessor::sanitizePresetSelectionState()
+{
+    const auto modeIndex = apvts.getRawParameterValue(supervox::params::MODE_SELECT) != nullptr
+        ? static_cast<int>(apvts.getRawParameterValue(supervox::params::MODE_SELECT)->load(std::memory_order_relaxed) + 0.5f)
+        : 0;
+    const auto category = supervox::core::categoryFromIndex(modeIndex);
+    const auto presetIndex = apvts.getRawParameterValue(supervox::params::PRESET_SELECT) != nullptr
+        ? static_cast<int>(apvts.getRawParameterValue(supervox::params::PRESET_SELECT)->load(std::memory_order_relaxed) + 0.5f)
+        : 0;
+    const auto safePresetIndex = supervox::core::sanitizePresetIndexForMenu(category, presetIndex);
+
+    if (safePresetIndex != presetIndex)
+    {
+        setFloatParameter(apvts, supervox::params::PRESET_SELECT, static_cast<float>(safePresetIndex));
+        markCurrentFactoryPresetSelection(modeIndex, safePresetIndex);
+    }
+
+    const auto specialFxType = apvts.getRawParameterValue(supervox::params::SPECIAL_FX_TYPE) != nullptr
+        ? static_cast<int>(apvts.getRawParameterValue(supervox::params::SPECIAL_FX_TYPE)->load(std::memory_order_relaxed) + 0.5f)
+        : 0;
+    if (isHiddenV2SpecialFxType(static_cast<supervox::core::SpecialFxType>(specialFxType)))
+    {
+        setFloatParameter(apvts,
+                          supervox::params::SPECIAL_FX_TYPE,
+                          static_cast<float>(supervox::core::SpecialFxType::none));
+        markCurrentFactoryPresetSelection(modeIndex, safePresetIndex);
+    }
+}
+
+void SuperVoxAudioProcessor::setCurrentModePresetSelection(int modeIndex, const juce::String& userPresetName)
+{
+    const auto safeMode = modeIndex == 1 ? 1 : 0;
+    apvts.state.setProperty(currentUserPresetPropertyForMode(safeMode), userPresetName.trim(), nullptr);
+}
+
+juce::String SuperVoxAudioProcessor::getCurrentUserPresetNameForMode(int modeIndex) const
+{
+    const auto safeMode = modeIndex == 1 ? 1 : 0;
+    return apvts.state.getProperty(currentUserPresetPropertyForMode(safeMode)).toString().trim();
+}
+
+void SuperVoxAudioProcessor::markCurrentUserPresetSelection(int modeIndex, const juce::String& presetName)
+{
+    setCurrentModePresetSelection(modeIndex, presetName);
+    syncModeMemoryFromCurrentState();
+}
+
+void SuperVoxAudioProcessor::markCurrentFactoryPresetSelection(int modeIndex, int)
+{
+    setCurrentModePresetSelection(modeIndex, {});
 }
 
 void SuperVoxAudioProcessor::parameterChanged(const juce::String& parameterID, float newValue)

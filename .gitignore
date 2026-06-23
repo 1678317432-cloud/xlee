@@ -1,0 +1,31 @@
+# macOS / local editor noise
+.DS_Store
+**/.DS_Store
+
+# Build outputs and generated binary artifacts
+Builds/
+DerivedData/
+*.dSYM/
+*.app/
+*.component/
+*.vst3/
+*.aaxplugin/
+
+# Python / tool caches
+__pycache__/
+*.pyc
+
+# Large listening/render audio assets
+Tests/**/*.wav
+Tests/**/*.aif
+Tests/**/*.aiff
+Tests/**/*.flac
+Tests/**/*.mp3
+
+# Transient local logs
+work_*.log
+*.tmp
+
+# Generated validation output
+Docs/V2/Measurements/
+Tests/**/Validation_Logs/
