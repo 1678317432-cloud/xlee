@@ -116,6 +116,26 @@ target_link_libraries(SuperVoxUiAssets PUBLIC
     juce::juce_gui_extra
 )
 
+add_executable(SuperVoxUIAssetIntegrityProbe
+    Tools/ui_asset_integrity_probe.cpp
+)
+
+target_include_directories(SuperVoxUIAssetIntegrityProbe PRIVATE
+    Source
+)
+
+target_compile_definitions(SuperVoxUIAssetIntegrityProbe PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxUIAssetIntegrityProbe PRIVATE
+    SuperVoxUiAssets
+    juce::juce_gui_extra
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
+)
+
 target_include_directories(SuperVox
     PRIVATE
         Source

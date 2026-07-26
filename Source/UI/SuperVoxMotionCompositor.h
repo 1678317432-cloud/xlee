@@ -133,8 +133,8 @@ private:
         if (! spec.has_value() || ! current.image.isValid() || ! composedFrameImage.isValid()) return;
         const auto page = skin.getMotionBundlePageSpec(*spec, active.pageIndex);
         if (! page.has_value()) return;
+        composedFrameImage.clear(composedFrameImage.getBounds(), juce::Colours::transparentBlack);
         juce::Graphics composed(composedFrameImage);
-        composed.fillAll(juce::Colours::transparentBlack);
         const auto column = active.localFrame % page->columns;
         const auto row = active.localFrame / page->columns;
         for (auto planeIndex = 0; planeIndex < spec->planeCount; ++planeIndex)

@@ -438,6 +438,7 @@ private:
     juce::Image generatedOutputMeterTrack;
     bool generatedStaticChromeReady = false;
     bool generatedStaticChromePrepared = false;
+    bool phase9Ui1Ready = false;
     std::optional<supervox::ui::SuperVoxAssetSkin::SpriteSpec> generatedGoSpriteSpec;
     std::array<juce::Image, 4> generatedGoSpritePages;
     bool generatedGoSpriteReady = false;

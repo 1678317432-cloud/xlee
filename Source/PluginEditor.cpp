@@ -1361,6 +1361,21 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
     prepareGeneratedGoSprite(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
     prepareGeneratedSpaceSprites(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
     prepareGeneratedMotion(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
+    const supervox::ui::SuperVoxUILayoutAdapter generatedLayout(getLocalBounds());
+    phase9Ui1Ready = generatedLayout.isValid()
+        && generatedStaticScenesReady
+        && generatedStaticChromeReady
+        && generatedGoSpriteReady
+        && generatedSpaceSpritesReady;
+    if (! phase9Ui1Ready)
+    {
+        juce::Logger::writeToLog("Super Vox Phase 9 UI1 resource contract failed; legacy UI1 fallback is disabled.");
+        for (auto* component : mainViewComponents)
+            component->setVisible(false);
+    }
+#if JUCE_DEBUG
+    jassert(phase9Ui1Ready);
+#endif
 
     goSlider.addMouseListener(this, false);
     for (auto* component : { static_cast<juce::Component*>(&modeSelector),
@@ -1686,6 +1701,12 @@ void SuperVoxAudioProcessorEditor::configureLayer2Controls()
 
 void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 {
+    if (! phase9Ui1Ready)
+    {
+        g.fillAll(juce::Colours::black);
+        return;
+    }
+
     const auto go = smoothedGo;
     const auto layout = getTargetLayout();
     const auto generatedSceneLayout = getGeneratedStaticSceneLayout();
