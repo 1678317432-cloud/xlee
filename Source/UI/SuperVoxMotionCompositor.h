@@ -3,13 +3,12 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_graphics/juce_graphics.h>
+#include "SuperVoxAssetSkin.h"
+#include <algorithm>
 #include <array>
-#include <atomic>
-#include <cstdint>
 #include <cmath>
-#include <mutex>
-#include <thread>
-#include <utility>
+#include <optional>
+#include <string_view>
 
 namespace supervox::ui
 {
@@ -25,294 +24,206 @@ struct MotionCompositorState
     juce::Colour accent2;
 };
 
-struct MotionSpriteLayer
+inline float mappedAudioBoost(const MotionCompositorState& state);
+struct BundleFrameMapping
 {
-    juce::Image spriteSheet;
-    int frameCount = 0;
-    int columns = 1;
-    int rows = 1;
-    float baseOpacity = 0.0f;
-    float audioOpacity = 0.0f;
-    float idleFps = 6.0f;
-    float audioFps = 2.0f;
-    float audioBrightness = 0.0f;
+    int globalFrame = -1;
+    int pageIndex = -1;
+    int localFrame = -1;
+    [[nodiscard]] bool isValid() const noexcept { return globalFrame >= 0 && pageIndex >= 0 && localFrame >= 0; }
 };
 
-struct MotionAssetSet
-{
-    MotionSpriteLayer globalFlow;
-    MotionSpriteLayer coreGlow;
-    MotionSpriteLayer sparkle;
-};
-
-struct MotionThemeAssets
-{
-    MotionAssetSet music;
-    MotionAssetSet streamer;
-};
-
-inline juce::File findGeneratedMotionRoot()
-{
-    const auto hasManifest = [] (const juce::File& folder)
-    {
-        return folder.getChildFile("manifest.json").existsAsFile();
-    };
-
-    auto searchUpFrom = [&] (juce::File seed) -> juce::File
-    {
-        if (seed.existsAsFile())
-            seed = seed.getParentDirectory();
-
-        for (int i = 0; i < 14 && seed.exists(); ++i)
-        {
-            const auto motion = seed.getChildFile("Resources").getChildFile("UI").getChildFile("Motion");
-            if (hasManifest(motion))
-                return motion;
-
-            const auto parent = seed.getParentDirectory();
-            if (parent == seed)
-                break;
-            seed = parent;
-        }
-
-        return {};
-    };
-
-    for (const auto& seed : std::array<juce::File, 4> {
-             juce::File::getCurrentWorkingDirectory(),
-             juce::File::getSpecialLocation(juce::File::currentExecutableFile),
-             juce::File(__FILE__),
-             juce::File::getCurrentWorkingDirectory().getChildFile(__FILE__) })
-    {
-        if (auto found = searchUpFrom(seed); found.exists())
-            return found;
-    }
-
-    const juce::File localProjectMotion("/Users/warsx/Documents/Codex/2026-06-09/ok-obs-superbass-super-audio-super/super-vox/Resources/UI/Motion");
-    if (hasManifest(localProjectMotion))
-        return localProjectMotion;
-
-    return {};
-}
-
-inline MotionSpriteLayer loadGeneratedSpriteLayer(const juce::File& motionRoot,
-                                                  const juce::String& sheetName,
-                                                  int frameCount,
-                                                  int columns,
-                                                  float baseOpacity,
-                                                  float audioOpacity,
-                                                  float idleFps,
-                                                  float audioFps,
-                                                  float audioBrightness)
-{
-    MotionSpriteLayer layer;
-    const auto sheet = motionRoot.getChildFile(sheetName);
-    if (! sheet.existsAsFile())
-        return layer;
-
-    layer.spriteSheet = juce::ImageFileFormat::loadFrom(sheet);
-    if (! layer.spriteSheet.isValid())
-        return {};
-
-    layer.frameCount = frameCount;
-    layer.columns = columns;
-    layer.rows = (frameCount + columns - 1) / columns;
-    layer.baseOpacity = baseOpacity;
-    layer.audioOpacity = audioOpacity;
-    layer.idleFps = idleFps;
-    layer.audioFps = audioFps;
-    layer.audioBrightness = audioBrightness;
-    return layer;
-}
-
-inline MotionThemeAssets& generatedMotionThemeAssets()
-{
-    static MotionThemeAssets assets;
-    return assets;
-}
-
-inline std::atomic<int>& generatedMotionAssetLoadState()
-{
-    static std::atomic<int> state { 0 }; // 0 unloaded, 1 loading, 2 ready, 3 failed.
-    return state;
-}
-
-inline bool hasPriorityGeneratedMotionAssets(const MotionThemeAssets& assets) noexcept
-{
-    return assets.music.globalFlow.spriteSheet.isValid()
-        && assets.streamer.globalFlow.spriteSheet.isValid();
-}
-
-inline MotionThemeAssets loadGeneratedMotionAssetsFromDisk(const std::atomic<bool>& cancelRequested)
-{
-    MotionThemeAssets assets;
-    if (cancelRequested.load(std::memory_order_acquire))
-        return assets;
-
-    const auto motionRoot = findGeneratedMotionRoot();
-    if (! motionRoot.exists())
-        return assets;
-
-    assets.music.globalFlow = loadGeneratedSpriteLayer(motionRoot,
-                                                       "music_global_flow_runtime_sheet.png",
-                                                       60,
-                                                       10,
-                                                       0.125f,
-                                                       0.070f,
-                                                       8.6f,
-                                                       2.2f,
-                                                       0.014f);
-    if (cancelRequested.load(std::memory_order_acquire))
-        return {};
-
-    assets.streamer.globalFlow = loadGeneratedSpriteLayer(motionRoot,
-                                                          "streamer_global_flow_runtime_sheet.png",
-                                                          60,
-                                                          10,
-                                                          0.130f,
-                                                          0.075f,
-                                                          9.0f,
-                                                          2.4f,
-                                                          0.014f);
-    return assets;
-}
-
-class MotionCompositorController final
+class DirectBundleRuntime final
 {
 public:
-    ~MotionCompositorController()
+    explicit DirectBundleRuntime(std::string_view id = {}) : bundleId(id) {}
+
+    void setPlaneIntensity(std::string_view planeId, float intensity) noexcept
     {
-        stop();
+        for (std::size_t index = 0; index < planeIds.size(); ++index)
+            if (planeIds[index] == planeId)
+            {
+                const auto value = juce::jlimit(0.0f, 1.0f, intensity);
+                if (planeIntensity[index] != value) { planeIntensity[index] = value; dirty = true; }
+            }
     }
 
-    void start()
+    void setPlaneEnabled(std::string_view planeId, bool enabled) noexcept
     {
-        auto& loadState = generatedMotionAssetLoadState();
-        if (loadState.load(std::memory_order_acquire) == 2
-            || isActive.load(std::memory_order_acquire))
-            return;
+        for (std::size_t index = 0; index < planeIds.size(); ++index)
+            if (planeIds[index] == planeId && planeEnabled[index] != enabled)
+            { planeEnabled[index] = enabled; dirty = true; }
+    }
 
-        std::lock_guard<std::mutex> lock(loaderMutex);
-
-        if (loadState.load(std::memory_order_acquire) == 2
-            || isActive.load(std::memory_order_acquire))
-            return;
-
-        if (loaderThread.joinable())
-            loaderThread.join();
-
-        cancelRequested.store(false, std::memory_order_release);
-        isShuttingDown.store(false, std::memory_order_release);
-        isActive.store(true, std::memory_order_release);
-        loadState.store(1, std::memory_order_release);
-
-        const auto token = lifecycleToken.fetch_add(1, std::memory_order_acq_rel) + 1;
-        loaderThread = std::thread([this, token]()
+    void prepare(SuperVoxAssetSkin& skin,
+                 float preferredScale,
+                 float phase,
+                 float themeBlend,
+                 bool deferComposition = false)
+    {
+        const auto requested = skin.getMotionBundleSpec(bundleId, preferredScale);
+        if (! requested.has_value()) { clear(); return; }
+        if (! spec.has_value() || spec->bundleId != requested->bundleId || spec->scale != requested->scale)
         {
-            runLoader(token);
-        });
+            clear(); spec = requested; dirty = true;
+            for (auto index = 0; index < spec->planeCount; ++index)
+            {
+                planeIds[static_cast<std::size_t>(index)] = spec->planes[static_cast<std::size_t>(index)].planeId;
+                planeEnabled[static_cast<std::size_t>(index)] = spec->planes[static_cast<std::size_t>(index)].enabled;
+                planeIntensity[static_cast<std::size_t>(index)] = 1.0f;
+            }
+            composedFrameImage = juce::Image(juce::Image::ARGB, spec->frameWidth, spec->frameHeight, true);
+        }
+
+        auto frame = static_cast<int>(std::floor(phase * 8.8f));
+        frame = ((frame % spec->totalFrameCount) + spec->totalFrameCount) % spec->totalFrameCount;
+        const auto mapped = mapFrame(skin, frame);
+        if (! mapped.isValid()) { active = {}; return; }
+        if (current.pageIndex != mapped.pageIndex)
+        {
+            if (next.pageIndex == mapped.pageIndex && next.image.isValid()) std::swap(current, next);
+            else current = loadPage(skin, mapped.pageIndex);
+            dirty = true;
+        }
+        const auto nextIndex = (mapped.pageIndex + 1) % spec->pageCount;
+        if (next.pageIndex != nextIndex || ! next.image.isValid()) next = loadPage(skin, nextIndex);
+        if (active.globalFrame != mapped.globalFrame) dirty = true;
+        active = current.image.isValid() ? mapped : BundleFrameMapping {};
+        const auto clampedTheme = juce::jlimit(0.0f, 1.0f, themeBlend);
+        if (lastThemeBlend != clampedTheme) { lastThemeBlend = clampedTheme; dirty = true; }
+        if (! deferComposition)
+            composeIfNeeded(skin);
     }
 
-    void stop()
+    void composeIfNeeded(const SuperVoxAssetSkin& skin)
     {
-        cancelRequested.store(true, std::memory_order_release);
-        isShuttingDown.store(true, std::memory_order_release);
-        isActive.store(false, std::memory_order_release);
-        lifecycleToken.fetch_add(1, std::memory_order_acq_rel);
-
-        std::lock_guard<std::mutex> lock(loaderMutex);
-        if (loaderThread.joinable() && loaderThread.get_id() != std::this_thread::get_id())
-            loaderThread.join();
-
-        if (generatedMotionAssetLoadState().load(std::memory_order_acquire) == 1)
-            generatedMotionAssetLoadState().store(0, std::memory_order_release);
+        if (dirty && active.isValid())
+            compose(skin);
     }
 
-    bool callbackIsAlive(std::uint64_t token) const noexcept
+    void clear() noexcept
     {
-        return isActive.load(std::memory_order_acquire)
-            && ! isShuttingDown.load(std::memory_order_acquire)
-            && ! cancelRequested.load(std::memory_order_acquire)
-            && lifecycleToken.load(std::memory_order_acquire) == token;
+        spec.reset(); current = {}; next = {}; active = {}; composedFrameImage = {};
+        planeIds = {}; planeEnabled = {}; planeIntensity = { 1.0f, 1.0f }; dirty = true;
     }
 
-    void markCallbackComplete(std::uint64_t token) noexcept
-    {
-        if (lifecycleToken.load(std::memory_order_acquire) == token)
-            isActive.store(false, std::memory_order_release);
-    }
+    [[nodiscard]] bool isReady() const noexcept { return active.isValid() && composedFrameImage.isValid(); }
+    [[nodiscard]] const juce::Image& frameImage() const noexcept { return composedFrameImage; }
 
 private:
-    bool shouldCancel(std::uint64_t token) const noexcept
+    struct PageSlot { int pageIndex = -1; juce::Image image; };
+
+    [[nodiscard]] PageSlot loadPage(SuperVoxAssetSkin& skin, int pageIndex)
     {
-        return isShuttingDown.load(std::memory_order_acquire)
-            || cancelRequested.load(std::memory_order_acquire)
-            || lifecycleToken.load(std::memory_order_acquire) != token;
+        return spec.has_value() ? PageSlot { pageIndex, skin.decodeMotionBundlePage(*spec, pageIndex) } : PageSlot {};
     }
 
-    void runLoader(std::uint64_t token)
+    [[nodiscard]] BundleFrameMapping mapFrame(const SuperVoxAssetSkin& skin, int frame) const noexcept
     {
-        try
-        {
-            auto loadedAssets = loadGeneratedMotionAssetsFromDisk(cancelRequested);
-            if (shouldCancel(token))
-                return;
+        if (! spec.has_value()) return {};
+        for (auto pageIndex = 0; pageIndex < spec->pageCount; ++pageIndex)
+            if (const auto page = skin.getMotionBundlePageSpec(*spec, pageIndex); page.has_value()
+                && frame >= page->firstGlobalFrame && frame < page->firstGlobalFrame + page->frameCountInPage)
+                return { frame, pageIndex, frame - page->firstGlobalFrame };
+        return {};
+    }
 
-            const auto ready = hasPriorityGeneratedMotionAssets(loadedAssets);
-            juce::MessageManager::callAsync([this, token, assetsToCommit = std::move(loadedAssets), ready]() mutable
-            {
-                if (! callbackIsAlive(token))
-                    return;
-
-                generatedMotionThemeAssets() = assetsToCommit;
-                generatedMotionAssetLoadState().store(ready ? 2 : 3, std::memory_order_release);
-                markCallbackComplete(token);
-            });
-        }
-        catch (...)
+    void compose(const SuperVoxAssetSkin& skin)
+    {
+        if (! spec.has_value() || ! current.image.isValid() || ! composedFrameImage.isValid()) return;
+        const auto page = skin.getMotionBundlePageSpec(*spec, active.pageIndex);
+        if (! page.has_value()) return;
+        juce::Graphics composed(composedFrameImage);
+        composed.fillAll(juce::Colours::transparentBlack);
+        const auto column = active.localFrame % page->columns;
+        const auto row = active.localFrame / page->columns;
+        for (auto planeIndex = 0; planeIndex < spec->planeCount; ++planeIndex)
         {
-            if (! shouldCancel(token))
+            const auto arrayIndex = static_cast<std::size_t>(planeIndex);
+            if (! planeEnabled[arrayIndex] || planeIntensity[arrayIndex] <= 0.0f) continue;
+            const auto& plane = spec->planes[arrayIndex];
+            for (auto themeIndex = 0; themeIndex < page->themeCount; ++themeIndex)
             {
-                generatedMotionAssetLoadState().store(3, std::memory_order_release);
-                isActive.store(false, std::memory_order_release);
+                const auto themeOpacity = themeIndex == 0 ? 1.0f - lastThemeBlend : lastThemeBlend;
+                const auto opacity = juce::jlimit(plane.minOpacity, plane.maxOpacity,
+                                                  plane.baseOpacity * planeIntensity[arrayIndex]) * themeOpacity;
+                if (opacity <= 0.0f) continue;
+                const auto tile = themeIndex * page->planeCount + plane.sourcePlaneIndex;
+                const auto sourceX = column * page->frameWidth;
+                const auto sourceY = (row * page->tilesPerFrame + tile) * page->frameHeight;
+                composed.setOpacity(opacity);
+                composed.drawImage(current.image, 0, 0, spec->frameWidth, spec->frameHeight,
+                                   sourceX, sourceY, page->frameWidth, page->frameHeight, false);
             }
         }
+        dirty = false;
     }
 
-    std::mutex loaderMutex;
-    std::thread loaderThread;
-    std::atomic<bool> isActive { false };
-    std::atomic<bool> isShuttingDown { false };
-    std::atomic<bool> cancelRequested { false };
-    std::atomic<std::uint64_t> lifecycleToken { 0 };
+    std::string_view bundleId;
+    std::optional<SuperVoxAssetSkin::MotionBundleSpec> spec;
+    PageSlot current, next;
+    BundleFrameMapping active;
+    juce::Image composedFrameImage;
+    std::array<std::string_view, 2> planeIds {};
+    std::array<bool, 2> planeEnabled {};
+    std::array<float, 2> planeIntensity { 1.0f, 1.0f };
+    float lastThemeBlend = -1.0f;
+    bool dirty = true;
 };
 
-inline MotionCompositorController& motionCompositorController()
+class PagedMotionRuntime final
 {
-    static MotionCompositorController controller;
-    return controller;
-}
+public:
+    PagedMotionRuntime() : bundleFar("bundleFar"), bundleMid("bundleMid"), bundleNear("bundleNear") {}
 
-inline void startGeneratedMotionAssetLoad()
-{
-    motionCompositorController().start();
-}
+    void prepare(SuperVoxAssetSkin& skin, const MotionCompositorState& state, float preferredScale)
+    {
+        const auto themeBlend = state.warmMode ? 1.0f : 0.0f;
+        bundleFar.prepare(skin, preferredScale, state.phase, themeBlend, true);
+        bundleMid.prepare(skin, preferredScale, state.phase, themeBlend, true);
+        bundleNear.prepare(skin, preferredScale, state.phase, themeBlend, true);
+        configureScene(state);
+        bundleFar.composeIfNeeded(skin);
+        bundleMid.composeIfNeeded(skin);
+        bundleNear.composeIfNeeded(skin);
+    }
 
-inline void primeMotionAssets()
-{
-    startGeneratedMotionAssetLoad();
-}
+    void setPlaneIntensity(std::string_view planeId, float intensity) noexcept
+    {
+        bundleFar.setPlaneIntensity(planeId, intensity);
+        bundleMid.setPlaneIntensity(planeId, intensity);
+        bundleNear.setPlaneIntensity(planeId, intensity);
+    }
 
-inline void shutdownMotionAssets()
-{
-    motionCompositorController().stop();
-}
+    void setPlaneEnabled(std::string_view planeId, bool enabled) noexcept
+    {
+        bundleFar.setPlaneEnabled(planeId, enabled);
+        bundleMid.setPlaneEnabled(planeId, enabled);
+        bundleNear.setPlaneEnabled(planeId, enabled);
+    }
 
-inline const MotionAssetSet& getGeneratedMotionAssetSet(bool warmMode)
-{
-    const auto& assets = generatedMotionThemeAssets();
-    return warmMode ? assets.music : assets.streamer;
-}
+    void clear() noexcept { bundleFar.clear(); bundleMid.clear(); bundleNear.clear(); }
+    DirectBundleRuntime bundleFar, bundleMid, bundleNear;
+
+private:
+    void configureScene(const MotionCompositorState& state) noexcept
+    {
+        for (const auto plane : { std::string_view("particleFar"),
+                                  std::string_view("particleMid"),
+                                  std::string_view("particleNear") })
+        {
+            setPlaneEnabled(plane, true);
+            setPlaneIntensity(plane, 1.0f);
+        }
+        const auto audioIntensity = mappedAudioBoost(state);
+        setPlaneEnabled("waveformBack", true);
+        setPlaneIntensity("waveformBack", 0.35f + audioIntensity * 0.65f);
+        setPlaneEnabled("waveformFront", true);
+        setPlaneIntensity("waveformFront", 0.20f + audioIntensity * 0.80f);
+    }
+};
+
+inline void primeMotionAssets() noexcept {}
 
 inline float mappedAudioBoost(const MotionCompositorState& state)
 {
@@ -320,71 +231,37 @@ inline float mappedAudioBoost(const MotionCompositorState& state)
     return std::pow(energy, 0.45f);
 }
 
-inline void drawMotionSpriteLayer(juce::Graphics& g,
-                                  const MotionCompositorState& state,
-                                  const MotionSpriteLayer& layer,
-                                  float audioBoost)
+inline void drawMotionBundle(juce::Graphics& g,
+                             const MotionCompositorState& state,
+                             const DirectBundleRuntime& bundle)
 {
-    if (! layer.spriteSheet.isValid() || layer.frameCount <= 0 || layer.columns <= 0 || layer.rows <= 0)
-        return;
-
-    const auto fps = layer.idleFps + audioBoost * layer.audioFps;
-    const auto frameIndex = static_cast<int>(std::floor(state.phase * fps)) % layer.frameCount;
-    const auto frameW = layer.spriteSheet.getWidth() / layer.columns;
-    const auto frameH = layer.spriteSheet.getHeight() / layer.rows;
-    const auto col = frameIndex % layer.columns;
-    const auto row = frameIndex / layer.columns;
+    if (! bundle.isReady()) return;
+    const auto& image = bundle.frameImage();
     const auto dest = state.bounds.toNearestInt();
-    const auto sourceX = col * frameW;
-    const auto sourceY = row * frameH;
-
+    const auto sceneClip = juce::Rectangle<float>(state.bounds.getX() + state.bounds.getWidth() * (22.0f / 1920.0f),
+                                                   state.bounds.getY() + state.bounds.getHeight() * (328.0f / 1080.0f),
+                                                   state.bounds.getWidth() * (1874.0f / 1920.0f),
+                                                   state.bounds.getHeight() * (468.0f / 1080.0f)).toNearestInt();
     juce::Graphics::ScopedSaveState saved(g);
-    g.setOpacity(juce::jlimit(0.0f, 1.0f, layer.baseOpacity + audioBoost * layer.audioOpacity));
-    g.drawImage(layer.spriteSheet,
-                dest.getX(),
-                dest.getY(),
-                dest.getWidth(),
-                dest.getHeight(),
-                sourceX,
-                sourceY,
-                frameW,
-                frameH,
-                false);
-
-    const auto brightnessOpacity = juce::jlimit(0.0f, 1.0f, audioBoost * layer.audioBrightness);
-    if (brightnessOpacity > 0.005f)
-    {
-        g.setOpacity(brightnessOpacity);
-        g.drawImage(layer.spriteSheet,
-                dest.getX(),
-                dest.getY(),
-                dest.getWidth(),
-                dest.getHeight(),
-                sourceX,
-                sourceY,
-                frameW,
-                frameH,
-                false);
-    }
+    g.reduceClipRegion(sceneClip);
+    g.drawImage(image, dest.getX(), dest.getY(), dest.getWidth(), dest.getHeight(),
+                0, 0, image.getWidth(), image.getHeight(), false);
 }
 
 inline bool drawMotionAssets(juce::Graphics& g,
                              const MotionCompositorState& state,
-                             const MotionAssetSet& assets)
+                             const PagedMotionRuntime& assets)
 {
-    const auto audioBoost = mappedAudioBoost(state);
-    const auto hasAnyAsset = assets.globalFlow.spriteSheet.isValid()
-                          || assets.coreGlow.spriteSheet.isValid()
-                          || assets.sparkle.spriteSheet.isValid();
+    const auto hasAnyAsset = assets.bundleFar.isReady()
+                          || assets.bundleMid.isReady()
+                          || assets.bundleNear.isReady();
 
     if (! hasAnyAsset)
         return false;
 
-    drawMotionSpriteLayer(g, state, assets.globalFlow, audioBoost);
-    drawMotionSpriteLayer(g, state, assets.coreGlow, audioBoost);
-
-    if (state.peak > 0.08f)
-        drawMotionSpriteLayer(g, state, assets.sparkle, audioBoost);
+    drawMotionBundle(g, state, assets.bundleFar);
+    drawMotionBundle(g, state, assets.bundleMid);
+    drawMotionBundle(g, state, assets.bundleNear);
 
     return true;
 }
@@ -462,9 +339,9 @@ inline void drawMinimalMotionFallback(juce::Graphics& g, const MotionCompositorS
 
 inline void drawMotionCompositor(juce::Graphics& g,
                                  const MotionCompositorState& state,
-                                 const MotionAssetSet& assets = {})
+                                 const PagedMotionRuntime* assets)
 {
-    if (! drawMotionAssets(g, state, assets))
+    if (assets == nullptr || ! drawMotionAssets(g, state, *assets))
         drawMinimalMotionFallback(g, state);
 }
 }

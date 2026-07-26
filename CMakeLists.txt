@@ -70,6 +70,9 @@ target_sources(SuperVox
         Source/DSP/RealtimeState.cpp
 )
 
+file(GLOB_RECURSE SUPER_VOX_UI01_GENERATED_ASSETS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resources/UI/Generated/*.png")
+
 juce_add_binary_data(SuperVoxUiAssets
     SOURCES
         Resources/UI/Phase3/Blue/go_orb_blue.png
@@ -97,6 +100,20 @@ juce_add_binary_data(SuperVoxUiAssets
         Resources/UI/MaterialAssets/Knobs/knob_ring_highlight_blue.png
         Resources/UI/MaterialAssets/Knobs/knob_ring_highlight_gold.png
         Resources/UI/MaterialAssets/Knobs/ui2_output_knob_highlight.png
+        ${SUPER_VOX_UI01_GENERATED_ASSETS}
+)
+
+target_sources(SuperVoxUiAssets PRIVATE
+    Source/UI/SuperVoxAssetSkin.cpp
+    Source/UI/SuperVoxVisualState.cpp
+)
+
+target_include_directories(SuperVoxUiAssets PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}/juce_binarydata_SuperVoxUiAssets/JuceLibraryCode"
+)
+
+target_link_libraries(SuperVoxUiAssets PUBLIC
+    juce::juce_gui_extra
 )
 
 target_include_directories(SuperVox
@@ -1394,6 +1411,42 @@ target_compile_definitions(SuperVoxV2003CommercialHardeningProbe
 )
 
 target_link_libraries(SuperVoxV2003CommercialHardeningProbe
+    PRIVATE
+        SuperVoxUiAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxUI01LifecycleStressProbe
+    Tools/ui01_lifecycle_stress_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxChrome.cpp
+    Source/UI/SuperVoxVisualScene.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxUI01LifecycleStressProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxUI01LifecycleStressProbe
+    PRIVATE
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxUI01LifecycleStressProbe
     PRIVATE
         SuperVoxUiAssets
         juce::juce_audio_utils

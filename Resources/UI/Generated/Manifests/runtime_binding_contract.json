@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "source": "Phase 1 source audit plus PluginEditor attachment declarations at baseline 297f938c8e371a17c42f9314e5d65c97d46372cc",
+  "rules": {
+    "newParameterIdsAllowed": false,
+    "mayChangeBehaviour": false,
+    "newRuntimeFrameworksAllowed": false,
+    "transparentVisualLayerMustNotOwnParameterState": true
+  },
+  "bindings": [
+    { "visualComponentId": "musicModeSegment", "existingJUCEComponent": "modeSelector", "existingParameterIdOrCommand": "MODE_SELECT", "existingAttachment": "modeAttachment (ComboBoxAttachment)", "interactionType": "comboBoxSelection", "dynamicStateSource": "APVTS MODE_SELECT", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "airSmoothSegment", "existingJUCEComponent": "presetSelector", "existingParameterIdOrCommand": "Factory/User Preset selection commands", "existingAttachment": null, "interactionType": "presetComboBoxMenu", "dynamicStateSource": "presetSelector selection and preset inventory", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "latencySegment", "existingJUCEComponent": "beastModeButton", "existingParameterIdOrCommand": "BEAST_MODE", "existingAttachment": "beastAttachment (ButtonAttachment)", "interactionType": "toggleButton", "dynamicStateSource": "APVTS BEAST_MODE", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "languageSegment", "existingJUCEComponent": "languageButton", "existingParameterIdOrCommand": "LANGUAGE_CN", "existingAttachment": "languageAttachment (ButtonAttachment)", "interactionType": "toggleButton", "dynamicStateSource": "APVTS LANGUAGE_CN", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "languageChineseSegment", "existingJUCEComponent": "languageButton", "existingParameterIdOrCommand": "LANGUAGE_CN", "existingAttachment": "languageAttachment (ButtonAttachment)", "interactionType": "sharedToggleHitAreaVisual", "dynamicStateSource": "APVTS LANGUAGE_CN", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "languageEnglishSegment", "existingJUCEComponent": "languageButton", "existingParameterIdOrCommand": "LANGUAGE_CN", "existingAttachment": "languageAttachment (ButtonAttachment)", "interactionType": "sharedToggleHitAreaVisual", "dynamicStateSource": "APVTS LANGUAGE_CN", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "languageSlider", "existingJUCEComponent": "languageButton", "existingParameterIdOrCommand": "LANGUAGE_CN", "existingAttachment": "languageAttachment (ButtonAttachment)", "interactionType": "selectedStateVisualOnly", "dynamicStateSource": "APVTS LANGUAGE_CN", "visualAssetGroup": "main_control_strip", "mayChangeBehaviour": false },
+    { "visualComponentId": "goOrb", "existingJUCEComponent": "goSlider", "existingParameterIdOrCommand": "GO_AMOUNT", "existingAttachment": "goAttachment (SliderAttachment)", "interactionType": "rotaryDrag", "dynamicStateSource": "APVTS GO_AMOUNT plus existing hover/drag listeners", "visualAssetGroup": "go_orb", "mayChangeBehaviour": false },
+    { "visualComponentId": "inputMeterTrack", "existingJUCEComponent": "inputGainSlider", "existingParameterIdOrCommand": "INPUT_GAIN_DB", "existingAttachment": "inputGainAttachment (SliderAttachment)", "interactionType": "transparentHorizontalSlider", "dynamicStateSource": "APVTS INPUT_GAIN_DB plus processor input peak", "visualAssetGroup": "input_meter", "mayChangeBehaviour": false },
+    { "visualComponentId": "outputMeterTrack", "existingJUCEComponent": "outputGainSlider", "existingParameterIdOrCommand": "OUTPUT_GAIN_DB", "existingAttachment": "outputGainAttachment (SliderAttachment)", "interactionType": "transparentHorizontalSlider", "dynamicStateSource": "APVTS OUTPUT_GAIN_DB plus processor output peak", "visualAssetGroup": "output_meter", "mayChangeBehaviour": false },
+    { "visualComponentId": "muteSwitchTrack", "existingJUCEComponent": "globalMuteButton", "existingParameterIdOrCommand": "GLOBAL_INPUT_MUTE", "existingAttachment": "globalMuteAttachment (ButtonAttachment)", "interactionType": "toggleButton", "dynamicStateSource": "APVTS GLOBAL_INPUT_MUTE", "visualAssetGroup": "mute", "mayChangeBehaviour": false },
+    { "visualComponentId": "muteTitle", "existingJUCEComponent": "globalMuteButton", "existingParameterIdOrCommand": "GLOBAL_INPUT_MUTE", "existingAttachment": "globalMuteAttachment (ButtonAttachment)", "interactionType": "sharedToggleHitAreaVisual", "dynamicStateSource": "APVTS GLOBAL_INPUT_MUTE", "visualAssetGroup": "mute", "mayChangeBehaviour": false },
+    { "visualComponentId": "muteSwitchThumb", "existingJUCEComponent": "globalMuteButton", "existingParameterIdOrCommand": "GLOBAL_INPUT_MUTE", "existingAttachment": "globalMuteAttachment (ButtonAttachment)", "interactionType": "selectedStateVisualOnly", "dynamicStateSource": "APVTS GLOBAL_INPUT_MUTE", "visualAssetGroup": "mute", "mayChangeBehaviour": false },
+    { "visualComponentId": "spaceKnob", "existingJUCEComponent": "spaceMiniSlider", "existingParameterIdOrCommand": "SPACE_AMOUNT", "existingAttachment": "spaceMiniAttachment (SliderAttachment)", "interactionType": "slider", "dynamicStateSource": "APVTS SPACE_AMOUNT", "visualAssetGroup": "space_knob", "mayChangeBehaviour": false },
+    { "visualComponentId": "advancedDropdown", "existingJUCEComponent": "advancedButton", "existingParameterIdOrCommand": "Open Layer 2 command", "existingAttachment": null, "interactionType": "commandButton", "dynamicStateSource": "existing isAdvancedView visibility state", "visualAssetGroup": "footer", "mayChangeBehaviour": false },
+    { "visualComponentId": "preset", "existingJUCEComponent": "presetSelector", "existingParameterIdOrCommand": "Factory/User Preset load, save and open-folder commands", "existingAttachment": null, "interactionType": "presetComboBoxMenu", "dynamicStateSource": "factory/user preset inventory and selected preset name", "visualAssetGroup": null, "mayChangeBehaviour": false },
+    { "visualComponentId": "telephone", "existingJUCEComponent": "presetSelector plus existing Special FX preset mapping", "existingParameterIdOrCommand": "Existing Special FX mode enum: Telephone", "existingAttachment": null, "interactionType": "existingPresetSpecialFxSelection", "dynamicStateSource": "existing factory preset/Special FX mapping", "visualAssetGroup": null, "mayChangeBehaviour": false }
+  ],
+  "referenceOnlyVisualsWithoutExistingCommands": [
+    "powerButton", "undoButton", "redoButton", "nextArrowButton", "inputSettingsButton", "outputSettingsButton"
+  ],
+  "functionalSeparation": {
+    "muteVisualFunctionId": "globalMute",
+    "muteParameterId": "GLOBAL_INPUT_MUTE",
+    "telephoneVisualFunctionId": "telephoneSpecialFx",
+    "telephoneExistingSemantic": "Existing Special FX mode enum: Telephone",
+    "sharedVisualFunctionId": false
+  }
+}

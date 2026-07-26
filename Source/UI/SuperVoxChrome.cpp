@@ -309,24 +309,27 @@ void drawMeterPanel(juce::Graphics& g, const MeterChromeState& state)
                                   : state.warning ? juce::Colour::fromRGB(255, 204, 73)
                                                   : state.chrome.accent;
 
-    g.setColour(accent.withAlpha(0.050f + e * 0.018f));
-    g.fillRoundedRectangle(b.expanded(5.0f, 3.0f), radius + 5.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.18f));
-    g.fillRoundedRectangle(b.translated(0.0f, 5.0f).expanded(2.0f, 1.5f), radius + 4.0f);
+    if (state.drawPanelBackground)
+    {
+        g.setColour(accent.withAlpha(0.050f + e * 0.018f));
+        g.fillRoundedRectangle(b.expanded(5.0f, 3.0f), radius + 5.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.18f));
+        g.fillRoundedRectangle(b.translated(0.0f, 5.0f).expanded(2.0f, 1.5f), radius + 4.0f);
 
-    g.setGradientFill(juce::ColourGradient(deepGlass(state.chrome.warmMode).withAlpha(0.40f), b.getX(), b.getY(),
-                                           state.chrome.accent.withAlpha(0.088f + e * 0.038f), b.getRight(), b.getBottom(), false));
-    g.fillRoundedRectangle(b, radius);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.064f + e * 0.014f), b.getCentreX(), b.getY(),
-                                           juce::Colours::transparentWhite, b.getCentreX(), b.getY() + b.getHeight() * 0.58f, false));
-    g.fillRoundedRectangle(b.reduced(3.0f, 3.0f), radius - 3.0f);
-    drawLiquidSheen(g, state.chrome, b.reduced(3.0f, 3.0f), radius - 3.0f, 0.68f, 0.44f);
-    g.setColour(juce::Colours::white.withAlpha(0.25f + e * 0.045f));
-    g.drawRoundedRectangle(b.reduced(1.0f), radius, 1.05f);
-    g.setColour(accent.withAlpha(0.44f + e * 0.120f));
-    g.drawRoundedRectangle(b.reduced(2.0f), radius - 1.0f, 0.85f);
-    g.setColour(juce::Colours::white.withAlpha(0.15f));
-    g.drawLine(b.getX() + radius, b.getY() + 2.0f, b.getRight() - radius, b.getY() + 2.0f, 0.85f);
+        g.setGradientFill(juce::ColourGradient(deepGlass(state.chrome.warmMode).withAlpha(0.40f), b.getX(), b.getY(),
+                                               state.chrome.accent.withAlpha(0.088f + e * 0.038f), b.getRight(), b.getBottom(), false));
+        g.fillRoundedRectangle(b, radius);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.064f + e * 0.014f), b.getCentreX(), b.getY(),
+                                               juce::Colours::transparentWhite, b.getCentreX(), b.getY() + b.getHeight() * 0.58f, false));
+        g.fillRoundedRectangle(b.reduced(3.0f, 3.0f), radius - 3.0f);
+        drawLiquidSheen(g, state.chrome, b.reduced(3.0f, 3.0f), radius - 3.0f, 0.68f, 0.44f);
+        g.setColour(juce::Colours::white.withAlpha(0.25f + e * 0.045f));
+        g.drawRoundedRectangle(b.reduced(1.0f), radius, 1.05f);
+        g.setColour(accent.withAlpha(0.44f + e * 0.120f));
+        g.drawRoundedRectangle(b.reduced(2.0f), radius - 1.0f, 0.85f);
+        g.setColour(juce::Colours::white.withAlpha(0.15f));
+        g.drawLine(b.getX() + radius, b.getY() + 2.0f, b.getRight() - radius, b.getY() + 2.0f, 0.85f);
+    }
 
     auto content = b.reduced(18.0f, 8.0f);
     auto header = content.removeFromTop(18.0f);
@@ -352,14 +355,17 @@ void drawMeterPanel(juce::Graphics& g, const MeterChromeState& state)
                                               content.getY() + 3.5f,
                                               content.getWidth() - 12.0f,
                                               10.0f);
-    g.setColour(state.chrome.ink.withAlpha(0.58f));
-    g.fillRoundedRectangle(meter.expanded(8.0f, 6.0f), 9.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.42f), meter.getX(), meter.getY(),
-                                           juce::Colours::white.withAlpha(0.095f), meter.getX(), meter.getBottom(), false));
-    g.fillRoundedRectangle(meter.expanded(2.0f, 2.0f), 6.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.155f), meter.getX(), meter.getY(),
-                                           state.chrome.ink.withAlpha(0.30f), meter.getRight(), meter.getBottom(), false));
-    g.fillRoundedRectangle(meter, 5.0f);
+    if (state.drawTrackBackground)
+    {
+        g.setColour(state.chrome.ink.withAlpha(0.58f));
+        g.fillRoundedRectangle(meter.expanded(8.0f, 6.0f), 9.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.42f), meter.getX(), meter.getY(),
+                                               juce::Colours::white.withAlpha(0.095f), meter.getX(), meter.getBottom(), false));
+        g.fillRoundedRectangle(meter.expanded(2.0f, 2.0f), 6.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.155f), meter.getX(), meter.getY(),
+                                               state.chrome.ink.withAlpha(0.30f), meter.getRight(), meter.getBottom(), false));
+        g.fillRoundedRectangle(meter, 5.0f);
+    }
 
     const auto fillRight = juce::jmap(state.peakNorm, meter.getX(), meter.getRight());
     if (fillRight > meter.getX() + 1.0f)
@@ -372,8 +378,11 @@ void drawMeterPanel(juce::Graphics& g, const MeterChromeState& state)
         g.fillRoundedRectangle(fill, 5.0f);
     }
 
-    g.setColour(juce::Colours::white.withAlpha(0.16f));
-    g.drawRoundedRectangle(meter.reduced(0.5f), 5.0f, 0.55f);
+    if (state.drawTrackBackground)
+    {
+        g.setColour(juce::Colours::white.withAlpha(0.16f));
+        g.drawRoundedRectangle(meter.reduced(0.5f), 5.0f, 0.55f);
+    }
 
     const auto thumbX = juce::jmap(state.thumbNorm, meter.getX(), meter.getRight());
     const auto thumb = juce::Rectangle<float>(8.0f, 24.0f).withCentre({ thumbX, meter.getCentreY() });

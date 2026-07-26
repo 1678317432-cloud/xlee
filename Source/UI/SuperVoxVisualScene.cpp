@@ -28,6 +28,58 @@ juce::Colour deepBottom(bool warm) noexcept
 }
 }
 
+bool isGeneratedStaticSceneComplete(const GeneratedStaticSceneImages& images) noexcept
+{
+    return images.background.isValid()
+        && images.mainControlStrip.isValid()
+        && images.modeCard.isValid()
+        && images.footer.isValid();
+}
+
+bool isGeneratedStaticSceneLayoutValid(const GeneratedStaticSceneLayout& layout) noexcept
+{
+    return ! layout.background.isEmpty()
+        && ! layout.mainControlStrip.isEmpty()
+        && ! layout.modeCard.isEmpty()
+        && ! layout.footer.isEmpty();
+}
+
+bool drawGeneratedStaticSceneBackground(juce::Graphics& g,
+                                        const GeneratedStaticSceneImages& images,
+                                        const GeneratedStaticSceneLayout& layout)
+{
+    if (! isGeneratedStaticSceneComplete(images) || ! isGeneratedStaticSceneLayoutValid(layout))
+        return false;
+
+    g.drawImage(images.background,
+                layout.background.toFloat(),
+                juce::RectanglePlacement::fillDestination,
+                false);
+    return true;
+}
+
+bool drawGeneratedStaticScenePanels(juce::Graphics& g,
+                                    const GeneratedStaticSceneImages& images,
+                                    const GeneratedStaticSceneLayout& layout)
+{
+    if (! isGeneratedStaticSceneComplete(images) || ! isGeneratedStaticSceneLayoutValid(layout))
+        return false;
+
+    g.drawImage(images.mainControlStrip,
+                layout.mainControlStrip.toFloat(),
+                juce::RectanglePlacement::fillDestination,
+                false);
+    g.drawImage(images.modeCard,
+                layout.modeCard.toFloat(),
+                juce::RectanglePlacement::fillDestination,
+                false);
+    g.drawImage(images.footer,
+                layout.footer.toFloat(),
+                juce::RectanglePlacement::fillDestination,
+                false);
+    return true;
+}
+
 void drawCinematicBackdrop(juce::Graphics& g, const VisualSceneState& state)
 {
     const auto b = state.canvas;
@@ -85,7 +137,7 @@ void drawCinematicBackdrop(juce::Graphics& g, const VisualSceneState& state)
     g.fillEllipse(floorGlow);
 }
 
-void drawLiquidFlowField(juce::Graphics& g, const VisualSceneState& state)
+void drawLiquidFlowField(juce::Graphics& g, const VisualSceneState& state, const PagedMotionRuntime* runtime)
 {
     drawMotionCompositor(g, MotionCompositorState {
         state.canvas,
@@ -96,7 +148,7 @@ void drawLiquidFlowField(juce::Graphics& g, const VisualSceneState& state)
         state.warmMode,
         state.accent,
         state.accent2
-    }, getGeneratedMotionAssetSet(state.warmMode));
+    }, runtime);
 }
 
 void drawGoEnergyField(juce::Graphics& g, const VisualSceneState& state, juce::Rectangle<float> orbBounds)
@@ -131,6 +183,5 @@ void primeVisualMotionAssets()
 
 void shutdownVisualMotionAssets()
 {
-    shutdownMotionAssets();
 }
 }

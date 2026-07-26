@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "defaultPolicy": "runtimeJUCEText",
+  "fixedBackgroundBakingDefault": false,
+  "requiredDynamicText": [
+    {
+      "contentId": "goPercentage",
+      "componentId": "goValue",
+      "source": "GO_AMOUNT",
+      "reason": "continuous parameter value"
+    },
+    {
+      "contentId": "inputValue",
+      "componentId": "inputValue",
+      "source": "existing Input trim and live Input meter display state",
+      "reason": "parameter and meter state",
+      "runtimeRendered": true,
+      "bakedIntoAsset": false,
+      "bounds": {
+        "x": 186,
+        "y": 948,
+        "width": 201,
+        "height": 28,
+        "centerX": 286.5,
+        "centerY": 962.0
+      }
+    },
+    {
+      "contentId": "outputValue",
+      "componentId": "outputValue",
+      "source": "existing Output trim and live Output meter display state",
+      "reason": "parameter and meter state",
+      "runtimeRendered": true,
+      "bakedIntoAsset": false,
+      "bounds": {
+        "x": 587,
+        "y": 948,
+        "width": 201,
+        "height": 28,
+        "centerX": 687.5,
+        "centerY": 962.0
+      }
+    },
+    {
+      "contentId": "spacePercentage",
+      "componentId": "spaceValue",
+      "source": "SPACE_AMOUNT",
+      "reason": "continuous parameter value"
+    },
+    {
+      "contentId": "userPresetName",
+      "componentId": "preset",
+      "source": "presetSelector",
+      "reason": "factory/user preset data"
+    },
+    {
+      "contentId": "parameterValues",
+      "componentId": "allParameterLabels",
+      "source": "APVTS parameters",
+      "reason": "runtime parameter state"
+    },
+    {
+      "contentId": "localizedRuntimeText",
+      "componentId": "allLocalizedLabels",
+      "source": "LANGUAGE_CN",
+      "reason": "language switching"
+    },
+    {
+      "contentId": "muteState",
+      "componentId": "muteStateText",
+      "source": "GLOBAL_INPUT_MUTE",
+      "reason": "ON/OFF toggle state"
+    },
+    {
+      "contentId": "hostTempo",
+      "componentId": "layer2HostTempo",
+      "source": "host playhead tempo",
+      "reason": "host runtime data"
+    },
+    {
+      "contentId": "tapTempo",
+      "componentId": "layer2TapTempo",
+      "source": "existing tap-tempo command state",
+      "reason": "runtime command state"
+    },
+    {
+      "contentId": "layer2Values",
+      "componentId": "layer2ValueLabels",
+      "source": "Layer 2 APVTS parameters",
+      "reason": "runtime parameter state"
+    },
+    {
+      "contentId": "inputTitle",
+      "componentId": "inputTitle",
+      "source": "existing language state",
+      "reason": "localized runtime title",
+      "runtimeRendered": true,
+      "bakedIntoAsset": false,
+      "bounds": {
+        "x": 186,
+        "y": 844,
+        "width": 161,
+        "height": 32,
+        "centerX": 266.5,
+        "centerY": 860.0
+      }
+    },
+    {
+      "contentId": "outputTitle",
+      "componentId": "outputTitle",
+      "source": "existing language state",
+      "reason": "localized runtime title",
+      "runtimeRendered": true,
+      "bakedIntoAsset": false,
+      "bounds": {
+        "x": 572,
+        "y": 844,
+        "width": 161,
+        "height": 32,
+        "centerX": 652.5,
+        "centerY": 860.0
+      }
+    }
+  ],
+  "fixedTitlePolicy": {
+    "mayBakeAfterLanguageDecision": true,
+    "preferredForBilingualResilience": "JUCELabel",
+    "mustUseSharedTextBoundsForChineseAndEnglish": true,
+    "mayMoveAdjacentComponentsForLongerText": false,
+    "examples": [
+      "inputTitle",
+      "outputTitle",
+      "muteTitle",
+      "spaceTitle",
+      "advancedTitle",
+      "goTitle"
+    ]
+  },
+  "neverBake": [
+    "goValue",
+    "inputValue",
+    "outputValue",
+    "spaceValue",
+    "preset",
+    "muteStateText",
+    "hostTempo",
+    "tapTempo",
+    "layer2ValueLabels"
+  ]
+}

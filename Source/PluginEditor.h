@@ -5,7 +5,12 @@
 #include <vector>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "UI/SuperVoxAssetSkin.h"
 #include "UI/SuperVoxChrome.h"
+#include "UI/SuperVoxUILayoutAdapter.h"
+#include "UI/SuperVoxVisualScene.h"
+#include "UI/SuperVoxMotionCompositor.h"
+#include "UI/SuperVoxVisualState.h"
 
 namespace supervox::core
 {
@@ -41,6 +46,7 @@ private:
 
     struct RotaryLookAndFeel : juce::LookAndFeel_V4
     {
+        void setOwner(SuperVoxAudioProcessorEditor* ownerIn) noexcept { owner = ownerIn; }
         void drawRotarySlider(juce::Graphics&,
                               int x,
                               int y,
@@ -105,6 +111,9 @@ private:
         void preparePopupMenuWindow(juce::Component&) override;
         void drawLabel(juce::Graphics&, juce::Label&) override;
         juce::Font getLabelFont(juce::Label&) override;
+
+    private:
+        SuperVoxAudioProcessorEditor* owner = nullptr;
     };
 
     struct SafePresetLookAndFeel final : RotaryLookAndFeel
@@ -176,6 +185,20 @@ private:
         juce::Rectangle<int> advancedTabs;
         std::array<juce::Rectangle<int>, 5> routeCards {};
         std::array<juce::Rectangle<int>, 4> advancedColumns {};
+    };
+
+    struct GeneratedStaticChromeThemeImages
+    {
+        juce::Image powerIdle;
+        juce::Image undoIdle;
+        juce::Image redoIdle;
+        juce::Image muteOff;
+        juce::Image muteOn;
+        juce::Image muteDisabled;
+        juce::Image inputMeterFill;
+        juce::Image outputMeterFill;
+        juce::Image inputPeakDot;
+        juce::Image outputPeakDot;
     };
 
     class RouteDragHandle final : public juce::Component,
@@ -251,8 +274,28 @@ private:
     void refreshAfterPresetLoadNow();
     void layoutSliderWithLabel(juce::Slider&, juce::Label&, juce::Rectangle<int>);
     void layoutFaderWithLabel(juce::Slider&, juce::Label&, juce::Rectangle<int>);
-    void renderSunsetLayer(juce::Graphics&, juce::Rectangle<int>, float goAmount, float phase);
-    void drawMeterFader(juce::Graphics&, juce::Slider&, const juce::String& name, float peakDb, float displayedPeakDb, bool outputMeter);
+    void renderSunsetLayer(juce::Graphics&, juce::Rectangle<int>, float goAmount, float phase, bool generatedBackgroundActive);
+    void prepareGeneratedStaticScenes(float preferredScale);
+    void prepareGeneratedStaticChrome(float preferredScale);
+    void prepareGeneratedGoSprite(float preferredScale);
+    bool drawGeneratedGoSprite(juce::Graphics&, juce::Rectangle<float> targetBounds);
+    void prepareGeneratedSpaceSprites(float preferredScale);
+    void prepareGeneratedMotion(float preferredScale);
+    bool drawGeneratedSpaceSprite(juce::Graphics&, bool warmMode, juce::Rectangle<float> targetBounds);
+    void drawGeneratedStaticChrome(juce::Graphics&, bool warmMode);
+    bool drawGeneratedInteractionState(juce::Graphics&,
+                                       juce::Component&,
+                                       std::string_view componentId,
+                                       supervox::ui::VisualStateFamily,
+                                       bool active,
+                                       std::string_view theme,
+                                       const supervox::ui::SuperVoxUILayoutAdapter&);
+    void drawGeneratedSliderOverlays(juce::Graphics&);
+    bool isPrimaryStateComponent(const juce::Component*) const noexcept;
+    void repaintPrimaryStateComponent(const juce::Component*);
+    void setGeneratedStaticChromeProperties(bool enabled);
+    supervox::ui::GeneratedStaticSceneLayout getGeneratedStaticSceneLayout() const;
+    void drawMeterFader(juce::Graphics&, juce::Slider&, const juce::String& name, float peakDb, float displayedPeakDb, bool outputMeter, bool generatedChromeActive);
     void drawCompGainReductionMeter(juce::Graphics&, juce::Rectangle<int>);
     void drawGoTypography(juce::Graphics&, juce::Rectangle<float> orbBounds);
     void drawAiEnhanceTextShimmer(juce::Graphics&);
@@ -383,6 +426,28 @@ private:
     bool localizedChoicesRebuildPending = false;
     bool controlsRefreshPending = false;
     bool repaintRefreshPending = false;
+    supervox::ui::SuperVoxAssetSkin generatedAssetSkin;
+    supervox::ui::PagedMotionRuntime generatedMotionRuntime;
+    supervox::ui::GeneratedStaticSceneImages blueGeneratedStaticScene;
+    supervox::ui::GeneratedStaticSceneImages goldGeneratedStaticScene;
+    bool generatedStaticScenesReady = false;
+    bool generatedStaticScenesPrepared = false;
+    GeneratedStaticChromeThemeImages blueGeneratedStaticChrome;
+    GeneratedStaticChromeThemeImages goldGeneratedStaticChrome;
+    juce::Image generatedInputMeterTrack;
+    juce::Image generatedOutputMeterTrack;
+    bool generatedStaticChromeReady = false;
+    bool generatedStaticChromePrepared = false;
+    std::optional<supervox::ui::SuperVoxAssetSkin::SpriteSpec> generatedGoSpriteSpec;
+    std::array<juce::Image, 4> generatedGoSpritePages;
+    bool generatedGoSpriteReady = false;
+    bool generatedGoSpritePrepared = false;
+    std::optional<supervox::ui::SuperVoxAssetSkin::SpriteSpec> generatedSpaceBlueSpriteSpec;
+    std::optional<supervox::ui::SuperVoxAssetSkin::SpriteSpec> generatedSpaceGoldSpriteSpec;
+    juce::Image generatedSpaceBlueAtlas;
+    juce::Image generatedSpaceGoldAtlas;
+    bool generatedSpaceSpritesReady = false;
+    bool generatedSpaceSpritesPrepared = false;
     juce::Image bluePhase3SceneLayer;
     juce::Image goldPhase3SceneLayer;
     juce::Image bluePhase3ParticleLayer;
@@ -394,6 +459,11 @@ private:
     juce::Image blueUi2ModuleCardOverlay;
     juce::Image goldUi2ModuleCardOverlay;
     juce::Image ui2SpaceReadabilityOverlay;
+    juce::Image blueUi2KnobCenterOverlay;
+    juce::Image goldUi2KnobCenterOverlay;
+    juce::Image blueUi2KnobRingOverlay;
+    juce::Image goldUi2KnobRingOverlay;
+    juce::Image ui2OutputKnobOverlay;
     int highlightedDropSlot = -1;
     bool suppressPresetCallbacks = false;
     int lastPresetSelectorId = 1;

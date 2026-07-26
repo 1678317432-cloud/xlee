@@ -33,6 +33,8 @@ struct MeterChromeState
     float (*trimDbToNorm)(float) = nullptr;
     bool hot = false;
     bool warning = false;
+    bool drawPanelBackground = true;
+    bool drawTrackBackground = true;
 };
 
 void drawGlassPanel(juce::Graphics& g, const ChromeState& state, juce::Rectangle<float> bounds, float alpha);

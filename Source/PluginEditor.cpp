@@ -2,6 +2,7 @@
 #include "Core/SuperVoxPreset.h"
 #include "Parameters/SuperVoxParameters.h"
 #include "UI/SuperVoxChrome.h"
+#include "UI/SuperVoxUILayoutAdapter.h"
 #include "UI/SuperVoxVisualScene.h"
 #include "BinaryData.h"
 
@@ -18,9 +19,57 @@ constexpr int compactEditorWidth = 1180;
 constexpr int compactEditorHeight = 664;
 constexpr int topStripCropHeight = 24;
 constexpr int compactDefaultHeight = compactEditorHeight - topStripCropHeight;
+constexpr double generatedLayoutAspectRatio = 16.0 / 9.0;
 constexpr int presetCommandSaveId = 10001;
 constexpr int presetCommandOpenFolderId = 10002;
 constexpr int userPresetItemIdBase = 20000;
+constexpr auto generatedStaticChromeProperty = "generatedStaticChrome";
+constexpr auto goPercentageReferenceText = "100%";
+
+juce::Font makeGoPercentageFont(juce::Rectangle<float> textBounds,
+                                float baseHeight,
+                                float uniformScale)
+{
+    const auto horizontalInset = juce::jmax(0.5f, 2.0f * uniformScale);
+    const auto verticalInset = juce::jmax(0.5f, 1.0f * uniformScale);
+    const auto innerBounds = textBounds.reduced(horizontalInset, verticalInset);
+    const juce::Font baseFont(juce::FontOptions(baseHeight, juce::Font::bold));
+    const auto referenceBounds = juce::GlyphArrangement::getStringBounds(baseFont,
+                                                                          goPercentageReferenceText);
+
+    if (innerBounds.isEmpty() || referenceBounds.isEmpty())
+        return baseFont;
+
+    const auto widthFit = innerBounds.getWidth() / referenceBounds.getWidth();
+    const auto heightFit = innerBounds.getHeight() / referenceBounds.getHeight();
+    const auto fitScale = juce::jmin(1.0f, widthFit, heightFit) * 0.98f;
+    return baseFont.withHeight(baseHeight * fitScale);
+}
+
+void drawGoPercentage(juce::Graphics& g,
+                      const juce::String& percentage,
+                      juce::Rectangle<int> textBounds,
+                      float baseHeight,
+                      float uniformScale)
+{
+    const auto bounds = textBounds.toFloat();
+    const auto horizontalInset = juce::jmax(0.5f, 2.0f * uniformScale);
+    const auto verticalInset = juce::jmax(0.5f, 1.0f * uniformScale);
+    const auto innerBounds = bounds.reduced(horizontalInset, verticalInset);
+    const auto font = makeGoPercentageFont(bounds, baseHeight, uniformScale);
+
+    juce::GlyphArrangement glyphs;
+    glyphs.addLineOfText(font, percentage, 0.0f, 0.0f);
+    const auto glyphBounds = glyphs.getBoundingBox(0, glyphs.getNumGlyphs(), true);
+    glyphs.moveRangeOfGlyphs(0,
+                            glyphs.getNumGlyphs(),
+                            innerBounds.getCentreX() - glyphBounds.getCentreX(),
+                            innerBounds.getCentreY() - glyphBounds.getCentreY());
+
+    juce::Graphics::ScopedSaveState saved(g);
+    g.reduceClipRegion(textBounds);
+    glyphs.draw(g);
+}
 
 juce::String cn(const char* text)
 {
@@ -338,41 +387,6 @@ juce::Image loadBinaryImage(const char* data, int size)
     return juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(size));
 }
 
-struct Phase3ReferenceLayerCache
-{
-    juce::Image blueScene;
-    juce::Image goldScene;
-};
-
-const Phase3ReferenceLayerCache& getPhase3ReferenceLayerCache()
-{
-    static const Phase3ReferenceLayerCache cache {
-        loadBinaryImage(BinaryData::scene_energy_blue_png, BinaryData::scene_energy_blue_pngSize),
-        loadBinaryImage(BinaryData::scene_energy_gold_png, BinaryData::scene_energy_gold_pngSize)
-    };
-    return cache;
-}
-
-const juce::Image& getUi2KnobCenterOverlay(bool warm)
-{
-    static const auto gold = loadBinaryImage(BinaryData::knob_center_gold_png, BinaryData::knob_center_gold_pngSize);
-    static const auto blue = loadBinaryImage(BinaryData::knob_center_blue_png, BinaryData::knob_center_blue_pngSize);
-    return warm ? gold : blue;
-}
-
-const juce::Image& getUi2KnobRingOverlay(bool warm)
-{
-    static const auto gold = loadBinaryImage(BinaryData::knob_ring_highlight_gold_png, BinaryData::knob_ring_highlight_gold_pngSize);
-    static const auto blue = loadBinaryImage(BinaryData::knob_ring_highlight_blue_png, BinaryData::knob_ring_highlight_blue_pngSize);
-    return warm ? gold : blue;
-}
-
-const juce::Image& getUi2OutputKnobOverlay()
-{
-    static const auto image = loadBinaryImage(BinaryData::ui2_output_knob_highlight_png, BinaryData::ui2_output_knob_highlight_pngSize);
-    return image;
-}
-
 void drawAlphaOverlay(juce::Graphics& g, const juce::Image& image, juce::Rectangle<float> bounds, float opacity)
 {
     if (! image.isValid() || bounds.isEmpty())
@@ -555,10 +569,12 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawRotarySlider(juce::Gra
         g.fillEllipse(knob.reduced(3.2f));
 
         const auto warmKnob = accent.getRed() > accent.getBlue();
-        drawAlphaOverlay(g, getUi2KnobCenterOverlay(warmKnob), knob.reduced(4.6f), 0.92f);
-        drawAlphaOverlay(g, getUi2KnobRingOverlay(warmKnob), knob.expanded(1.8f), 0.88f);
+        drawAlphaOverlay(g, warmKnob ? owner->goldUi2KnobCenterOverlay : owner->blueUi2KnobCenterOverlay,
+                         knob.reduced(4.6f), 0.92f);
+        drawAlphaOverlay(g, warmKnob ? owner->goldUi2KnobRingOverlay : owner->blueUi2KnobRingOverlay,
+                         knob.expanded(1.8f), 0.88f);
         if (knob.getWidth() >= 46.0f)
-            drawAlphaOverlay(g, getUi2OutputKnobOverlay(), knob.reduced(2.0f), 0.34f);
+            drawAlphaOverlay(g, owner->ui2OutputKnobOverlay, knob.reduced(2.0f), 0.34f);
 
         juce::Path track;
         track.addCentredArc(knobCentre.x, knobCentre.y, trackRadius, trackRadius, 0.0f,
@@ -647,6 +663,9 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawButtonBackground(juce:
                                                                            bool shouldDrawButtonAsDown)
 {
     juce::ignoreUnused(backgroundColour);
+    if (static_cast<bool>(button.getProperties().getWithDefault(generatedStaticChromeProperty, false)))
+        return;
+
     const auto b = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
     const auto forceActiveVisual = static_cast<bool>(button.getProperties().getWithDefault("forceActiveVisual", false));
@@ -718,12 +737,16 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawButtonText(juce::Graph
                                                                      bool shouldDrawButtonAsDown)
 {
     juce::ignoreUnused(shouldDrawButtonAsDown);
+    const auto generatedChrome = static_cast<bool>(button.getProperties().getWithDefault(generatedStaticChromeProperty, false));
     const auto h = static_cast<float>(button.getHeight());
     const auto visualOn = button.getToggleState()
         || static_cast<bool>(button.getProperties().getWithDefault("forceActiveVisual", false));
 
     if (button.getName() == "ADVANCED_NAV" || button.getName() == "BACK_NAV")
     {
+        if (generatedChrome && button.getName() == "ADVANCED_NAV")
+            return;
+
         const auto iconBounds = button.getLocalBounds().toFloat().reduced(button.getHeight() * 0.26f, button.getHeight() * 0.18f);
         const auto iconColour = (visualOn ? ink() : text()).withAlpha(shouldDrawButtonAsHighlighted ? 0.96f : 0.84f);
         drawChevronIcon(g, iconBounds, button.getName() == "ADVANCED_NAV", iconColour, 1.75f);
@@ -731,7 +754,7 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawButtonText(juce::Graph
     }
 
     g.setFont(juce::FontOptions(juce::jlimit(11.1f, 13.1f, h * 0.36f), juce::Font::bold));
-    g.setColour((visualOn ? ink() : text()).withAlpha(shouldDrawButtonAsHighlighted ? 0.96f : 0.88f));
+    g.setColour((visualOn ? ink() : text()).withAlpha(generatedChrome ? 0.88f : (shouldDrawButtonAsHighlighted ? 0.96f : 0.88f)));
     g.drawText(button.getButtonText(), button.getLocalBounds().reduced(8, 3), juce::Justification::centred);
 }
 
@@ -742,6 +765,24 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawToggleButton(juce::Gra
 {
     const auto b = button.getLocalBounds().toFloat().reduced(1.0f);
     const auto on = button.getToggleState();
+    const auto generatedChrome = static_cast<bool>(button.getProperties().getWithDefault(generatedStaticChromeProperty, false));
+
+    if (generatedChrome)
+    {
+        if (button.getName() == "GLOBAL_MUTE_BUTTON")
+            return;
+
+        const auto halfW = b.getWidth() * 0.5f;
+        g.setFont(juce::FontOptions(juce::jlimit(10.9f, 12.7f, b.getHeight() * 0.35f), juce::Font::bold));
+        g.setColour(text().withAlpha(on ? 0.62f : 0.96f));
+        g.drawText("EN", b.withWidth(halfW).toNearestInt(), juce::Justification::centred);
+        g.setColour(text().withAlpha(on ? 0.96f : 0.62f));
+        g.drawText(cn(reinterpret_cast<const char*> (u8"中文")),
+                   b.withX(b.getCentreX()).withWidth(halfW).toNearestInt(),
+                   juce::Justification::centred);
+        return;
+    }
+
     const auto muteButton = button.getName() == "GLOBAL_MUTE_BUTTON";
     const auto accent = on ? (muteButton ? juce::Colour::fromRGB(255, 76, 88) : sunsetGold()) : sunsetCyan();
     const auto alpha = on ? 0.48f : shouldDrawButtonAsDown ? 0.36f : shouldDrawButtonAsHighlighted ? 0.30f : 0.20f;
@@ -806,6 +847,9 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawComboBox(juce::Graphic
                                                                    juce::ComboBox& box)
 {
     juce::ignoreUnused(isButtonDown, buttonX, buttonY, buttonW, buttonH, box);
+    if (static_cast<bool>(box.getProperties().getWithDefault(generatedStaticChromeProperty, false)))
+        return;
+
     const auto b = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(1.0f);
     const auto accent = sunsetCyan();
     g.setColour(ink().withAlpha(0.18f));
@@ -1186,6 +1230,9 @@ void SuperVoxAudioProcessorEditor::RotaryLookAndFeel::drawLinearSlider(juce::Gra
                                                                        juce::Slider& slider)
 {
     juce::ignoreUnused(minSliderPos, maxSliderPos, style);
+    if (static_cast<bool>(slider.getProperties().getWithDefault(generatedStaticChromeProperty, false)))
+        return;
+
     const auto sliderBounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
                                                      static_cast<float>(width), static_cast<float>(height)).reduced(2.0f);
     const auto trackH = juce::jlimit(4.0f, 13.0f, sliderBounds.getHeight() * 0.22f);
@@ -1285,6 +1332,8 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
       delayFeedbackAttachment(voxProcessor.getApvts(), supervox::params::DELAY_FEEDBACK, delayFeedbackSlider)
 {
     const auto editorOpenStartMs = juce::Time::getMillisecondCounterHiRes();
+    rotaryLookAndFeel.setOwner(this);
+    safePresetLookAndFeel.setOwner(this);
     setLookAndFeel(&rotaryLookAndFeel);
 
     configureMainControls();
@@ -1303,12 +1352,25 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
     updateViewVisibility();
 
     setResizable(true, true);
-    setResizeLimits(compactEditorWidth, compactDefaultHeight, 1600, juce::roundToInt(1600.0 / (static_cast<double>(compactEditorWidth) / compactDefaultHeight)));
+    setResizeLimits(compactEditorWidth, compactEditorHeight, 1920, 1080);
     if (auto* constrainer = getConstrainer())
-        constrainer->setFixedAspectRatio(static_cast<double>(compactEditorWidth) / compactDefaultHeight);
-    setSize(compactEditorWidth, compactDefaultHeight);
+        constrainer->setFixedAspectRatio(generatedLayoutAspectRatio);
+    setSize(compactEditorWidth, compactEditorHeight);
+    prepareGeneratedStaticScenes(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
+    prepareGeneratedStaticChrome(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
+    prepareGeneratedGoSprite(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
+    prepareGeneratedSpaceSprites(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
+    prepareGeneratedMotion(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
 
     goSlider.addMouseListener(this, false);
+    for (auto* component : { static_cast<juce::Component*>(&modeSelector),
+                             static_cast<juce::Component*>(&presetSelector),
+                             static_cast<juce::Component*>(&beastModeButton),
+                             static_cast<juce::Component*>(&languageButton),
+                             static_cast<juce::Component*>(&globalMuteButton),
+                             static_cast<juce::Component*>(&advancedButton),
+                             static_cast<juce::Component*>(&spaceMiniSlider) })
+        component->addMouseListener(this, false);
     startTimerHz(30);
 
     const auto editorOpenTotalMs = juce::Time::getMillisecondCounterHiRes() - editorOpenStartMs;
@@ -1326,6 +1388,7 @@ SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
 {
     isDestroying = true;
     stopTimer();
+    generatedMotionRuntime.clear();
     cancelPendingUpdate();
     supervox::ui::shutdownVisualMotionAssets();
     clearPendingPresetAction();
@@ -1340,7 +1403,17 @@ SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
     delayBpmSyncButton.onClick = nullptr;
     tapTempoButton.onClick = nullptr;
     presetSelector.setLookAndFeel(nullptr);
+    safePresetLookAndFeel.setOwner(nullptr);
+    rotaryLookAndFeel.setOwner(nullptr);
     goSlider.removeMouseListener(this);
+    for (auto* component : { static_cast<juce::Component*>(&modeSelector),
+                             static_cast<juce::Component*>(&presetSelector),
+                             static_cast<juce::Component*>(&beastModeButton),
+                             static_cast<juce::Component*>(&languageButton),
+                             static_cast<juce::Component*>(&globalMuteButton),
+                             static_cast<juce::Component*>(&advancedButton),
+                             static_cast<juce::Component*>(&spaceMiniSlider) })
+        component->removeMouseListener(this);
     goSlider.setLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 }
@@ -1419,13 +1492,17 @@ void SuperVoxAudioProcessorEditor::configureMainControls()
     styleButton(globalMuteButton);
     globalMuteButton.setName("GLOBAL_MUTE_BUTTON");
     globalMuteButton.setClickingTogglesState(true);
-    advancedButton.onClick = [this]
+    globalMuteButton.onStateChange = [this]
     {
-        isAdvancedView = true;
-        updateViewVisibility();
-        resized();
-        repaint();
+        const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        if (const auto bounds = adapter.getComponentBounds("muteModule", BoundsKind::visual))
+            repaint(bounds->expanded(4));
+        else
+            repaint(globalMuteButton.getBounds().expanded(4));
     };
+    advancedButton.onClick = nullptr;
+    advancedButton.setWantsKeyboardFocus(false);
     backButton.onClick = [this]
     {
         isAdvancedView = false;
@@ -1611,11 +1688,28 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 {
     const auto go = smoothedGo;
     const auto layout = getTargetLayout();
-    renderSunsetLayer(g, layout.canvas, go, visualPhase);
+    const auto generatedSceneLayout = getGeneratedStaticSceneLayout();
+    const auto generatedSceneActive = ! isAdvancedView
+        && generatedStaticScenesReady
+        && supervox::ui::isGeneratedStaticSceneLayoutValid(generatedSceneLayout);
+    const auto& generatedScene = usesWarmModeVisuals() ? goldGeneratedStaticScene
+                                                       : blueGeneratedStaticScene;
+
+    if (generatedSceneActive)
+        supervox::ui::drawGeneratedStaticSceneBackground(g, generatedScene, generatedSceneLayout);
+
+    renderSunsetLayer(g, layout.canvas, go, visualPhase, generatedSceneActive);
+
+    if (generatedSceneActive)
+        supervox::ui::drawGeneratedStaticScenePanels(g, generatedScene, generatedSceneLayout);
+
+    const auto generatedChromeActive = generatedSceneActive && generatedStaticChromeReady;
+    if (generatedChromeActive)
+        drawGeneratedStaticChrome(g, usesWarmModeVisuals());
 
     if (isAdvancedView)
     {
-        drawAdvancedPanel(g, getLocalBounds());
+        drawAdvancedPanel(g, layout.canvas);
 #if SHOW_BLUEPRINT_OVERLAY
         drawBlueprintOverlay(g);
 #endif
@@ -1640,13 +1734,31 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
     const auto topRail = layout.modeRow.reduced(0, juce::roundToInt(layout.modeRow.getHeight() * 0.12f)).toFloat()
         .expanded(static_cast<float>(layout.modeRow.getWidth()) * 0.015f,
                   static_cast<float>(layout.modeRow.getHeight()) * 0.05f);
-    supervox::ui::drawModeRail(g, getChromeState(), topRail, 0.82f + energy * 0.12f);
+    if (! generatedSceneActive)
+        supervox::ui::drawModeRail(g, getChromeState(), topRail, 0.82f + energy * 0.12f);
 
     const auto sliderOrbBounds = goSlider.getBounds().toFloat().reduced(10.0f);
     const auto visualOrbDiameter = juce::jmin(sliderOrbBounds.getWidth(), sliderOrbBounds.getHeight()) * 0.88f;
-    const auto orbBounds = juce::Rectangle<float>(visualOrbDiameter, visualOrbDiameter)
+    auto orbBounds = juce::Rectangle<float>(visualOrbDiameter, visualOrbDiameter)
         .withCentre(sliderOrbBounds.getCentre().translated(0.0f, visualOrbDiameter * 0.020f));
-    supervox::ui::drawGoOrb(g, getChromeState(), orbBounds, {});
+    auto generatedGoDrawn = false;
+    if (generatedChromeActive && generatedGoSpriteReady)
+    {
+        const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        if (const auto target = adapter.getComponentBounds("goOrb", BoundsKind::visual))
+        {
+            const auto diameter = static_cast<float>(juce::jmin(target->getWidth(), target->getHeight()));
+            const auto squareTarget = juce::Rectangle<float>(diameter, diameter)
+                                          .withCentre(target->toFloat().getCentre());
+            generatedGoDrawn = drawGeneratedGoSprite(g, squareTarget);
+            if (generatedGoDrawn)
+                orbBounds = squareTarget;
+        }
+    }
+
+    if (!generatedGoDrawn)
+        supervox::ui::drawGoOrb(g, getChromeState(), orbBounds, {});
 
     drawGoTypography(g, orbBounds);
 
@@ -1662,77 +1774,114 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
                               .withHeight(22),
                juce::Justification::centred);
     g.setColour(text().withAlpha(0.88f));
-    g.setFont(juce::FontOptions(juce::jlimit(24.0f, 31.0f, orbBounds.getHeight() * 0.132f), juce::Font::bold));
-    g.drawText(juce::String(static_cast<int>(std::round(go * 100.0f))) + "%",
-               innerCoreBounds.toNearestInt()
-                              .withY(juce::roundToInt(innerCoreBounds.getY() + innerCoreBounds.getHeight() * 0.68f))
-                              .withHeight(32),
-               juce::Justification::centred);
+    const auto goPercentageBaseHeight = juce::jlimit(24.0f, 31.0f, orbBounds.getHeight() * 0.132f);
+    auto goValueBounds = innerCoreBounds.toNearestInt()
+                                      .withY(juce::roundToInt(innerCoreBounds.getY() + innerCoreBounds.getHeight() * 0.68f))
+                                      .withHeight(32);
+    auto goPercentageScale = 1.0f;
+    if (generatedChromeActive)
+    {
+        const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        goValueBounds = adapter.getComponentBounds("goValue", BoundsKind::text).value_or(goValueBounds);
+        goPercentageScale = adapter.isValid() ? adapter.getScale() : 1.0f;
+    }
+    drawGoPercentage(g,
+                     juce::String(static_cast<int>(std::round(go * 100.0f))) + "%",
+                     goValueBounds,
+                     goPercentageBaseHeight,
+                     goPercentageScale);
+
+    if (generatedChromeActive && generatedSpaceSpritesReady)
+    {
+        const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        if (const auto target = adapter.getComponentBounds("spaceKnob", BoundsKind::visual))
+        {
+            const auto diameter = static_cast<float>(juce::jmin(target->getWidth(), target->getHeight()));
+            const auto squareTarget = juce::Rectangle<float>(diameter, diameter)
+                                          .withCentre(target->toFloat().getCentre());
+            drawGeneratedSpaceSprite(g, usesWarmModeVisuals(), squareTarget);
+        }
+    }
 
     const auto spaceGlass = layout.spaceCard;
-    drawGlassCard(g, spaceGlass, {}, 0.82f + energy * 0.12f);
+    if (! generatedSceneActive)
+        drawGlassCard(g, spaceGlass, {}, 0.82f + energy * 0.12f);
     auto spaceHeader = spaceGlass.reduced(20, 8).removeFromTop(20);
+    auto spaceTitleBounds = spaceHeader.removeFromLeft(spaceHeader.getWidth() / 2);
+    auto spaceValueBounds = spaceHeader;
+    if (generatedChromeActive)
+    {
+        const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        spaceTitleBounds = adapter.getComponentBounds("spaceTitle", BoundsKind::text).value_or(spaceTitleBounds);
+        spaceValueBounds = adapter.getComponentBounds("spaceValue", BoundsKind::text).value_or(spaceValueBounds);
+    }
     g.setColour(text().withAlpha(0.90f));
     g.setFont(juce::FontOptions(14.2f, juce::Font::bold));
-    g.drawText(getText("Space", reinterpret_cast<const char*>(u8"空间 Space")), spaceHeader.removeFromLeft(spaceHeader.getWidth() / 2),
+    g.drawText(getText("Space", reinterpret_cast<const char*>(u8"空间 Space")), spaceTitleBounds,
                juce::Justification::centredLeft);
     g.setColour(text().withAlpha(0.74f));
     g.setFont(juce::FontOptions(12.4f, juce::Font::bold));
     g.drawText(juce::String(static_cast<int>(std::round(spaceMiniSlider.getValue() * 100.0))) + "%",
-               spaceHeader, juce::Justification::centredRight);
+               spaceValueBounds, juce::Justification::centred);
 
     const auto layer2Card = layout.layer2Card;
-    drawGlassCard(g, layer2Card, {}, 0.62f + energy * 0.08f);
+    if (! generatedSceneActive)
+    {
+        drawGlassCard(g, layer2Card, {}, 0.62f + energy * 0.08f);
 
-    const auto cardFrame = layer2Card.toFloat().reduced(1.0f);
-    const auto cardRadius = juce::jlimit(18.0f, 34.0f, cardFrame.getHeight() * 0.23f);
-    g.setColour(juce::Colours::white.withAlpha(0.145f));
-    g.drawRoundedRectangle(cardFrame, cardRadius, 0.82f);
-    g.setColour(getModeAccent().withAlpha(0.070f));
-    g.drawRoundedRectangle(cardFrame.reduced(1.8f), cardRadius - 1.8f, 0.58f);
-    g.setColour(juce::Colours::white.withAlpha(0.150f));
-    g.drawLine(cardFrame.getX() + cardRadius,
-               cardFrame.getY() + 1.0f,
-               cardFrame.getRight() - cardRadius,
-               cardFrame.getY() + 1.0f,
-               0.65f);
+        const auto cardFrame = layer2Card.toFloat().reduced(1.0f);
+        const auto cardRadius = juce::jlimit(18.0f, 34.0f, cardFrame.getHeight() * 0.23f);
+        g.setColour(juce::Colours::white.withAlpha(0.145f));
+        g.drawRoundedRectangle(cardFrame, cardRadius, 0.82f);
+        g.setColour(getModeAccent().withAlpha(0.070f));
+        g.drawRoundedRectangle(cardFrame.reduced(1.8f), cardRadius - 1.8f, 0.58f);
+        g.setColour(juce::Colours::white.withAlpha(0.150f));
+        g.drawLine(cardFrame.getX() + cardRadius,
+                   cardFrame.getY() + 1.0f,
+                   cardFrame.getRight() - cardRadius,
+                   cardFrame.getY() + 1.0f,
+                   0.65f);
 
-    const auto glassButton = layout.layer2Button.toFloat();
-    const auto accent = getModeAccent();
-    const auto buttonRadius = glassButton.getHeight() * 0.50f;
+        const auto glassButton = layout.layer2Button.toFloat();
+        const auto accent = getModeAccent();
+        const auto buttonRadius = glassButton.getHeight() * 0.50f;
 
-    g.setColour(ink().withAlpha(0.018f));
-    g.fillRoundedRectangle(glassButton.translated(0.0f, 2.4f).expanded(1.4f, 0.8f), buttonRadius + 2.0f);
-    g.setColour(juce::Colours::white.withAlpha(0.018f + energy * 0.006f));
-    g.fillRoundedRectangle(glassButton.expanded(0.8f, 0.4f), buttonRadius + 1.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.058f),
-                                           glassButton.getX(), glassButton.getY(),
-                                           ink().withAlpha(0.020f),
-                                           glassButton.getRight(), glassButton.getBottom(),
-                                           false));
-    g.fillRoundedRectangle(glassButton, buttonRadius);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.155f),
-                                           glassButton.getCentreX(), glassButton.getY(),
-                                           juce::Colours::transparentWhite,
-                                           glassButton.getCentreX(), glassButton.getY() + glassButton.getHeight() * 0.46f,
-                                           false));
-    g.fillRoundedRectangle(glassButton.reduced(2.0f), buttonRadius - 2.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentWhite,
-                                           glassButton.getCentreX(), glassButton.getY() + glassButton.getHeight() * 0.48f,
-                                           ink().withAlpha(0.018f),
-                                           glassButton.getCentreX(), glassButton.getBottom(),
-                                           false));
-    g.fillRoundedRectangle(glassButton.reduced(3.0f), buttonRadius - 3.0f);
-    g.setColour(juce::Colours::white.withAlpha(0.360f));
-    g.drawRoundedRectangle(glassButton.reduced(0.5f), buttonRadius, 0.88f);
-    g.setColour(accent.withAlpha(0.145f));
-    g.drawRoundedRectangle(glassButton.reduced(1.6f), buttonRadius - 1.5f, 0.66f);
-    g.setColour(juce::Colours::white.withAlpha(0.225f));
-    g.drawLine(glassButton.getX() + buttonRadius * 0.70f,
-               glassButton.getY() + 1.2f,
-               glassButton.getRight() - buttonRadius * 0.70f,
-               glassButton.getY() + 1.2f,
-               0.78f);
+        g.setColour(ink().withAlpha(0.018f));
+        g.fillRoundedRectangle(glassButton.translated(0.0f, 2.4f).expanded(1.4f, 0.8f), buttonRadius + 2.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.018f + energy * 0.006f));
+        g.fillRoundedRectangle(glassButton.expanded(0.8f, 0.4f), buttonRadius + 1.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.058f),
+                                               glassButton.getX(), glassButton.getY(),
+                                               ink().withAlpha(0.020f),
+                                               glassButton.getRight(), glassButton.getBottom(),
+                                               false));
+        g.fillRoundedRectangle(glassButton, buttonRadius);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.155f),
+                                               glassButton.getCentreX(), glassButton.getY(),
+                                               juce::Colours::transparentWhite,
+                                               glassButton.getCentreX(), glassButton.getY() + glassButton.getHeight() * 0.46f,
+                                               false));
+        g.fillRoundedRectangle(glassButton.reduced(2.0f), buttonRadius - 2.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::transparentWhite,
+                                               glassButton.getCentreX(), glassButton.getY() + glassButton.getHeight() * 0.48f,
+                                               ink().withAlpha(0.018f),
+                                               glassButton.getCentreX(), glassButton.getBottom(),
+                                               false));
+        g.fillRoundedRectangle(glassButton.reduced(3.0f), buttonRadius - 3.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.360f));
+        g.drawRoundedRectangle(glassButton.reduced(0.5f), buttonRadius, 0.88f);
+        g.setColour(accent.withAlpha(0.145f));
+        g.drawRoundedRectangle(glassButton.reduced(1.6f), buttonRadius - 1.5f, 0.66f);
+        g.setColour(juce::Colours::white.withAlpha(0.225f));
+        g.drawLine(glassButton.getX() + buttonRadius * 0.70f,
+                   glassButton.getY() + 1.2f,
+                   glassButton.getRight() - buttonRadius * 0.70f,
+                   glassButton.getY() + 1.2f,
+                   0.78f);
+    }
 
     g.setColour(text().withAlpha(0.88f));
     g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
@@ -1741,8 +1890,8 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
                l2Text.removeFromTop(l2Text.getHeight() / 2), juce::Justification::centred);
     g.drawText("Layer 2", l2Text, juce::Justification::centred);
 
-    drawMeterFader(g, inputGainSlider, "IN", voxProcessor.getInputPeakDb(), displayedInputPeakDb, false);
-    drawMeterFader(g, outputGainSlider, "OUT", voxProcessor.getOutputPeakDb(), displayedOutputPeakDb, true);
+    drawMeterFader(g, inputGainSlider, "IN", voxProcessor.getInputPeakDb(), displayedInputPeakDb, false, generatedChromeActive);
+    drawMeterFader(g, outputGainSlider, "OUT", voxProcessor.getOutputPeakDb(), displayedOutputPeakDb, true, generatedChromeActive);
 
     juce::ignoreUnused(goValueLabel);
 
@@ -1754,6 +1903,7 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 void SuperVoxAudioProcessorEditor::paintOverChildren(juce::Graphics& g)
 {
     drawAiEnhanceTextShimmer(g);
+    drawGeneratedSliderOverlays(g);
 }
 
 void SuperVoxAudioProcessorEditor::drawGoTypography(juce::Graphics& g, juce::Rectangle<float> orbBounds)
@@ -1875,6 +2025,12 @@ juce::Rectangle<int> SuperVoxAudioProcessorEditor::getGoEnergyRepaintBounds() co
 
 void SuperVoxAudioProcessorEditor::mouseEnter(const juce::MouseEvent& event)
 {
+    if (isPrimaryStateComponent(event.eventComponent))
+    {
+        repaintPrimaryStateComponent(event.eventComponent);
+        return;
+    }
+
     if (event.eventComponent == &goSlider)
     {
         goOrbHovered = true;
@@ -1884,6 +2040,12 @@ void SuperVoxAudioProcessorEditor::mouseEnter(const juce::MouseEvent& event)
 
 void SuperVoxAudioProcessorEditor::mouseExit(const juce::MouseEvent& event)
 {
+    if (isPrimaryStateComponent(event.eventComponent))
+    {
+        repaintPrimaryStateComponent(event.eventComponent);
+        return;
+    }
+
     if (event.eventComponent == &goSlider)
     {
         goOrbHovered = false;
@@ -1894,6 +2056,12 @@ void SuperVoxAudioProcessorEditor::mouseExit(const juce::MouseEvent& event)
 
 void SuperVoxAudioProcessorEditor::mouseDown(const juce::MouseEvent& event)
 {
+    if (isPrimaryStateComponent(event.eventComponent))
+    {
+        repaintPrimaryStateComponent(event.eventComponent);
+        return;
+    }
+
     if (event.eventComponent == &goSlider)
     {
         goOrbPressed = true;
@@ -1903,6 +2071,12 @@ void SuperVoxAudioProcessorEditor::mouseDown(const juce::MouseEvent& event)
 
 void SuperVoxAudioProcessorEditor::mouseUp(const juce::MouseEvent& event)
 {
+    if (isPrimaryStateComponent(event.eventComponent))
+    {
+        repaintPrimaryStateComponent(event.eventComponent);
+        return;
+    }
+
     if (event.eventComponent == &goSlider)
     {
         goOrbPressed = false;
@@ -1910,13 +2084,7 @@ void SuperVoxAudioProcessorEditor::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    if (! isAdvancedView && getTargetLayout().layer2Card.contains(event.getPosition()))
-    {
-        isAdvancedView = true;
-        updateViewVisibility();
-        resized();
-        repaint();
-    }
+    juce::ignoreUnused(event);
 }
 
 void SuperVoxAudioProcessorEditor::resized()
@@ -1948,6 +2116,55 @@ void SuperVoxAudioProcessorEditor::resized()
     outputGainSlider.setBounds(layout.outputSlider);
     outputLevelLabel.setBounds(layout.outputLabel);
     globalMuteButton.setBounds(layout.globalMuteButton);
+
+    const supervox::ui::SuperVoxUILayoutAdapter generatedLayout(getLocalBounds());
+    if (generatedLayout.isValid())
+    {
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        const auto setGeneratedBounds = [&generatedLayout] (juce::Component& component,
+                                                            std::string_view componentId,
+                                                            BoundsKind kind)
+        {
+            if (const auto bounds = generatedLayout.getComponentBounds(componentId, kind))
+                component.setBounds(*bounds);
+        };
+
+        setGeneratedBounds(modeSelector, "musicModeSegment", BoundsKind::interaction);
+        setGeneratedBounds(presetSelector, "airSmoothSegment", BoundsKind::interaction);
+        setGeneratedBounds(beastModeButton, "latencySegment", BoundsKind::interaction);
+        setGeneratedBounds(languageButton, "languageSegment", BoundsKind::interaction);
+        setGeneratedBounds(goSlider, "goOrb", BoundsKind::interaction);
+        setGeneratedBounds(goValueLabel, "goValue", BoundsKind::text);
+        setGeneratedBounds(inputGainSlider, "inputMeterTrack", BoundsKind::interaction);
+        setGeneratedBounds(inputLevelLabel, "inputValue", BoundsKind::text);
+        setGeneratedBounds(outputGainSlider, "outputMeterTrack", BoundsKind::interaction);
+        setGeneratedBounds(outputLevelLabel, "outputValue", BoundsKind::text);
+        const auto meterValueFontHeight = juce::jmax(10.0f, 16.0f * generatedLayout.getScale());
+        inputLevelLabel.setFont(juce::FontOptions(meterValueFontHeight, juce::Font::bold));
+        outputLevelLabel.setFont(juce::FontOptions(meterValueFontHeight, juce::Font::bold));
+        setGeneratedBounds(globalMuteButton, "muteSwitchTrack", BoundsKind::interaction);
+        setGeneratedBounds(spaceMiniSlider, "spaceKnob", BoundsKind::interaction);
+        setGeneratedBounds(advancedButton, "advancedDropdown", BoundsKind::interaction);
+
+#if JUCE_DEBUG
+        const auto assertCircle = [&generatedLayout] (std::string_view componentId, BoundsKind kind)
+        {
+            const auto bounds = generatedLayout.getComponentBounds(componentId, kind);
+            if (!bounds.has_value())
+            {
+                jassertfalse;
+                return;
+            }
+            jassert(bounds->getWidth() == bounds->getHeight());
+        };
+        assertCircle("powerButton", BoundsKind::interaction);
+        assertCircle("goOrb", BoundsKind::visual);
+        assertCircle("spaceKnob", BoundsKind::bounds);
+        assertCircle("muteSwitchThumb", BoundsKind::bounds);
+        assertCircle("inputPeakDot", BoundsKind::bounds);
+        assertCircle("outputPeakDot", BoundsKind::bounds);
+#endif
+    }
 
     if (layer2Labels.size() < 39)
         return;
@@ -2188,11 +2405,15 @@ void SuperVoxAudioProcessorEditor::timerCallback()
     if (isDestroying)
         return;
 
+    if (! isShowing())
+        return;
+
     const auto meterDb = juce::jmax(voxProcessor.getInputMeterDb(), voxProcessor.getOutputMeterDb());
     const auto peakDb = juce::jmax(voxProcessor.getInputPeakDb(), voxProcessor.getOutputPeakDb());
     const auto rmsTarget = juce::jlimit(0.0f, 1.0f, (meterDb + 60.0f) / 42.0f);
     const auto peakTarget = juce::jlimit(0.0f, 1.0f, (peakDb + 38.0f) / 30.0f);
     advanceMotionFoundation(rmsTarget, peakTarget, getGoNormalised());
+    prepareGeneratedMotion(supervox::ui::SuperVoxUILayoutAdapter(getLocalBounds()).getScale());
     compGrDb += (voxProcessor.getCompGainReductionDb() - compGrDb) * 0.18f;
 
     if (! isAdvancedView)
@@ -2248,10 +2469,14 @@ void SuperVoxAudioProcessorEditor::timerCallback()
     updateDisplayedPeak(outDb, displayedOutputPeakDb, outputPeakHoldFrames);
     meterDisplayInitialised = true;
 
-    inputLevelLabel.setText(getText("INPUT TRIM ", reinterpret_cast<const char*>(u8"输入微调 "))
+    const auto inputPeakText = displayedInputPeakDb <= -59.5f ? juce::String("-inf dB")
+                                                               : juce::String(displayedInputPeakDb, 1) + " dB";
+    const auto outputPeakText = displayedOutputPeakDb <= -59.5f ? juce::String("-inf dB")
+                                                                 : juce::String(displayedOutputPeakDb, 1) + " dB";
+    inputLevelLabel.setText(inputPeakText + "  |  " + getText("TRIM ", reinterpret_cast<const char*>(u8"微调 "))
                                 + formatTrimDb(static_cast<float>(inputGainSlider.getValue())),
                             juce::dontSendNotification);
-    outputLevelLabel.setText(getText("OUTPUT TRIM ", reinterpret_cast<const char*>(u8"输出微调 "))
+    outputLevelLabel.setText(outputPeakText + "  |  " + getText("TRIM ", reinterpret_cast<const char*>(u8"微调 "))
                                  + formatTrimDb(static_cast<float>(outputGainSlider.getValue())),
                              juce::dontSendNotification);
     inputLevelLabel.setColour(juce::Label::textColourId,
@@ -2916,10 +3141,530 @@ void SuperVoxAudioProcessorEditor::layoutFaderWithLabel(juce::Slider& slider,
     label.toFront(false);
 }
 
+void SuperVoxAudioProcessorEditor::prepareGeneratedStaticScenes(float preferredScale)
+{
+    if (generatedStaticScenesPrepared)
+        return;
+
+    generatedStaticScenesPrepared = true;
+
+    const auto loadTheme = [this, preferredScale] (std::string_view theme,
+                                                    std::string_view backgroundId,
+                                                    std::string_view stripId,
+                                                    std::string_view modeCardId,
+                                                    std::string_view footerId)
+    {
+        supervox::ui::GeneratedStaticSceneImages images;
+        images.background = generatedAssetSkin.getImage(backgroundId, theme, "base", preferredScale);
+        images.mainControlStrip = generatedAssetSkin.getImage(stripId, theme, "base", preferredScale);
+        images.modeCard = generatedAssetSkin.getImage(modeCardId, theme, "base", preferredScale);
+        images.footer = generatedAssetSkin.getImage(footerId, theme, "base", preferredScale);
+        return images;
+    };
+
+    blueGeneratedStaticScene = loadTheme("blue",
+                                         "ui_background_blue_base_2x",
+                                         "main_control_strip_blue_base_2x",
+                                         "mode_card_blue_base_2x",
+                                         "footer_blue_base_2x");
+    goldGeneratedStaticScene = loadTheme("gold",
+                                         "ui_background_gold_base_2x",
+                                         "main_control_strip_gold_base_2x",
+                                         "mode_card_gold_base_2x",
+                                         "footer_gold_base_2x");
+
+    generatedStaticScenesReady = supervox::ui::isGeneratedStaticSceneComplete(blueGeneratedStaticScene)
+        && supervox::ui::isGeneratedStaticSceneComplete(goldGeneratedStaticScene);
+
+#if JUCE_DEBUG
+    jassert(! supervox::ui::isGeneratedStaticSceneComplete({}));
+    jassert(! generatedAssetSkin.getImage("missing_generated_static_scene_asset",
+                                          "shared",
+                                          "base",
+                                          preferredScale).isValid());
+#endif
+}
+
+void SuperVoxAudioProcessorEditor::prepareGeneratedStaticChrome(float preferredScale)
+{
+    if (generatedStaticChromePrepared)
+        return;
+
+    generatedStaticChromePrepared = true;
+
+    const auto loadTheme = [this, preferredScale] (std::string_view theme,
+                                                    std::string_view prefix)
+    {
+        GeneratedStaticChromeThemeImages images;
+        const auto id = [prefix] (std::string_view component, std::string_view state)
+        {
+            return std::string(component) + "_" + std::string(prefix) + "_" + std::string(state) + "_2x";
+        };
+        images.powerIdle = generatedAssetSkin.getImage(id("power", "idle"), theme, "idle", preferredScale);
+        images.undoIdle = generatedAssetSkin.getImage(id("undo", "idle"), theme, "idle", preferredScale);
+        images.redoIdle = generatedAssetSkin.getImage(id("redo", "idle"), theme, "idle", preferredScale);
+        images.muteOff = generatedAssetSkin.getImage(id("mute", "off"), theme, "off", preferredScale);
+        images.muteOn = generatedAssetSkin.getImage(id("mute", "on"), theme, "on", preferredScale);
+        images.muteDisabled = generatedAssetSkin.getImage(id("mute", "disabled"), theme, "disabled", preferredScale);
+        images.inputMeterFill = generatedAssetSkin.getImage(id("input_meter_fill", "base"), theme, "base", preferredScale);
+        images.outputMeterFill = generatedAssetSkin.getImage(id("output_meter_fill", "base"), theme, "base", preferredScale);
+        images.inputPeakDot = generatedAssetSkin.getImage(id("input_peak_dot", "base"), theme, "base", preferredScale);
+        images.outputPeakDot = generatedAssetSkin.getImage(id("output_peak_dot", "base"), theme, "base", preferredScale);
+        return images;
+    };
+
+    blueGeneratedStaticChrome = loadTheme("blue", "blue");
+    goldGeneratedStaticChrome = loadTheme("gold", "gold");
+    generatedInputMeterTrack = generatedAssetSkin.getImage("input_meter_shared_base_2x", "shared", "base", preferredScale);
+    generatedOutputMeterTrack = generatedAssetSkin.getImage("output_meter_shared_base_2x", "shared", "base", preferredScale);
+
+    const auto complete = [] (const GeneratedStaticChromeThemeImages& images)
+    {
+        return images.powerIdle.isValid()
+            && images.undoIdle.isValid()
+            && images.redoIdle.isValid()
+            && images.muteOff.isValid()
+            && images.muteOn.isValid()
+            && images.muteDisabled.isValid()
+            && images.inputMeterFill.isValid()
+            && images.outputMeterFill.isValid()
+            && images.inputPeakDot.isValid()
+            && images.outputPeakDot.isValid();
+    };
+
+    generatedStaticChromeReady = complete(blueGeneratedStaticChrome)
+        && complete(goldGeneratedStaticChrome)
+        && generatedInputMeterTrack.isValid()
+        && generatedOutputMeterTrack.isValid();
+    setGeneratedStaticChromeProperties(generatedStaticChromeReady);
+}
+
+void SuperVoxAudioProcessorEditor::prepareGeneratedGoSprite(float preferredScale)
+{
+    if (generatedGoSpritePrepared)
+        return;
+
+    generatedGoSpritePrepared = true;
+    constexpr auto assetId = "go_orb_blue_frames60_10x6_2x";
+    constexpr auto theme = "blueToGold";
+
+    generatedGoSpriteSpec = generatedAssetSkin.getSpriteSpec(assetId, theme, preferredScale);
+    if (!generatedGoSpriteSpec.has_value()
+        || generatedGoSpriteSpec->pageCount <= 0
+        || generatedGoSpriteSpec->pageCount > static_cast<int>(generatedGoSpritePages.size()))
+    {
+        generatedGoSpriteSpec.reset();
+        return;
+    }
+
+    for (auto pageIndex = 0; pageIndex < generatedGoSpriteSpec->pageCount; ++pageIndex)
+    {
+        auto atlas = generatedAssetSkin.getSpriteAtlas(assetId, theme, preferredScale, pageIndex);
+        if (!atlas.isValid())
+        {
+            generatedGoSpriteSpec.reset();
+            generatedGoSpritePages.fill({});
+            return;
+        }
+
+        generatedGoSpritePages[static_cast<std::size_t>(pageIndex)] = std::move(atlas);
+    }
+
+    generatedGoSpriteReady = true;
+}
+
+bool SuperVoxAudioProcessorEditor::drawGeneratedGoSprite(juce::Graphics& g,
+                                                          juce::Rectangle<float> targetBounds)
+{
+    if (!generatedGoSpriteReady || !generatedGoSpriteSpec.has_value() || targetBounds.isEmpty())
+        return false;
+
+    const auto& spec = *generatedGoSpriteSpec;
+    const auto normalized = juce::jlimit(0.0, 1.0,
+        goSlider.valueToProportionOfLength(goSlider.getValue()));
+    const auto frameIndex = juce::jlimit(0,
+                                         spec.frameCount - 1,
+                                         static_cast<int>(std::round(normalized * static_cast<double>(spec.frameCount - 1))));
+    const auto source = generatedAssetSkin.getFrameSourceBounds(spec, frameIndex);
+    if (!source.isValid() || source.pageIndex >= static_cast<int>(generatedGoSpritePages.size()))
+        return false;
+
+    const auto& atlas = generatedGoSpritePages[static_cast<std::size_t>(source.pageIndex)];
+    if (!atlas.isValid())
+        return false;
+
+    const auto diameter = juce::jmin(targetBounds.getWidth(), targetBounds.getHeight());
+    const auto squareTarget = juce::Rectangle<float>(diameter, diameter).withCentre(targetBounds.getCentre());
+    const auto destination = squareTarget.toNearestInt();
+    g.drawImage(atlas,
+                destination.getX(), destination.getY(), destination.getWidth(), destination.getHeight(),
+                source.bounds.getX(), source.bounds.getY(), source.bounds.getWidth(), source.bounds.getHeight(),
+                false);
+    return true;
+}
+
+void SuperVoxAudioProcessorEditor::prepareGeneratedSpaceSprites(float preferredScale)
+{
+    if (generatedSpaceSpritesPrepared)
+        return;
+
+    generatedSpaceSpritesPrepared = true;
+    constexpr auto blueAssetId = "space_knob_shared_frames64_8x8_2x";
+    constexpr auto goldAssetId = "space_knob_gold_frames64_8x8_2x";
+
+    generatedSpaceBlueSpriteSpec = generatedAssetSkin.getSpriteSpec(blueAssetId, "blue", preferredScale);
+    generatedSpaceGoldSpriteSpec = generatedAssetSkin.getSpriteSpec(goldAssetId, "gold", preferredScale);
+
+    const auto specsMatch = generatedSpaceBlueSpriteSpec.has_value()
+        && generatedSpaceGoldSpriteSpec.has_value()
+        && generatedSpaceBlueSpriteSpec->scale == generatedSpaceGoldSpriteSpec->scale
+        && generatedSpaceBlueSpriteSpec->frameCount == generatedSpaceGoldSpriteSpec->frameCount
+        && generatedSpaceBlueSpriteSpec->columns == generatedSpaceGoldSpriteSpec->columns
+        && generatedSpaceBlueSpriteSpec->rows == generatedSpaceGoldSpriteSpec->rows
+        && generatedSpaceBlueSpriteSpec->pageCount == 1
+        && generatedSpaceGoldSpriteSpec->pageCount == 1
+        && generatedSpaceBlueSpriteSpec->frameWidth == generatedSpaceGoldSpriteSpec->frameWidth
+        && generatedSpaceBlueSpriteSpec->frameHeight == generatedSpaceGoldSpriteSpec->frameHeight;
+
+    if (specsMatch)
+    {
+        generatedSpaceBlueAtlas = generatedAssetSkin.getSpriteAtlas(blueAssetId, "blue", preferredScale);
+        generatedSpaceGoldAtlas = generatedAssetSkin.getSpriteAtlas(goldAssetId, "gold", preferredScale);
+        generatedSpaceSpritesReady = generatedSpaceBlueAtlas.isValid()
+            && generatedSpaceGoldAtlas.isValid();
+    }
+
+    if (!generatedSpaceSpritesReady)
+    {
+        generatedSpaceBlueSpriteSpec.reset();
+        generatedSpaceGoldSpriteSpec.reset();
+        generatedSpaceBlueAtlas = {};
+        generatedSpaceGoldAtlas = {};
+        spaceMiniSlider.getProperties().set(generatedStaticChromeProperty, false);
+        spaceMiniSlider.repaint();
+    }
+}
+
+bool SuperVoxAudioProcessorEditor::drawGeneratedSpaceSprite(juce::Graphics& g,
+                                                             bool warmMode,
+                                                             juce::Rectangle<float> targetBounds)
+{
+    if (!generatedSpaceSpritesReady || targetBounds.isEmpty())
+        return false;
+
+    const auto& specOptional = warmMode ? generatedSpaceGoldSpriteSpec
+                                        : generatedSpaceBlueSpriteSpec;
+    const auto& atlas = warmMode ? generatedSpaceGoldAtlas : generatedSpaceBlueAtlas;
+    if (!specOptional.has_value() || !atlas.isValid())
+        return false;
+
+    const auto& spec = *specOptional;
+    const auto normalized = juce::jlimit(0.0, 1.0,
+        spaceMiniSlider.valueToProportionOfLength(spaceMiniSlider.getValue()));
+    const auto frameIndex = juce::jlimit(0,
+                                         spec.frameCount - 1,
+                                         static_cast<int>(std::round(normalized * static_cast<double>(spec.frameCount - 1))));
+    const auto source = generatedAssetSkin.getFrameSourceBounds(spec, frameIndex);
+    if (!source.isValid() || source.pageIndex != 0)
+        return false;
+
+    const auto diameter = juce::jmin(targetBounds.getWidth(), targetBounds.getHeight());
+    const auto destination = juce::Rectangle<float>(diameter, diameter)
+                                 .withCentre(targetBounds.getCentre())
+                                 .toNearestInt();
+    g.drawImage(atlas,
+                destination.getX(), destination.getY(), destination.getWidth(), destination.getHeight(),
+                source.bounds.getX(), source.bounds.getY(), source.bounds.getWidth(), source.bounds.getHeight(),
+                false);
+    return true;
+}
+
+void SuperVoxAudioProcessorEditor::setGeneratedStaticChromeProperties(bool enabled)
+{
+    for (auto* component : { static_cast<juce::Component*>(&modeSelector),
+                             static_cast<juce::Component*>(&presetSelector),
+                             static_cast<juce::Component*>(&beastModeButton),
+                             static_cast<juce::Component*>(&languageButton),
+                             static_cast<juce::Component*>(&advancedButton),
+                             static_cast<juce::Component*>(&globalMuteButton),
+                             static_cast<juce::Component*>(&spaceMiniSlider),
+                             static_cast<juce::Component*>(&inputGainSlider),
+                             static_cast<juce::Component*>(&outputGainSlider) })
+    {
+        component->getProperties().set(generatedStaticChromeProperty, enabled);
+        component->repaint();
+    }
+}
+
+void SuperVoxAudioProcessorEditor::drawGeneratedStaticChrome(juce::Graphics& g, bool warmMode)
+{
+    if (! generatedStaticChromeReady)
+        return;
+
+    const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+    if (! adapter.isValid())
+        return;
+
+    using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+    const auto bounds = [&adapter] (std::string_view componentId)
+    {
+        return adapter.getComponentBounds(componentId, BoundsKind::visual).value_or(juce::Rectangle<int>());
+    };
+    const auto draw = [&g, &bounds] (const juce::Image& image, std::string_view componentId)
+    {
+        const auto target = bounds(componentId);
+        if (image.isValid() && ! target.isEmpty())
+            g.drawImage(image, target.toFloat(), juce::RectanglePlacement::fillDestination, false);
+    };
+
+    const auto& themed = warmMode ? goldGeneratedStaticChrome : blueGeneratedStaticChrome;
+    const auto theme = warmMode ? std::string_view("gold") : std::string_view("blue");
+    drawGeneratedInteractionState(g, modeSelector, "musicModeSegment",
+                                  supervox::ui::VisualStateFamily::ordinaryButton,
+                                  modeSelector.getSelectedId() > 0, theme, adapter);
+    drawGeneratedInteractionState(g, presetSelector, "airSmoothSegment",
+                                  supervox::ui::VisualStateFamily::ordinaryButton,
+                                  presetSelector.getSelectedId() > 0, theme, adapter);
+    drawGeneratedInteractionState(g, beastModeButton, "latencySegment",
+                                  supervox::ui::VisualStateFamily::toggle,
+                                  beastModeButton.getToggleState(), theme, adapter);
+    drawGeneratedInteractionState(g, languageButton, "languageSegment",
+                                  supervox::ui::VisualStateFamily::selection,
+                                  languageButton.getToggleState(), theme, adapter);
+    drawGeneratedInteractionState(g, advancedButton, "advancedDropdown",
+                                  supervox::ui::VisualStateFamily::selection,
+                                  isAdvancedView, theme, adapter);
+    draw(themed.powerIdle, "powerButton");
+    draw(themed.undoIdle, "undoButton");
+    draw(themed.redoIdle, "redoButton");
+    draw(generatedInputMeterTrack, "inputMeterTrack");
+    draw(generatedOutputMeterTrack, "outputMeterTrack");
+
+    const auto drawRuntimeMeter = [&] (const juce::Image& fillImage,
+                                       const juce::Image& dotImage,
+                                       std::string_view fillComponentId,
+                                       std::string_view dotComponentId,
+                                       float currentDb,
+                                       float displayedDb,
+                                       const supervox::generated::MeterTravelRange& travel)
+    {
+        const auto fillTarget = bounds(fillComponentId);
+        const auto dotReference = bounds(dotComponentId);
+        if (! fillImage.isValid() || ! dotImage.isValid() || fillTarget.isEmpty() || dotReference.isEmpty())
+            return;
+
+        const auto currentLevel = juce::jlimit(0.0f, 1.0f, dbToMeterNorm(currentDb));
+        const auto visibleWidth = juce::jlimit(0, fillTarget.getWidth(),
+                                               juce::roundToInt(fillTarget.getWidth() * currentLevel));
+        if (visibleWidth > 0)
+        {
+            juce::Graphics::ScopedSaveState savedState(g);
+            g.reduceClipRegion(fillTarget.withWidth(visibleWidth));
+            g.drawImage(fillImage, fillTarget.toFloat(), juce::RectanglePlacement::fillDestination, false);
+        }
+
+        const auto displayedLevel = juce::jlimit(0.0f, 1.0f, dbToMeterNorm(displayedDb));
+        const auto designCenterX = juce::jmap(displayedLevel,
+                                              static_cast<float>(travel.startCenterX),
+                                              static_cast<float>(travel.endCenterX));
+        const auto editorCenter = adapter.toEditorPoint({ designCenterX, static_cast<float>(travel.centerY) });
+        const auto dotTarget = juce::Rectangle<float>(static_cast<float>(dotReference.getWidth()),
+                                                      static_cast<float>(dotReference.getHeight())).withCentre(editorCenter);
+        g.drawImage(dotImage, dotTarget, juce::RectanglePlacement::fillDestination, false);
+    };
+
+    drawRuntimeMeter(themed.inputMeterFill, themed.inputPeakDot, "inputMeterFill", "inputPeakDot",
+                     voxProcessor.getInputPeakDb(), displayedInputPeakDb, supervox::generated::inputPeakDotTravelRange);
+    drawRuntimeMeter(themed.outputMeterFill, themed.outputPeakDot, "outputMeterFill", "outputPeakDot",
+                     voxProcessor.getOutputPeakDb(), displayedOutputPeakDb, supervox::generated::outputPeakDotTravelRange);
+
+    const auto drawRuntimeTitle = [&] (std::string_view componentId, const juce::String& title)
+    {
+        if (const auto target = adapter.getComponentBounds(componentId, BoundsKind::text))
+        {
+            g.setColour(text().withAlpha(0.90f));
+            g.setFont(juce::FontOptions(juce::jmax(10.0f, 21.0f * adapter.getScale()), juce::Font::bold));
+            g.drawText(title, *target, juce::Justification::centredLeft, false);
+        }
+    };
+    drawRuntimeTitle("inputTitle", getText("INPUT", reinterpret_cast<const char*>(u8"输入 / INPUT")));
+    drawRuntimeTitle("outputTitle", getText("OUTPUT", reinterpret_cast<const char*>(u8"输出 / OUTPUT")));
+
+    drawGeneratedInteractionState(g, globalMuteButton, "muteSwitchTrack",
+                                  supervox::ui::VisualStateFamily::toggle,
+                                  globalMuteButton.getToggleState(), theme, adapter);
+
+    if (const auto target = adapter.getComponentBounds("muteStateText", BoundsKind::text))
+    {
+        const auto muted = globalMuteButton.getToggleState();
+        g.setColour(text().withAlpha(globalMuteButton.isEnabled() ? 0.88f : 0.42f));
+        g.setFont(juce::FontOptions(juce::jmax(10.0f, 18.0f * adapter.getScale()), juce::Font::bold));
+        g.drawText(getText(muted ? "ON" : "OFF", muted ? "开" : "关"),
+                   *target, juce::Justification::centred, false);
+    }
+
+}
+
+bool SuperVoxAudioProcessorEditor::drawGeneratedInteractionState(
+    juce::Graphics& g,
+    juce::Component& component,
+    std::string_view componentId,
+    supervox::ui::VisualStateFamily family,
+    bool active,
+    std::string_view theme,
+    const supervox::ui::SuperVoxUILayoutAdapter& adapter)
+{
+    using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+    const auto target = adapter.getComponentBounds(componentId, BoundsKind::visual);
+    if (!target.has_value() || target->isEmpty())
+        return false;
+
+    const auto resolved = supervox::ui::resolveVisualState(
+        family, supervox::ui::captureInteractiveState(component, active));
+    const auto fallback = supervox::ui::getStateFallbackChain(resolved.primaryState);
+    const auto available = supervox::ui::findAvailableState(fallback, [&] (std::string_view state)
+    {
+        return generatedAssetSkin.hasComponentAsset(componentId, theme, state, adapter.getScale());
+    });
+    if (!available.has_value())
+        return false;
+
+    const auto image = generatedAssetSkin.getComponentImage(componentId, theme, *available, adapter.getScale());
+    if (!image.isValid())
+        return false;
+
+    g.drawImage(image, target->toFloat(), juce::RectanglePlacement::fillDestination, false);
+
+    if (resolved.focusOverlay)
+    {
+        const auto focus = generatedAssetSkin.getComponentImage(componentId, "shared", "focusOverlay", adapter.getScale());
+        if (focus.isValid())
+            g.drawImage(focus, target->toFloat(), juce::RectanglePlacement::fillDestination, false);
+        else
+        {
+            g.setColour(text().withAlpha(0.82f));
+            g.drawRoundedRectangle(target->toFloat().reduced(1.0f),
+                                   juce::jmax(4.0f, 10.0f * adapter.getScale()),
+                                   juce::jmax(1.0f, 1.5f * adapter.getScale()));
+        }
+    }
+
+    return true;
+}
+
+bool SuperVoxAudioProcessorEditor::isPrimaryStateComponent(const juce::Component* component) const noexcept
+{
+    return component == &modeSelector
+        || component == &presetSelector
+        || component == &beastModeButton
+        || component == &languageButton
+        || component == &globalMuteButton
+        || component == &advancedButton
+        || component == &spaceMiniSlider;
+}
+
+void SuperVoxAudioProcessorEditor::repaintPrimaryStateComponent(const juce::Component* component)
+{
+    const auto* componentId = component == &modeSelector ? "musicModeSegment"
+                            : component == &presetSelector ? "airSmoothSegment"
+                            : component == &beastModeButton ? "latencySegment"
+                            : component == &languageButton ? "languageSegment"
+                            : component == &globalMuteButton ? "muteSwitchTrack"
+                            : component == &advancedButton ? "advancedDropdown"
+                            : component == &spaceMiniSlider ? "spaceKnob"
+                            : nullptr;
+    if (componentId == nullptr)
+        return;
+
+    const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+    using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+    if (const auto target = adapter.getComponentBounds(componentId, BoundsKind::visual))
+        repaint(target->expanded(4));
+    else
+        repaint(component->getBounds().expanded(4));
+}
+
+void SuperVoxAudioProcessorEditor::drawGeneratedSliderOverlays(juce::Graphics& g)
+{
+    if (isAdvancedView || !generatedStaticChromeReady)
+        return;
+
+    const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+    if (!adapter.isValid())
+        return;
+
+    using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+    const auto drawOverlay = [&] (juce::Component& component,
+                                  std::string_view componentId,
+                                  bool hovered)
+    {
+        const auto target = adapter.getComponentBounds(componentId, BoundsKind::visual);
+        if (!target.has_value() || target->isEmpty())
+            return;
+
+        const auto drawState = [&] (std::string_view state)
+        {
+            const auto image = generatedAssetSkin.getComponentImage(componentId, "shared", state, adapter.getScale());
+            if (image.isValid())
+                g.drawImage(image, target->toFloat(), juce::RectanglePlacement::fillDestination, false);
+        };
+
+        if (!component.isEnabled())
+        {
+            drawState("disabledOverlay");
+            return;
+        }
+
+        if (hovered)
+            drawState("hoverOverlay");
+        if (component.hasKeyboardFocus(true))
+            drawState("focusOverlay");
+    };
+
+    drawOverlay(goSlider, "goOrb", goOrbHovered || goSlider.isMouseOver(true));
+    drawOverlay(spaceMiniSlider, "spaceKnob", spaceMiniSlider.isMouseOver(true));
+}
+
+supervox::ui::GeneratedStaticSceneLayout SuperVoxAudioProcessorEditor::getGeneratedStaticSceneLayout() const
+{
+    const supervox::ui::SuperVoxUILayoutAdapter adapter(getLocalBounds());
+    if (! adapter.isValid())
+        return {};
+
+    const auto region = [&adapter] (std::string_view id)
+    {
+        return adapter.getRegionBounds(id).value_or(juce::Rectangle<int>());
+    };
+
+    return {
+        adapter.getContentBounds(),
+        region("mainControlStrip"),
+        region("modeCardRegion"),
+        region("footerPanel")
+    };
+}
+
+void SuperVoxAudioProcessorEditor::prepareGeneratedMotion(float preferredScale)
+{
+    const auto layout = getTargetLayout();
+    const supervox::ui::MotionCompositorState state {
+        layout.canvas.toFloat(),
+        visualPhase,
+        goIdleBreath,
+        audioEnv,
+        peakEnv,
+        usesWarmModeVisuals(),
+        getModeAccent(),
+        getModeAccent2()
+    };
+    generatedMotionRuntime.prepare(generatedAssetSkin, state, preferredScale);
+}
+
 void SuperVoxAudioProcessorEditor::renderSunsetLayer(juce::Graphics& g,
                                                      juce::Rectangle<int> canvas,
                                                      float goAmount,
-                                                     float phase)
+                                                     float phase,
+                                                     bool generatedBackgroundActive)
 {
     const auto layout = getTargetLayout();
     const auto full = canvas.toFloat();
@@ -2938,10 +3683,11 @@ void SuperVoxAudioProcessorEditor::renderSunsetLayer(juce::Graphics& g,
         accent,
         accent2
     };
-    supervox::ui::drawCinematicBackdrop(g, sceneState);
+    if (! generatedBackgroundActive)
+        supervox::ui::drawCinematicBackdrop(g, sceneState);
 
     const auto& staticSceneLayer = music ? goldPhase3SceneLayer : bluePhase3SceneLayer;
-    if (staticSceneLayer.isValid())
+    if (! generatedBackgroundActive && staticSceneLayer.isValid())
     {
         juce::Graphics::ScopedSaveState sceneSave(g);
         g.setOpacity(music ? 0.86f : 0.84f);
@@ -2953,7 +3699,7 @@ void SuperVoxAudioProcessorEditor::renderSunsetLayer(juce::Graphics& g,
         g.drawImage(staticSceneLayer, sceneBounds, juce::RectanglePlacement::fillDestination, false);
     }
 
-    supervox::ui::drawLiquidFlowField(g, sceneState);
+    supervox::ui::drawLiquidFlowField(g, sceneState, &generatedMotionRuntime);
 
     {
         const auto goCentre = layout.goOrb.toFloat().getCentre();
@@ -3027,8 +3773,12 @@ void SuperVoxAudioProcessorEditor::drawMeterFader(juce::Graphics& g,
                                                   const juce::String& name,
                                                   float peakDb,
                                                   float displayedPeakDb,
-                                                  bool outputMeter)
+                                                  bool outputMeter,
+                                                  bool generatedChromeActive)
 {
+    if (generatedChromeActive)
+        return;
+
     auto chrome = getChromeState();
     chrome.accent = outputMeter ? getModeAccent() : getModeAccent2();
     supervox::ui::MeterChromeState meterState;
@@ -3043,6 +3793,8 @@ void SuperVoxAudioProcessorEditor::drawMeterFader(juce::Graphics& g,
     meterState.trimDbToNorm = trimDbToFaderNorm;
     meterState.hot = peakDb > -0.2f;
     meterState.warning = peakDb > -3.0f;
+    meterState.drawPanelBackground = ! generatedChromeActive;
+    meterState.drawTrackBackground = ! generatedChromeActive;
     supervox::ui::drawMeterPanel(g, meterState);
 }
 
@@ -3211,9 +3963,14 @@ void SuperVoxAudioProcessorEditor::drawBlock(juce::Graphics& g, const Block& blo
 void SuperVoxAudioProcessorEditor::loadReferenceLayers()
 {
     const auto startMs = juce::Time::getMillisecondCounterHiRes();
-    const auto& cache = getPhase3ReferenceLayerCache();
-    bluePhase3SceneLayer = cache.blueScene;
-    goldPhase3SceneLayer = cache.goldScene;
+    bluePhase3SceneLayer = loadBinaryImage(BinaryData::scene_energy_blue_png, BinaryData::scene_energy_blue_pngSize);
+    goldPhase3SceneLayer = loadBinaryImage(BinaryData::scene_energy_gold_png, BinaryData::scene_energy_gold_pngSize);
+    blueUi2KnobCenterOverlay = loadBinaryImage(BinaryData::knob_center_blue_png, BinaryData::knob_center_blue_pngSize);
+    goldUi2KnobCenterOverlay = loadBinaryImage(BinaryData::knob_center_gold_png, BinaryData::knob_center_gold_pngSize);
+    blueUi2KnobRingOverlay = loadBinaryImage(BinaryData::knob_ring_highlight_blue_png, BinaryData::knob_ring_highlight_blue_pngSize);
+    goldUi2KnobRingOverlay = loadBinaryImage(BinaryData::knob_ring_highlight_gold_png, BinaryData::knob_ring_highlight_gold_pngSize);
+    ui2OutputKnobOverlay = loadBinaryImage(BinaryData::ui2_output_knob_highlight_png,
+                                          BinaryData::ui2_output_knob_highlight_pngSize);
     bluePhase3ParticleLayer = {};
     goldPhase3ParticleLayer = {};
     bluePhase3OrbSparkleLayer = {};
@@ -3363,8 +4120,8 @@ void SuperVoxAudioProcessorEditor::drawUi2ModuleCardOverlay(juce::Graphics& g,
 SuperVoxAudioProcessorEditor::TargetLayout SuperVoxAudioProcessorEditor::getTargetLayout() const
 {
     TargetLayout layout;
-    const auto canvas = getLocalBounds().withY(-topStripCropHeight)
-                                        .withHeight(getHeight() + topStripCropHeight);
+    auto canvas = getLocalBounds().withY(-topStripCropHeight)
+                                  .withHeight(getHeight() + topStripCropHeight);
 
     layout.canvas = canvas;
     layout.mainPanel = scaleRect(canvas, 0.010f, 0.030f, 0.980f, 0.945f);
@@ -3390,6 +4147,44 @@ SuperVoxAudioProcessorEditor::TargetLayout SuperVoxAudioProcessorEditor::getTarg
     layout.outputLabel = layout.outputCard.reduced(juce::roundToInt(canvas.getWidth() * 0.024f),
                                                     juce::roundToInt(canvas.getHeight() * 0.006f)).removeFromBottom(juce::roundToInt(canvas.getHeight() * 0.026f));
     layout.globalMuteButton = scaleRect(canvas, 0.438f, 0.780f, 0.124f, 0.052f);
+
+    const supervox::ui::SuperVoxUILayoutAdapter generatedLayout(getLocalBounds());
+    if (generatedLayout.isValid())
+    {
+        using BoundsKind = supervox::ui::SuperVoxUILayoutAdapter::BoundsKind;
+        const auto component = [&generatedLayout] (std::string_view id, BoundsKind kind)
+        {
+            return generatedLayout.getComponentBounds(id, kind).value_or(juce::Rectangle<int>());
+        };
+        const auto region = [&generatedLayout] (std::string_view id)
+        {
+            return generatedLayout.getRegionBounds(id).value_or(juce::Rectangle<int>());
+        };
+
+        layout.canvas = generatedLayout.getContentBounds();
+        canvas = layout.canvas;
+        layout.mainPanel = region("pluginWindow");
+        layout.topBar = region("headerRegion");
+        layout.titleBlock = component("superVoxLogo", BoundsKind::bounds)
+                                .getUnion(component("superAudioLogo", BoundsKind::bounds))
+                                .getUnion(component("logoSubtitle", BoundsKind::bounds));
+        layout.modeRow = region("mainControlStrip");
+        layout.goOrb = component("goOrb", BoundsKind::visual);
+        layout.goValue = component("goValue", BoundsKind::text);
+        layout.spaceCard = region("spaceModule");
+        layout.spaceSlider = component("spaceKnob", BoundsKind::interaction);
+        layout.layer2Card = region("advancedModule");
+        layout.layer2Button = component("advancedDropdown", BoundsKind::interaction);
+        layout.inputCard = region("inputModule");
+        layout.inputSlider = component("inputMeterTrack", BoundsKind::interaction);
+        if (const auto inputValue = generatedLayout.getComponentBounds("inputValue", BoundsKind::text))
+            layout.inputLabel = *inputValue;
+        layout.outputCard = region("outputModule");
+        layout.outputSlider = component("outputMeterTrack", BoundsKind::interaction);
+        if (const auto outputValue = generatedLayout.getComponentBounds("outputValue", BoundsKind::text))
+            layout.outputLabel = *outputValue;
+        layout.globalMuteButton = component("muteSwitchTrack", BoundsKind::interaction);
+    }
 
     layout.advancedPanel = scaleRect(canvas, 0.010f, 0.030f, 0.980f, 0.925f);
     layout.advancedTitleRow = scaleRect(canvas, 0.036f, 0.052f, 0.928f, 0.058f);

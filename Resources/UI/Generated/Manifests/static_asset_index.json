@@ -1,0 +1,4611 @@
+{
+  "schemaVersion": 1,
+  "sourceIndexSha256": "ff399d039740160e9c2bfc80ad8efde51a1fe719945fd33a5ee53e9d4a1902dd",
+  "staticManifestEntries": 104,
+  "fileEntries": 208,
+  "phase4ExcludedAssetIds": [
+    "go_orb_blue_frames60_10x6_2x",
+    "go_orb_gold_frames60_10x6_2x",
+    "particles_blue_base_2x",
+    "particles_gold_base_2x",
+    "power_blue_disabled_2x",
+    "power_blue_hover_2x",
+    "power_blue_pressed_2x",
+    "power_gold_disabled_2x",
+    "power_gold_hover_2x",
+    "power_gold_pressed_2x",
+    "redo_blue_disabled_2x",
+    "redo_blue_hover_2x",
+    "redo_blue_pressed_2x",
+    "redo_gold_disabled_2x",
+    "redo_gold_hover_2x",
+    "redo_gold_pressed_2x",
+    "space_knob_shared_frames64_8x8_2x",
+    "undo_blue_disabled_2x",
+    "undo_blue_hover_2x",
+    "undo_blue_pressed_2x",
+    "undo_gold_disabled_2x",
+    "undo_gold_hover_2x",
+    "undo_gold_pressed_2x",
+    "waveform_blue_frames60_10x6_2x",
+    "waveform_gold_frames60_10x6_2x"
+  ],
+  "assets": [
+    {
+      "assetId": "advanced_blue_disabled_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/advanced__blue__disabled@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "4681d03f80a821a12e0cb0f1e7fa02c8036dede4e754204a60a005bb0f530acb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_disabled_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/advanced__blue__disabled@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "e9018f3eb6d14c95dd998e17ed478387727d3fde0af9563bc5c1567432c0fc88",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_hover_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/advanced__blue__hover@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "520b10b50b659613a37aaa978b3aad4c155a9aac5803b573cf4aab268a1699b7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_hover_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/advanced__blue__hover@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "f59ca017db01ece70e0092d149e1704dba6d6544109263966e2a2316e76ac9be",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_idle_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/advanced__blue__idle@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "d78c7a31391c7af2d3bf571d85b3f5465236bc297549d63916a728036abf7a58",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_idle_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/advanced__blue__idle@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "eeee267dceb5f161dd37cedb88f01007503ab4ec98ad51a91ccb45f0629f0a4c",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_pressed_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/advanced__blue__pressed@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "d1ba84fa8d55dcadd0d70d6695faaa08211fcc7935feb3ab287718ee3bb2e252",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_blue_pressed_2x",
+      "componentId": "advancedDropdown",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/advanced__blue__pressed@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "6a97259f7b053521cde943615031e8c9facc1a22886893a61c0904c96791b3b3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_disabled_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/air_smooth__blue__disabled@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "1fed80f6263d36b4bac3aec4f2d41542abdc7e0645984015401fc7c8148cdbbe",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_disabled_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/air_smooth__blue__disabled@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "4bae8ab87aca224a1815302c66ffcd641d91b610b0e85d6a3680e45708d046c5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_hover_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/air_smooth__blue__hover@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "5d5c3a11b054c38f58fce58ddfe3074b82e2e54ed8977ac5fd4951a29cb04516",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_hover_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/air_smooth__blue__hover@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "efd5b0ad46693972f07534c21ea25352c519afcee45f7a814d07270d9db4265d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_idle_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/air_smooth__blue__idle@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "c06e80d30b162aa0d7d00f4502deda6c82bfe69b8e72b0874ab5b189581cf66f",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_idle_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/air_smooth__blue__idle@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "0cc857ab9387e535cb4eb74d938238379d70e5542f4ef3bbffb2a00602fc2c26",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_pressed_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/air_smooth__blue__pressed@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "ef42e7bfb6370d9398223e65c71e3a19e94d9938b25deaab63b56674d76b8b85",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_blue_pressed_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/air_smooth__blue__pressed@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "52be1ee466052dfa8028d5377e3f31fae8ac16d1ea828d385d2950654228f4a8",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "ui_background_blue_base_2x",
+      "componentId": "background",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/ui_background__blue__base@1x.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "a606a5ba58d7496e36684da1acb7abfe8880f0948602bf5c98b4d39ff2b5838c",
+      "alpha": {
+        "required": false,
+        "verified": true,
+        "extrema": [
+          255,
+          255
+        ]
+      },
+      "runtimeUse": "UI1 static background beneath runtime text and motion",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "ui_background_blue_base_2x",
+      "componentId": "background",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/ui_background__blue__base@2x.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "18de1d01e8bc1012b36006515d713e638e1ebb0a0f025e92721eead05907c249",
+      "alpha": {
+        "required": false,
+        "verified": true,
+        "extrema": [
+          255,
+          255
+        ]
+      },
+      "runtimeUse": "UI1 static background beneath runtime text and motion",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "footer_blue_base_2x",
+      "componentId": "footerPanel",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/footer__blue__base@1x.png",
+      "width": 1822,
+      "height": 211,
+      "sha256": "164a371cf090862c0a2e434f537c7a71400f96fceb793bd4512bb2b57952044b",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "footer shell, separators and static icon containers",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "footer_blue_base_2x",
+      "componentId": "footerPanel",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/footer__blue__base@2x.png",
+      "width": 3644,
+      "height": 422,
+      "sha256": "3c7e21bbb4a81a786eb56472aef71f0a5e54c7ca15f90ae5b7c6dd5eeeff3eb5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "footer shell, separators and static icon containers",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_fill_blue_base_2x",
+      "componentId": "inputMeterFill",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/input_meter_fill__blue__base@1x.png",
+      "width": 191,
+      "height": 5,
+      "sha256": "ff4a1c7388df502364b52be8b8f23910e37631fe482c0f24789965aaf3aa3356",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_fill_blue_base_2x",
+      "componentId": "inputMeterFill",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/input_meter_fill__blue__base@2x.png",
+      "width": 382,
+      "height": 10,
+      "sha256": "ed762740194dd821cef64ecb38110a8585dd5f47338ce8a05de679f59795d520",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_peak_dot_blue_base_2x",
+      "componentId": "inputPeakDot",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/input_peak_dot__blue__base@1x.png",
+      "width": 14,
+      "height": 14,
+      "sha256": "f91976da2315fa67f9fa8d49fde9ee2ab0cce2f0e7e49167bc733f59a14b74d4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_peak_dot_blue_base_2x",
+      "componentId": "inputPeakDot",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/input_peak_dot__blue__base@2x.png",
+      "width": 28,
+      "height": 28,
+      "sha256": "75a846472f14da653f43463484540f2bd844522180195e07f461f8811a9211f6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_disabled_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__disabled@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "3fb3a095b6cd8a0b89066468b0d1b7d2c9f01f638417dc10cfd1a5b471a29fc7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_disabled_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__disabled@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "4825226694c5e93581b469bcaf0fc83b2487979fa023eb7719967aa6772c170c",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__hover@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "d8bd2c2a8bf9c595a83befff28c297dfcee737aa92e0f1356b0cb82985bc4721",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__hover@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "c9d5fa7d1c807ac6a3b6b69eedd9de573809b1f9e5901c5bb697969968303110",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_idle_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__idle@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "71d8dd1c0c41bbc91ae9dc089304a4a3c0ddcc703fae9c403b8a0dc7f1b47806",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_idle_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__idle@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "c28e7cc12d57bad276b09c000341ad611849743d75350cb9a3f95e08162a739f",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__pressed@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "83c95af49ed883ce280e4175316d52d091945055f5b4522c9eded7621d72ace1",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__pressed@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "86cdc473092ca1de879511f573fc08788a5f1ee9d3d7db45360cf6b7d5ebf285",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selected",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__selected@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "05dd8722533324153fd07e36016eb2852a1de5ae1b24eca3ba5259d87eb96d59",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selected visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selected",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__selected@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "d6d58dbca3d04a7ccdc106f8644b412b1e7f5657b10b60703ab904c180cd4279",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selected visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selectedHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__selected_hover@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "2ade5bc6ed673f03e5970606bacb53e69113f49b37a6ca2977e6bd7d929eeccd",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selectedHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__selected_hover@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "9580213ca3b934206b5f2e62a59038c58f33f81d0df0a896c732c156556068a3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selectedPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/language__blue__selected_pressed@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "5ac69e3a2c31910be1379812d5392e33724b16ecb3c9522ba4f4924409b3cd2c",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_blue_selected_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "blue",
+      "state": "selectedPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/language__blue__selected_pressed@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "8d79bae589af602070f39a08bd52aa89b7e7b20bf5f06bea8e40f3189504560b",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_disabled_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__disabled@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "3ddd643a49f8499e9669b50cc44c065b0c9daf6c7d4c495ddddc8a470f85de98",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_disabled_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__disabled@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "248d4d6d7da80988c23b4965306abc9199004fbc8fb8cfcf26f1fd74ec575e22",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "off",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__off@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "f42088b2141b54442f97d3b225317d95763de1189d8a5e611d4a9da972478b35",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment off visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "off",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__off@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "9a6b6b81294548ce39c348c60826a20b70aafd61670f89cdf2323ff68ab684d1",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment off visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "offHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__off_hover@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "67ece3196fd52ae4e41179260736a080ac4742b18561db7416a4376e09a3d66d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "offHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__off_hover@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "4d03800c184d92160aa5a106f520c230d810432432c81e6e67a40932adcf25b7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "offPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__off_pressed@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "4d4e24fff7fbf14357c962543b61c6c11ca6e27dbb84c42eb95ee6999b7a11a5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_off_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "offPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__off_pressed@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "b067209f92af0ec5bc9b557c87ee7ba5e6eb292ff2d309051e2d87c6a1a6b666",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "on",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__on@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "e47f5679e5cd31851765f4d663b118602a59f3d9bc4625fba2ec6b069de0edcb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment on visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "on",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__on@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "0f755c2bd01fd89028388db59f4120d26f962effcdaac35ad10f16bbb476b756",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment on visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "onHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__on_hover@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "3c1f83a97d51ca02fb1e4b71f60e0ac1b22a41c1b412aee3babd257d73be0459",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "onHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__on_hover@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "46703a558a8551222ada5bcf8d3235fa30f337ac7b513cbdbc73e7c12d2a0466",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "onPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/latency__blue__on_pressed@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "2b6a0664189035ab02b137e497b00b16212424477c17ff951a1e451e7e487b60",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_blue_on_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "blue",
+      "state": "onPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/latency__blue__on_pressed@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "0b549d41b3c3f537f63df735b14165addfc65359e3e124fafb73247b9d0958b4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "main_control_strip_blue_base_2x",
+      "componentId": "mainControlStrip",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/main_control_strip__blue__base@1x.png",
+      "width": 1568,
+      "height": 116,
+      "sha256": "4d200cf2eaf1456366af7b3dd603b68d278138b926b0365e1f1bf28077b4ad7a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "strip glass and static icons under native controls/text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "main_control_strip_blue_base_2x",
+      "componentId": "mainControlStrip",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/main_control_strip__blue__base@2x.png",
+      "width": 3136,
+      "height": 232,
+      "sha256": "9abed19a016cc0e563b43409f794be9bb8f7c5d437bfbc973ed42dd1674577d6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "strip glass and static icons under native controls/text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mode_card_blue_base_2x",
+      "componentId": "modeCard",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mode_card__blue__base@1x.png",
+      "width": 397,
+      "height": 122,
+      "sha256": "b65f69fc0d86761486819f501cc7db2a25e5027211697fd3aef5bbf5a3293e11",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "mode card shell beneath dynamic mode title/description",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mode_card_blue_base_2x",
+      "componentId": "modeCard",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mode_card__blue__base@2x.png",
+      "width": 794,
+      "height": 244,
+      "sha256": "a7597c9d8256544779ec64019a5d9eba737fa4e53eff09b20d45ee4341ec20c3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "mode card shell beneath dynamic mode title/description",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_disabled_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/music_mode__blue__disabled@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "22e323f4cd669889e743c14c996b6b7ecffcd0e4ebdefe732cf09367c4bd62eb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_disabled_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/music_mode__blue__disabled@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "da4c2a3339d0cedeb90b9bb4afa806baba3ec623006c053dcbbe8e04da086e7e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_hover_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/music_mode__blue__hover@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "c98b247175d8f2343db900562d9c2eaeabc08292d93154c8ac804c6227212306",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_hover_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/music_mode__blue__hover@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "632c1e9bcb6fd6f0aef12a47c6236c9161a6205e1f59dc08403ece958fbfa7c9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_idle_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/music_mode__blue__idle@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "662a27f83a0ec8b45d6c93f0be9dcd137ec5b2d19eb932aab955107f2343b94d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_idle_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/music_mode__blue__idle@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "74b9633fb1ea279f36e3d5d4e1809a5573b9975260bc5785a3c336f3502f6e41",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_pressed_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/music_mode__blue__pressed@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "127534391ccf0d8f1ca67fadf48cb74d2c535411e5217cd55fbcbab2eccadadc",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_blue_pressed_2x",
+      "componentId": "musicModeSegment",
+      "theme": "blue",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/music_mode__blue__pressed@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "bfed46231c8bbf65b8d46e0921fbe19d3b1743c351e5ef10bbe3f67069e3c26e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_disabled_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute__blue__disabled@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "861f2d5bb8f4e16e0507c814b9d73fafb43f50963bb40e9df6f1b4eab809255a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          35
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE disabled visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_disabled_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute__blue__disabled@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "d18a01df142105f7b27df65bc6e73b6c7d2c0c6679790e3c9a95a9d729437e28",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          35
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE disabled visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_off_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "off",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute__blue__off@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "e21edb93bce69e698260790f0022421d7b9d1c274b6e8aa43a1b2178bcf9f181",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          220
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_off_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "off",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute__blue__off@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "b54a2bfec41e9fca52545c7480f8cf68a0af44fd8a022cfa9e37b13f24a124c8",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          220
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_off_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "offHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute__blue__off_hover@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "5b77dfaeb98b9288e82e05a31f5c13b2f4f4c18e71f1744f500aae6e2bf81ef7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_off_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "offHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute__blue__off_hover@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "98c7caab66daaa8afd8775a9f825ebd514c8d5248a680389fb95ae2f7cf41073",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_blue_off_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "offPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute_switch__blue__off_pressed@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "4eee1ee03a201f5cdf993d07f5afe23be310fddc77121fe59d05a87b6e767f52",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_blue_off_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "offPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute_switch__blue__off_pressed@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "e19a2463922168891ebfff86c376acff00a4e5ba89a090cf666a24ae9a2b90ea",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_on_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "on",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute__blue__on@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "f2457103c7dd2d97846d1af7440aac6ba4480a66c8ca252236e60abcde951965",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_on_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "on",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute__blue__on@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "ab2a28d39c5789b9f6d3155c6a92919544b8a907a1b5205432ef299fb5d3d190",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_on_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "onHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute__blue__on_hover@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "aeabf773ef72e6c4cf03ddf742367063a39f8c174ce83e695ffacfb62a22aaf0",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_blue_on_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "onHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute__blue__on_hover@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "1b8b7a7635a7da9f73c7d7e881fdcf05fa9487ef93f5c577d233bdc3fa70fcc4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_blue_on_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "onPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/mute_switch__blue__on_pressed@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "73baf6040145f1d639766f70da6344732b17a3bb6856fe5b398f97182416f597",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_blue_on_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "blue",
+      "state": "onPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/mute_switch__blue__on_pressed@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "378fce48da809f6b7b2f3806fdbb43ba948ef443776d33768006acdbe2f170d5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_fill_blue_base_2x",
+      "componentId": "outputMeterFill",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/output_meter_fill__blue__base@1x.png",
+      "width": 191,
+      "height": 5,
+      "sha256": "ff4a1c7388df502364b52be8b8f23910e37631fe482c0f24789965aaf3aa3356",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_fill_blue_base_2x",
+      "componentId": "outputMeterFill",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/output_meter_fill__blue__base@2x.png",
+      "width": 382,
+      "height": 10,
+      "sha256": "ed762740194dd821cef64ecb38110a8585dd5f47338ce8a05de679f59795d520",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_peak_dot_blue_base_2x",
+      "componentId": "outputPeakDot",
+      "theme": "blue",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/output_peak_dot__blue__base@1x.png",
+      "width": 14,
+      "height": 14,
+      "sha256": "f91976da2315fa67f9fa8d49fde9ee2ab0cce2f0e7e49167bc733f59a14b74d4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_peak_dot_blue_base_2x",
+      "componentId": "outputPeakDot",
+      "theme": "blue",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/output_peak_dot__blue__base@2x.png",
+      "width": 28,
+      "height": 28,
+      "sha256": "75a846472f14da653f43463484540f2bd844522180195e07f461f8811a9211f6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "power_blue_idle_2x",
+      "componentId": "powerButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/power__blue__idle@1x.png",
+      "width": 108,
+      "height": 108,
+      "sha256": "a6a5f2c2a02dee8ad247e7bdad1bfb6b98dd92920e50488b6752446b7ff31beb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "power_blue_idle_2x",
+      "componentId": "powerButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/power__blue__idle@2x.png",
+      "width": 216,
+      "height": 216,
+      "sha256": "73d6ca0a72cb81f758e8859c884000556bd449d56144cc414a5f1fc2c0123e49",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "redo_blue_idle_2x",
+      "componentId": "redoButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/redo__blue__idle@1x.png",
+      "width": 92,
+      "height": 92,
+      "sha256": "5f7b6ca3d1f7485399115b08ece1e38faaacb13d198f730dffb4dcbe75d71747",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "redo_blue_idle_2x",
+      "componentId": "redoButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/redo__blue__idle@2x.png",
+      "width": 184,
+      "height": 184,
+      "sha256": "a3798bc5458040d4a74a4d1ab8814c202d3a56d8ee61b33af50ddc0630a3aa3d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "undo_blue_idle_2x",
+      "componentId": "undoButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Blue/1x/undo__blue__idle@1x.png",
+      "width": 92,
+      "height": 92,
+      "sha256": "bdb4fa0a63c13e85cbdfdd38ce6bb2af9607711cb81a0f7cdc1e31b6b3e4e6f5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "undo_blue_idle_2x",
+      "componentId": "undoButton",
+      "theme": "blue",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Blue/2x/undo__blue__idle@2x.png",
+      "width": 184,
+      "height": 184,
+      "sha256": "2b5a54c1e217dae6f6b6259cc4dc98e1d1738d85a6f50f820893f4cc7fd2780a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_disabled_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/advanced__gold__disabled@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "bff8ba425cf32d8f0be76a5a5c9972455118edfd9595a1c4ca806fa9efee83c6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_disabled_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/advanced__gold__disabled@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "2862e9bf03dc85345623930d99a8ea4b211a077733ed646e5745b9dab8c78476",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_hover_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/advanced__gold__hover@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "1a5a0c67883a95d70ad1e4d7058df79b7daaac8e1d054e8aad9817cd23bf746a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_hover_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/advanced__gold__hover@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "f65dd520da7d35aae3bd1f2f17122450cb5b2fb1280a7e3dd09b519eb8d1eb2d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_idle_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/advanced__gold__idle@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "70213a369fbb725f5b57faee49edc843f5925486a0af8bb46d13a6ca0926c7f6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_idle_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/advanced__gold__idle@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "4438ccde5ace8be3318f8dddaffd98347deed5c1a46ab1d59ff42775a69b12b4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_pressed_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/advanced__gold__pressed@1x.png",
+      "width": 301,
+      "height": 77,
+      "sha256": "6f62585ff0d0402f02984d20966caed5b242a22e0a7fc1e5d3f36f8ed7e88bd9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "advanced_gold_pressed_2x",
+      "componentId": "advancedDropdown",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/advanced__gold__pressed@2x.png",
+      "width": 602,
+      "height": 154,
+      "sha256": "dba5ae1a67c53daaf9fd8656350e5427b2382d0868b95e475cd0b3cc6b8ae7da",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 advancedDropdown pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_disabled_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/air_smooth__gold__disabled@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "3c12a7d70447b7be724101aaaf99b109b2b898d1a084d4eb575f2e5ee059fda5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_disabled_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/air_smooth__gold__disabled@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "78f7212cbf043a5903123e63f94c9227b85b126d86f76f7feb5e84f02656e589",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_hover_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/air_smooth__gold__hover@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "4d7849c0e8ae6e233f168adc58eaae55937349960b0ffa84b3bb10f3c5a081ef",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_hover_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/air_smooth__gold__hover@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "2f25b5bf2aa1e013abd42fffd3f78f9efe40c8d0aa4813f4d321add68a614b6a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_idle_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/air_smooth__gold__idle@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "bfc908a9f4259ef6e2189108591e81a95968b597babdea2ff8a5c24ecae05181",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_idle_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/air_smooth__gold__idle@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "9033bdd6c11b7afdd75e5e31cf5b483a1fd82eb0c508278613f08b311ac908af",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_pressed_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/air_smooth__gold__pressed@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "c5d420c895f7442632c46a23c177beedc8bb0eebb3b8e6d619562d0ba7b68ca4",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_gold_pressed_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/air_smooth__gold__pressed@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "f5e8ddbed04c943d36de89cc010b95cd78a2a5d370aec57a545d90e71c1225bf",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "ui_background_gold_base_2x",
+      "componentId": "background",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/ui_background__gold__base@1x.png",
+      "width": 1920,
+      "height": 1080,
+      "sha256": "94745a038bd4285c7d9a75beab1c67ae124e3115a5abbf7d2778808dea1949ee",
+      "alpha": {
+        "required": false,
+        "verified": true,
+        "extrema": [
+          255,
+          255
+        ]
+      },
+      "runtimeUse": "UI1 static background beneath runtime text and motion",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "ui_background_gold_base_2x",
+      "componentId": "background",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/ui_background__gold__base@2x.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "ae7bc0cd319551a83fba0148baea9d602b7bd70e01c3b79029bb2b0b424087e0",
+      "alpha": {
+        "required": false,
+        "verified": true,
+        "extrema": [
+          255,
+          255
+        ]
+      },
+      "runtimeUse": "UI1 static background beneath runtime text and motion",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "footer_gold_base_2x",
+      "componentId": "footerPanel",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/footer__gold__base@1x.png",
+      "width": 1822,
+      "height": 211,
+      "sha256": "9ca030e9a3f5c9b5959bf816d23f4b675260baaf06032dbe1c6162fbb68559af",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "footer shell, separators and static icon containers",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "footer_gold_base_2x",
+      "componentId": "footerPanel",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/footer__gold__base@2x.png",
+      "width": 3644,
+      "height": 422,
+      "sha256": "d4d495084edcd2450526cc50634c833301f69d0d6d1d4a01e95eea4bef41d8a6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "footer shell, separators and static icon containers",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_fill_gold_base_2x",
+      "componentId": "inputMeterFill",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/input_meter_fill__gold__base@1x.png",
+      "width": 191,
+      "height": 5,
+      "sha256": "52f2072a06fa757ce44bbbf897eb3ffd3965a09525103c89da29267435342088",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_fill_gold_base_2x",
+      "componentId": "inputMeterFill",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/input_meter_fill__gold__base@2x.png",
+      "width": 382,
+      "height": 10,
+      "sha256": "91f511db40956cdfa4935c9c3a056d69afa6cf8c0f5b296058310e02e6f7e613",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_peak_dot_gold_base_2x",
+      "componentId": "inputPeakDot",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/input_peak_dot__gold__base@1x.png",
+      "width": 14,
+      "height": 14,
+      "sha256": "2249e0e78ac3fff8e4437bccb901d6df77579580e7ed40dc0b4736bb680a3738",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_peak_dot_gold_base_2x",
+      "componentId": "inputPeakDot",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/input_peak_dot__gold__base@2x.png",
+      "width": 28,
+      "height": 28,
+      "sha256": "2cdeb94daa97c6fac68b6aada1a7cb95b80ecf3cb49730da1e7ad3c109e1d3cf",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_disabled_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__disabled@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "746c471fca9ab9a60d5da736747f549d7961ecf4e073e34f6135ee95bd6a1c27",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_disabled_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__disabled@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "5a054b79f9d9c3b6c44c351562f6e9f78c95bf3620d20d6e5955e949384ecead",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__hover@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "9c03d3f25b7bcf3998afc4a2c24829a7148dc711fed83388487669c1901317a7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__hover@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "5581fa59e7116d64f3ac2fc68be427c7471c350858b9c6d016fe055bfe63e4c9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_idle_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__idle@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "72f0e27d1814c691c763bccab78d5c4e2637f3af7c8192ccc125c582407a282a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_idle_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__idle@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "0fa05342f5d9da9b6911b9aabc66e6ccbfd29e36b15350ed50cb27a86bf27982",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__pressed@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "204418898fde820385bb9e2e28164bf91ab14d6c9dc41e4028952f56f6d1ae94",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__pressed@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "a33331d13abdeedbb62485fd338c1086d0875f74d619a448ccb025420dd2bc09",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selected",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__selected@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "531fe8ebaa0dd3f6016d8e1156fe6e6388fff11499d112e0e56c102d0b32d6a3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selected visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selected",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__selected@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "4fe309fd14a11b5b93174ea93f1312c70a3cc5b88a5fcdd8a744a032e1c2aa67",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selected visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selectedHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__selected_hover@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "ccf80623e64ed36bb526bf74d7aef90361cc7fda63f14c7133f444991dc93ae9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_hover_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selectedHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__selected_hover@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "24fe45b3fe4183e3a9946709969f8113c6d24812ae99a16cc40f5f36631b2871",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selectedPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/language__gold__selected_pressed@1x.png",
+      "width": 294,
+      "height": 70,
+      "sha256": "fd4753adb2fa8af544525a841a96b893887ef0e969b8275b5ca5ef88ed4ed958",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "language_gold_selected_pressed_2x",
+      "componentId": "languageSegment",
+      "theme": "gold",
+      "state": "selectedPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/language__gold__selected_pressed@2x.png",
+      "width": 588,
+      "height": 140,
+      "sha256": "67dac05b65ffc0f7aba739682d46fffe99051eda0f63349abb91911fc6c04904",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 languageSegment selectedPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_disabled_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__disabled@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "72861eed11092cb41110e762a7aa6e0b0819e41e9320150e21d73ba022cbda64",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_disabled_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__disabled@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "2e377a22b517204f53a982ebb7f49af598fcf034f549f47b9963de60e37d4613",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "off",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__off@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "206c0abc939818efb8fa116eb2224ebcf3c8c07ba014dc6c92da99c7ef8271e3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment off visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "off",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__off@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "0941ac3a44483bb407dd3573ae1319c0b068764361a2fdc76bf01090f353ed2e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment off visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "offHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__off_hover@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "7b3be2bb745ae4c6f850d1f10b1f7e005a9d9106369abb2285d89d8d9173cd21",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "offHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__off_hover@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "0a15c1bb4bb86f5c9bb93234acf9435c77e5d0293d9dede97ebfae656a6b2e41",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "offPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__off_pressed@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "43d6ef1c40de95702b39e27b23e7a4616a28a429a756f9a7c3dcd692e318dfb3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_off_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "offPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__off_pressed@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "73d55221467796c8acfe3ecc1f4b9bd94e74bff92d5015c273fd041ac8fcc43a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "on",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__on@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "ad9b07149750d0bc854c4405bad096d4eb3f401b2b82628fe6a15cb733e278ea",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment on visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "on",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__on@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "817cb3171ebcbbf87e786f6509a93b5c50301b13abebb376267bec6649f9845d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          208
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment on visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "onHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__on_hover@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "0794dfda23d81e7bdf76bbdea2befda9fa090d9a1726553eb2640ce711904a79",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_hover_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "onHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__on_hover@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "da23c854435442e0d3429e1b6caa78d9ea99fe5b9eb35c4fb7c529d812248df6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          228
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onHover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "onPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/latency__gold__on_pressed@1x.png",
+      "width": 340,
+      "height": 93,
+      "sha256": "6dca40fe314f99c9de379abf70943ea327157fb4be91a69d74ef9ec12bf08697",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "latency_gold_on_pressed_2x",
+      "componentId": "latencySegment",
+      "theme": "gold",
+      "state": "onPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/latency__gold__on_pressed@2x.png",
+      "width": 680,
+      "height": 186,
+      "sha256": "ac6218379b80964b8d78f1d3f630e9d58886205f5c2452a337240e9d708e5680",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 latencySegment onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "main_control_strip_gold_base_2x",
+      "componentId": "mainControlStrip",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/main_control_strip__gold__base@1x.png",
+      "width": 1568,
+      "height": 116,
+      "sha256": "ceb65cee4171aaafec86c3c23073a4d5317b051318d1e23aed4ce7158efc5259",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "strip glass and static icons under native controls/text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "main_control_strip_gold_base_2x",
+      "componentId": "mainControlStrip",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/main_control_strip__gold__base@2x.png",
+      "width": 3136,
+      "height": 232,
+      "sha256": "405310b13c6bcedce8ff61019c252b12e7dab175f3f1fd4c9e5bcc2565fdca11",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "strip glass and static icons under native controls/text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mode_card_gold_base_2x",
+      "componentId": "modeCard",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mode_card__gold__base@1x.png",
+      "width": 397,
+      "height": 122,
+      "sha256": "939173617e8c02a72336e0b0b1e94539a17510d62a25dbaa129205c4b3d19d3b",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "mode card shell beneath dynamic mode title/description",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mode_card_gold_base_2x",
+      "componentId": "modeCard",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mode_card__gold__base@2x.png",
+      "width": 794,
+      "height": 244,
+      "sha256": "b39d98d79ab975d8c5d290b65a9e95e557134db7d1e640c776377b9c01b277b9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "mode card shell beneath dynamic mode title/description",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_disabled_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/music_mode__gold__disabled@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "699439481d8151a165e30f2e8c3e7d2f37eec8e23679369ce8be20b501b625e0",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_disabled_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/music_mode__gold__disabled@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "46471ab2f46df20f4b7ccc545f97923c9eb8dcdb265e5163e55c4d2d934b5f93",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          78
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment disabled visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_hover_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/music_mode__gold__hover@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "64ebd1267a7a5ace9dd3c09b97257b3cf3635faf273901c6792cce178166e9f3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_hover_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "hover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/music_mode__gold__hover@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "d177128de37ca600d38e2dcdafa7190a2d5d127996b0e3e9a16b8380c8f08b2c",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          204
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment hover visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_idle_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/music_mode__gold__idle@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "cef5f3c3f729aba9a7113c09fde93aa98d875ac245adb3f5318973717ecbdd88",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_idle_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/music_mode__gold__idle@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "a90f1cb49ab4e878dde6721a8c3602e99928856256a86d96ba6b3c63bacf4f17",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          184
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment idle visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_pressed_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/music_mode__gold__pressed@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "ddcec70d81702ad9593d8b17d41353b602dc53faeae9f0a8413b33fdd716daeb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_gold_pressed_2x",
+      "componentId": "musicModeSegment",
+      "theme": "gold",
+      "state": "pressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/music_mode__gold__pressed@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "4c24e3ca9660c4c257017abaac964a3198b267007a7561d346d6c3486ac3db66",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment pressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_disabled_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute__gold__disabled@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "e883849693940b92a919d058ea581223257b8888e4d10e59c53a12662f097867",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          35
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE disabled visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_disabled_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "disabled",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute__gold__disabled@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "61956d4876cb3a57055441f5424003a0660328aa7179b4d147d8bd430d51841e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          35
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE disabled visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_off_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "off",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute__gold__off@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "84807124a83c14204022f42dd6352f32829de9df3e462de1f35a9741f7a875f6",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          220
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_off_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "off",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute__gold__off@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "507b58265b4b11a12b31d01e60d2d74b2cf6406b3e28926cec8ff6826c3e5b7e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          220
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_off_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "offHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute__gold__off_hover@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "f0f6413fbd4bc20f717d91020051043dad8145b7260cd3349165e928b251eb0e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_off_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "offHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute__gold__off_hover@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "db59788610cd64f1961beece9231494716e8a8bacfd9532567e1e35c20ebc88d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE off hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_gold_off_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "offPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute_switch__gold__off_pressed@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "7abbb5a03b1d54fdffb1dc57d7d39b48d6e7e882cba04f38a154c3c3775584bf",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_gold_off_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "offPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute_switch__gold__off_pressed@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "5e09e3b05554af25605f0102fc148e06abdd86939a5c264caa5f59e4ea3a2315",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack offPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_on_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "on",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute__gold__on@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "ff9282f7dd14300556fa8e6845efa38e62027d04cac3459094473f99cc34bbae",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_on_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "on",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute__gold__on@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "74558a960507e3e5af906cc7dd50672b4ce82b508c8552b23468aa07ed889aba",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_on_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "onHover",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute__gold__on_hover@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "a9ef3c90b4629c4b492158b81f4cfda7d396311046430781f415943e86694ce9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_gold_on_hover_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "onHover",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute__gold__on_hover@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "ea1d1e3b2319529df54f0061895d44286bb301991aad9b9b597d2a70cfb05ae3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "GLOBAL_INPUT_MUTE on hover visual",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_gold_on_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "onPressed",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/mute_switch__gold__on_pressed@1x.png",
+      "width": 129,
+      "height": 58,
+      "sha256": "9caffbc0a9be5107fb5fc8c0dd02ae1debf5ee50e566374f8808dfb913b6feb9",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "mute_switch_gold_on_pressed_2x",
+      "componentId": "muteSwitchTrack",
+      "theme": "gold",
+      "state": "onPressed",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/mute_switch__gold__on_pressed@2x.png",
+      "width": 258,
+      "height": 116,
+      "sha256": "f687fc9af603a576f678106b1b24b2c8ef8ad716d0a8f6a21c9366c0ca2939f2",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          210
+        ]
+      },
+      "runtimeUse": "Phase 5 muteSwitchTrack onPressed visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_fill_gold_base_2x",
+      "componentId": "outputMeterFill",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/output_meter_fill__gold__base@1x.png",
+      "width": 191,
+      "height": 5,
+      "sha256": "52f2072a06fa757ce44bbbf897eb3ffd3965a09525103c89da29267435342088",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_fill_gold_base_2x",
+      "componentId": "outputMeterFill",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/output_meter_fill__gold__base@2x.png",
+      "width": 382,
+      "height": 10,
+      "sha256": "91f511db40956cdfa4935c9c3a056d69afa6cf8c0f5b296058310e02e6f7e613",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          238
+        ]
+      },
+      "runtimeUse": "maximum-length transparent fill texture; runtime left-to-right clipping only",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_peak_dot_gold_base_2x",
+      "componentId": "outputPeakDot",
+      "theme": "gold",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/output_peak_dot__gold__base@1x.png",
+      "width": 14,
+      "height": 14,
+      "sha256": "2249e0e78ac3fff8e4437bccb901d6df77579580e7ed40dc0b4736bb680a3738",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_peak_dot_gold_base_2x",
+      "componentId": "outputPeakDot",
+      "theme": "gold",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/output_peak_dot__gold__base@2x.png",
+      "width": 28,
+      "height": 28,
+      "sha256": "2cdeb94daa97c6fac68b6aada1a7cb95b80ecf3cb49730da1e7ad3c109e1d3cf",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          245
+        ]
+      },
+      "runtimeUse": "independent circular current-level follower; not peak-hold state",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "power_gold_idle_2x",
+      "componentId": "powerButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/power__gold__idle@1x.png",
+      "width": 108,
+      "height": 108,
+      "sha256": "2e4d7b4f9d93728a3c0f4964a23fef26cb6c90a01dfaf173529d1fb6d1f9b590",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "power_gold_idle_2x",
+      "componentId": "powerButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/power__gold__idle@2x.png",
+      "width": 216,
+      "height": 216,
+      "sha256": "5f6722b9f59254471d7455b1e3f8383a64c2433b55888dce892d09cd4929ae34",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "redo_gold_idle_2x",
+      "componentId": "redoButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/redo__gold__idle@1x.png",
+      "width": 92,
+      "height": 92,
+      "sha256": "5f23f38c17143791000a393f55098fe916713e924f04ed70a3f0de0a6f2de103",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "redo_gold_idle_2x",
+      "componentId": "redoButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/redo__gold__idle@2x.png",
+      "width": 184,
+      "height": 184,
+      "sha256": "3a4b4d570c8cc962d5ac98d75154ce597f1d26e5bdca90de60bf49060de2334d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "undo_gold_idle_2x",
+      "componentId": "undoButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Gold/1x/undo__gold__idle@1x.png",
+      "width": 92,
+      "height": 92,
+      "sha256": "8f567b0679baabad8c5022196b01fd585fc033dcc1876a6a567359e8782b3911",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "undo_gold_idle_2x",
+      "componentId": "undoButton",
+      "theme": "gold",
+      "state": "idle",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Gold/2x/undo__gold__idle@2x.png",
+      "width": 184,
+      "height": 184,
+      "sha256": "be8b097cf3035e9c92d354d77680d6cf139b0170b380f9285017003f2f56efcd",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          255
+        ]
+      },
+      "runtimeUse": "decorative static visual; no interaction or binding",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_shared_focus_overlay_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/air_smooth__shared__focus_overlay@1x.png",
+      "width": 287,
+      "height": 89,
+      "sha256": "0fb6602e7534246a0c552206f3bcfd5f29fca3485bf0def231f7c95d43ce7d62",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          207
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "air_smooth_shared_focus_overlay_2x",
+      "componentId": "airSmoothSegment",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/air_smooth__shared__focus_overlay@2x.png",
+      "width": 574,
+      "height": 178,
+      "sha256": "fe086841fdc8b14c37bd0a66d7c494dc9a419e8ae2f02b007b6e61f9f5a8cff3",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          206
+        ]
+      },
+      "runtimeUse": "Phase 5 airSmoothSegment focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_disabled_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/go__shared__disabled_overlay@1x.png",
+      "width": 630,
+      "height": 630,
+      "sha256": "3744915d700af81b9510eafad35d08272d991a953ebeabc5a1467f7bcc62f27e",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_disabled_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/go__shared__disabled_overlay@2x.png",
+      "width": 1260,
+      "height": 1260,
+      "sha256": "1d0e36d051902c7ac4a4addddef28425151e2a9cefd330d2c980dfe8c7af7157",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_focus_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/go__shared__focus_overlay@1x.png",
+      "width": 630,
+      "height": 630,
+      "sha256": "ddaeff8ccd21e7dc7e1bf14f50d4c977b7d535ec00b619394fe72d983ba2bc41",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          207
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_focus_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/go__shared__focus_overlay@2x.png",
+      "width": 1260,
+      "height": 1260,
+      "sha256": "02d83bae87d442ccd43df6b2d23693c0d244ba3a0726aacab42fafe67cc6b915",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          206
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_hover_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/go__shared__hover_overlay@1x.png",
+      "width": 630,
+      "height": 630,
+      "sha256": "7f836b22704a85daed75709d0eef27015b2865bae716cdfcd17528a7ecc56929",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          122
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "go_shared_hover_overlay_2x",
+      "componentId": "goOrb",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/go__shared__hover_overlay@2x.png",
+      "width": 1260,
+      "height": 1260,
+      "sha256": "05820f6bcd5407f1b9489d7389f3efb23bb16fde3b07281c10eac86b6841fc76",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          122
+        ]
+      },
+      "runtimeUse": "Phase 5 goOrb hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_base_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/input_meter__shared__base@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "7c8ed577d792a60182aeb797efb4467031d3dd7bdb31f752884b0d9da298fc72",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          150
+        ]
+      },
+      "runtimeUse": "static meter track only; excludes runtime fill, peak dot, and text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_base_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/input_meter__shared__base@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "de37b124182dde331f710c8c8086528ac3c457fc63e80b4c32ade471d35d1d5d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          150
+        ]
+      },
+      "runtimeUse": "static meter track only; excludes runtime fill, peak dot, and text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_disabled_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/input_meter__shared__disabled_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "954f693127594b269685cef77b023e205bec2b9e3296463edd4c4434b40d67bb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_disabled_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/input_meter__shared__disabled_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "1f785c860fecef060a258ca5941b31da53c93a064a33926eced1b5a8bb409489",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_focus_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/input_meter__shared__focus_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "7b176cde51999b88d586022abe496431f255d818c3076fbfe543f513c3aba199",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          217
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_focus_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/input_meter__shared__focus_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "aa72cd32ce452d711e982a1c3eefa6e1d19e59d7d501b4be877fa34ce5bc9739",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          219
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_hover_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/input_meter__shared__hover_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "4b665b857d69dfb2d5ba6fdc03f7121344cb03696562434bac39ae0bd434bf45",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          132
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "input_meter_shared_hover_overlay_2x",
+      "componentId": "inputMeterTrack",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/input_meter__shared__hover_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "5761b0203ba8af212209a8815b26d7b2e3ba27f5691acd410a4121f8247ff3f0",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          129
+        ]
+      },
+      "runtimeUse": "Phase 5 inputMeterTrack hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_shared_focus_overlay_2x",
+      "componentId": "musicModeSegment",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/music_mode__shared__focus_overlay@1x.png",
+      "width": 312,
+      "height": 89,
+      "sha256": "27096b19c2c429ab765b208adc7db9fe259084404ef160c042de997c38435d09",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          207
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "music_mode_shared_focus_overlay_2x",
+      "componentId": "musicModeSegment",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/music_mode__shared__focus_overlay@2x.png",
+      "width": 624,
+      "height": 178,
+      "sha256": "b9a8a13dd5853c52f45a79d3de10b7036ac2d4b373cb1025ac00834022fe7f4d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          206
+        ]
+      },
+      "runtimeUse": "Phase 5 musicModeSegment focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_base_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "base",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/output_meter__shared__base@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "7c8ed577d792a60182aeb797efb4467031d3dd7bdb31f752884b0d9da298fc72",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          150
+        ]
+      },
+      "runtimeUse": "static meter track only; excludes runtime fill, peak dot, and text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_base_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "base",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/output_meter__shared__base@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "de37b124182dde331f710c8c8086528ac3c457fc63e80b4c32ade471d35d1d5d",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          150
+        ]
+      },
+      "runtimeUse": "static meter track only; excludes runtime fill, peak dot, and text",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_disabled_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/output_meter__shared__disabled_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "954f693127594b269685cef77b023e205bec2b9e3296463edd4c4434b40d67bb",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_disabled_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/output_meter__shared__disabled_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "1f785c860fecef060a258ca5941b31da53c93a064a33926eced1b5a8bb409489",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_focus_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/output_meter__shared__focus_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "7b176cde51999b88d586022abe496431f255d818c3076fbfe543f513c3aba199",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          217
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_focus_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/output_meter__shared__focus_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "aa72cd32ce452d711e982a1c3eefa6e1d19e59d7d501b4be877fa34ce5bc9739",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          219
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack focusOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_hover_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/output_meter__shared__hover_overlay@1x.png",
+      "width": 201,
+      "height": 9,
+      "sha256": "4b665b857d69dfb2d5ba6fdc03f7121344cb03696562434bac39ae0bd434bf45",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          132
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "output_meter_shared_hover_overlay_2x",
+      "componentId": "outputMeterTrack",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/output_meter__shared__hover_overlay@2x.png",
+      "width": 402,
+      "height": 18,
+      "sha256": "5761b0203ba8af212209a8815b26d7b2e3ba27f5691acd410a4121f8247ff3f0",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          129
+        ]
+      },
+      "runtimeUse": "Phase 5 outputMeterTrack hoverOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_shared_disabled_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/space__shared__disabled_overlay@1x.png",
+      "width": 98,
+      "height": 98,
+      "sha256": "c80eb8a2ac09142c33e5922a75cda7a10c5db36d31e6bb217f1e16f25931f952",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 spaceKnob disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_shared_disabled_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "disabledOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/space__shared__disabled_overlay@2x.png",
+      "width": 196,
+      "height": 196,
+      "sha256": "e797cc3995fa74223c98912d4cc3fd795baf269d7572338d9217e53a9dd4e5d5",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          82
+        ]
+      },
+      "runtimeUse": "Phase 5 spaceKnob disabledOverlay visual only; existing JUCE Component owns interaction",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_knob_shared_focus_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/space_knob__shared__focus_overlay@1x.png",
+      "width": 98,
+      "height": 98,
+      "sha256": "c85cb66b9dc4178cf565b30040389c951e1b6806c229826f4b44114067b516b7",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          173
+        ]
+      },
+      "runtimeUse": "single Focus overlay; not a duplicate frame sheet",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_knob_shared_focus_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "focusOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/space_knob__shared__focus_overlay@2x.png",
+      "width": 196,
+      "height": 196,
+      "sha256": "6ca8c72a105b74ad60950033da8b0b1ee04c9c40a5995ec3d33bfd4328ed96a0",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          173
+        ]
+      },
+      "runtimeUse": "single Focus overlay; not a duplicate frame sheet",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_knob_shared_hover_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 1,
+      "path": "Resources/UI/Generated/Shared/1x/space_knob__shared__hover_overlay@1x.png",
+      "width": 98,
+      "height": 98,
+      "sha256": "2a27dd4fea7a237ca9471f1cc55c1cc1b66f0737d4704e16880b824e67a1322a",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          107
+        ]
+      },
+      "runtimeUse": "single Hover overlay; not a duplicate frame sheet",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    },
+    {
+      "assetId": "space_knob_shared_hover_overlay_2x",
+      "componentId": "spaceKnob",
+      "theme": "shared",
+      "state": "hoverOverlay",
+      "scale": 2,
+      "path": "Resources/UI/Generated/Shared/2x/space_knob__shared__hover_overlay@2x.png",
+      "width": 196,
+      "height": 196,
+      "sha256": "d6c0ef8a412fcdaa366df43bb4640c8da5806f2a3cf5e565579f7c8437cbdd40",
+      "alpha": {
+        "required": true,
+        "verified": true,
+        "extrema": [
+          0,
+          108
+        ]
+      },
+      "runtimeUse": "single Hover overlay; not a duplicate frame sheet",
+      "dynamicTextExcluded": true,
+      "validationStatus": "validated"
+    }
+  ]
+}
