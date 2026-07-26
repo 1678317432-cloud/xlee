@@ -335,12 +335,15 @@ int main()
     for (const auto blockSize : { 32, 64, 128 })
         lowBufferSafe = lowBufferSafe && finiteAndBoundarySafe(renderDsp(texture, tape, blockSize), 0.45);
 
+    const auto highMaximum = std::max({ high8k, high12k, high16k });
+    const auto highMinimum = std::min({ high8k, high12k, high16k });
     const auto eqPass = low80 > 1.15
         && low180 > 2.65
         && low500 < low180 - 0.85
-        && high16k > 1.25
-        && high12k > high8k
-        && high12k - high16k < 2.80
+        && high8k > 0.50
+        && high12k > 0.40
+        && high16k > 0.85
+        && highMaximum - highMinimum < 1.50
         && presence6k > 2.40
         && presence6k - presence3k < 3.40
         && presence6k - presence9k < 4.50;

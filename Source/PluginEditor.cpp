@@ -39,10 +39,7 @@ juce::Colour warmRose() { return juce::Colour::fromRGB(255, 236, 180); }
 struct PresetPopupInfo
 {
     juce::String description;
-    bool special = false;
 };
-
-juce::Colour specialPresetLookAndFeelRed() { return juce::Colour(235, 75, 75); }
 
 PresetPopupInfo findPresetPopupInfo(const juce::String& itemText)
 {
@@ -54,13 +51,11 @@ PresetPopupInfo findPresetPopupInfo(const juce::String& itemText)
 
     for (const auto& preset : supervox::core::kStreamerPresets)
         if (matchesPresetName(preset))
-            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)),
-                     preset.presetCategory == supervox::core::PresetCategory::specialFx };
+            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)) };
 
     for (const auto& preset : supervox::core::kMusicPresets)
         if (matchesPresetName(preset))
-            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)),
-                     preset.presetCategory == supervox::core::PresetCategory::specialFx };
+            return { juce::String(juce::CharPointer_UTF8(preset.descriptionCn)) };
 
     return {};
 }
@@ -1044,9 +1039,7 @@ void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::positionComboBoxText(j
     if (box.getName() != "PRESET_SELECTOR")
         return;
 
-    const auto info = findPresetPopupInfo(box.getText());
-    const auto colour = info.special ? specialPresetLookAndFeelRed()
-                                     : box.findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
+    const auto colour = box.findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
     label.setColour(juce::Label::textColourId, colour);
     label.setColour(juce::Label::textWhenEditingColourId, colour);
 }
@@ -1065,7 +1058,6 @@ void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawPopupMenuItem(juce
 {
     const auto info = findPresetPopupInfo(itemText);
     const auto renderedText = info.description.isNotEmpty() ? itemText + " | " + info.description : itemText;
-    const auto specialColour = specialPresetLookAndFeelRed();
     RotaryLookAndFeel::drawPopupMenuItem(g,
                                          area,
                                          isSeparator,
@@ -1076,7 +1068,7 @@ void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawPopupMenuItem(juce
                                          renderedText,
                                          shortcutKeyText,
                                          icon,
-                                         info.special ? &specialColour : textColour);
+                                         textColour);
 }
 
 void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& label)
@@ -1085,9 +1077,7 @@ void SuperVoxAudioProcessorEditor::SafePresetLookAndFeel::drawLabel(juce::Graphi
     {
         if (parentCombo->getName() == "PRESET_SELECTOR")
         {
-            const auto info = findPresetPopupInfo(parentCombo->getText());
-            const auto colour = info.special ? specialPresetLookAndFeelRed()
-                                             : parentCombo->findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
+            const auto colour = parentCombo->findColour(juce::ComboBox::textColourId).withAlpha(1.0f);
             label.setColour(juce::Label::textColourId, colour);
             label.setColour(juce::Label::textWhenEditingColourId, colour);
         }
@@ -1337,6 +1327,7 @@ SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
     isDestroying = true;
     stopTimer();
     cancelPendingUpdate();
+    supervox::ui::shutdownVisualMotionAssets();
     clearPendingPresetAction();
     modeSelector.hidePopup();
     presetSelector.hidePopup();
@@ -2264,11 +2255,11 @@ void SuperVoxAudioProcessorEditor::timerCallback()
                                  + formatTrimDb(static_cast<float>(outputGainSlider.getValue())),
                              juce::dontSendNotification);
     inputLevelLabel.setColour(juce::Label::textColourId,
-                              inDb > -0.2f ? juce::Colour::fromRGB(255, 72, 58)
+                              inDb > -0.2f ? sunsetGold()
                                            : inDb > -3.0f ? sunsetGold()
                                                           : text().withAlpha(0.58f));
     outputLevelLabel.setColour(juce::Label::textColourId,
-                               outDb > -0.2f ? juce::Colour::fromRGB(255, 72, 58)
+                               outDb > -0.2f ? sunsetGold()
                                              : outDb > -3.0f ? sunsetGold()
                                                              : text().withAlpha(0.58f));
 

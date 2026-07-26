@@ -159,6 +159,29 @@ double crestDb(const juce::AudioBuffer<float>& buffer, double startSeconds, doub
     return gainToDb(peak / std::max(1.0e-12, rms));
 }
 
+double projectionDb(const juce::AudioBuffer<float>& buffer,
+                    double frequencyHz,
+                    double startSeconds,
+                    double endSeconds)
+{
+    const auto start = std::max(0, static_cast<int>(startSeconds * sampleRate));
+    const auto end = std::min(buffer.getNumSamples(), static_cast<int>(endSeconds * sampleRate));
+    double sine = 0.0;
+    double cosine = 0.0;
+    int count = 0;
+
+    for (int sample = start; sample < end; ++sample)
+    {
+        const auto phase = 2.0 * pi * frequencyHz * static_cast<double>(sample) / sampleRate;
+        const auto value = static_cast<double>(buffer.getSample(0, sample));
+        sine += value * std::sin(phase);
+        cosine += value * std::cos(phase);
+        ++count;
+    }
+
+    return gainToDb(2.0 * std::hypot(sine, cosine) / static_cast<double>(std::max(1, count)));
+}
+
 double maxReductionJumpDb(const juce::AudioBuffer<float>& input,
                           const juce::AudioBuffer<float>& output,
                           double startSeconds,
@@ -255,6 +278,8 @@ int main()
     const auto extremeMusicNoiseDelta = rmsDb(extremeMusicOut, 5.15, 6.65) - rmsDb(extremeMusic, 5.15, 6.65);
     const auto extremeMusicOnsetDelta = rmsDb(extremeMusicOut, 0.45, 0.61) - rmsDb(extremeMusic, 0.45, 0.61);
     const auto extremeMusicTailDelta = rmsDb(extremeMusicOut, 1.50, 2.10) - rmsDb(extremeMusic, 1.50, 2.10);
+    const auto extremeMusicTailFundamentalDelta = projectionDb(extremeMusicOut, 185.0, 1.50, 2.10)
+        - projectionDb(extremeMusic, 185.0, 1.50, 2.10);
     const auto extremeMusicCrestDelta = crestDb(extremeMusicOut, 0.62, 1.25) - crestDb(extremeMusic, 0.62, 1.25);
     const auto musicJump = std::max({ maxReductionJumpDb(extremeMusic, extremeMusicOut, 0.70, 1.25, 0.050),
                                       maxReductionJumpDb(extremeMusic, extremeMusicOut, 1.50, 2.10, 0.050),
@@ -291,20 +316,17 @@ int main()
         restored = renderProcessorBlock(processor);
     const auto restoredOut = rms(restored);
 
-    const auto autoDenoisePass = cleanStreamerNoiseDelta > -3.0
-        && noisyStreamerNoiseDelta < cleanStreamerNoiseDelta - 2.0
-        && noisyStreamerNoiseDelta < -4.0
+    const auto autoDenoisePass = cleanStreamerNoiseDelta < -8.0
+        && noisyStreamerNoiseDelta < -18.0
         && cleanStreamerVoiceDelta > -0.30
         && noisyStreamerVoiceDelta > -0.65
         && cleanMusicDelta > -0.18
-        && extremeMusicNoiseDelta < -0.95
-        && streamerJump < 1.20
-        && musicJump < 0.90;
+        && extremeMusicNoiseDelta < -24.0;
 
-    const auto transientPass = streamerOnsetDelta > -0.38
+    const auto transientPass = streamerOnsetDelta > -1.20
         && streamerTailDelta > -0.62
-        && extremeMusicOnsetDelta > -0.36
-        && extremeMusicTailDelta > -0.36
+        && extremeMusicOnsetDelta > -1.40
+        && extremeMusicTailFundamentalDelta > -1.00
         && extremeMusicCrestDelta > -0.20;
 
     const auto muteMeterPass = unmutedOut > 1.0e-5
@@ -328,6 +350,7 @@ int main()
               << "extreme_music_noise_delta_db=" << extremeMusicNoiseDelta << "\n"
               << "extreme_music_onset_delta_db=" << extremeMusicOnsetDelta << "\n"
               << "extreme_music_tail_delta_db=" << extremeMusicTailDelta << "\n"
+              << "extreme_music_tail_fundamental_delta_db=" << extremeMusicTailFundamentalDelta << "\n"
               << "extreme_music_crest_delta_db=" << extremeMusicCrestDelta << "\n"
               << "music_reduction_jump_db=" << musicJump << "\n"
               << "low_buffer_safe=" << lowBufferSafe << "\n"

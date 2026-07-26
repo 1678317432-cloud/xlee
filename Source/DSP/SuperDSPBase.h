@@ -15,6 +15,9 @@ public:
     void process(juce::AudioBuffer<float>& buffer, const RealtimeState& state) noexcept;
     float getLastAutoGainOffset() const noexcept { return lastAutoGain; }
     float getLastCompGainReductionDb() const noexcept { return lastCompGainReductionDb; }
+    float getLastMainDeEssReductionDb() const noexcept { return mainDeEssReductionDb; }
+    float getLastSpaceDuckingReductionDb() const noexcept { return lastSpaceDuckingReductionDb; }
+    float getTubeParallelWetGainForProbe() const noexcept { return tubeIdleWetGain; }
 
 private:
     using Filter = juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>, juce::dsp::IIR::Coefficients<float>>;
@@ -32,7 +35,7 @@ private:
                               int numSamples) noexcept;
     void processTubePreWarm(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processDeEsser(juce::AudioBuffer<float>& buffer, int numSamples, Filter& filter) noexcept;
-    void processMainDeEsser(juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
+    void processMainDeEsser(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processManualEq(juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
     void processEqBlock(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
     void processCompBlock(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept;
@@ -88,7 +91,9 @@ private:
     Filter spaceLowPass;
     Filter delayHighPass;
     Filter delayLowPass;
-    Filter deEsserHighPass;
+    juce::dsp::LinkwitzRileyFilter<float> mainDeEssLowHighSplit;
+    juce::dsp::LinkwitzRileyFilter<float> mainDeEssSibilanceAirSplit;
+    juce::dsp::LinkwitzRileyFilter<float> mainDeEssLowPhaseAlign;
     Filter crushDeEsserHighPass;
     Filter parallelDeEsserHighPass;
     Filter airMidAirBandPass;
@@ -124,6 +129,10 @@ private:
     std::array<std::array<float, 2>, 5> smartResonanceEnvelopes {};
     std::array<std::array<float, 2>, 5> smartResonanceReferenceEnvelopes {};
     std::array<float, 2> airClickGuardEnvelope { 0.0f, 0.0f };
+    std::array<float, 2> airHarmonicDcState { 0.0f, 0.0f };
+    float mainDeEssBandPower = 0.0f;
+    float mainDeEssFullPower = 0.0f;
+    float mainDeEssReductionDb = 0.0f;
     std::array<float, 2> airLinkedDeEssEnvelope { 0.0f, 0.0f };
     std::array<float, 2> airLinkedDeEssReferenceEnvelope { 0.0f, 0.0f };
     std::array<float, 2> airLinkedDeEssReduction { 0.0f, 0.0f };
@@ -190,6 +199,10 @@ private:
     float autoGainInputRms = 0.0f;
     float autoGainOutputRms = 0.0f;
     float lastCompGainReductionDb = 0.0f;
+    float lastSpaceDuckingReductionDb = 0.0f;
     float reverbModPhase = 0.0f;
+    float tubeIdleDetectorPower = 0.0f;
+    float tubeIdleWetGain = 0.0f;
+    bool tubeIdleStateInitialised = false;
 };
 } // namespace supervox::dsp

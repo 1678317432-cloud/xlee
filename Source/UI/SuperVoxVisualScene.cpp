@@ -128,4 +128,9 @@ void primeVisualMotionAssets()
 {
     primeMotionAssets();
 }
+
+void shutdownVisualMotionAssets()
+{
+    shutdownMotionAssets();
+}
 }

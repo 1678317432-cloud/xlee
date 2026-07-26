@@ -3,9 +3,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -193,28 +192,21 @@ Metrics measure(const juce::AudioBuffer<float>& output,
     return m;
 }
 
-std::string q(const std::string& text)
-{
-    return "\"" + text + "\"";
-}
-
 }
 
 int main()
 {
     const auto input = makeProbeSignal();
-    std::filesystem::create_directories("Docs/Phase4");
 
-    std::array<int, 5> sizes { 32, 64, 128, 256, 512 };
+    std::array<int, 6> sizes { 16, 32, 64, 128, 256, 512 };
     std::array<const char*, 5> modes { "neutral_minimum_processing", "no_parallel_space_width", "no_space", "normal", "beast_ai_bypass" };
     std::vector<juce::AudioBuffer<float>> outputs;
     std::vector<Metrics> metrics;
     outputs.reserve(sizes.size());
     metrics.reserve(sizes.size());
 
-    std::ofstream os("Docs/Phase4/low_buffer_probe_results.json");
-    os << std::fixed << std::setprecision(5);
-    os << "{\n  \"sample_rate\":" << sampleRate << ",\n  \"duration_seconds\":6.0,\n  \"modes\":{\n";
+    auto pass = true;
+    std::cout << std::fixed << std::setprecision(5);
     for (size_t modeIndex = 0; modeIndex < modes.size(); ++modeIndex)
     {
         auto modeState = stateForMode(modes[modeIndex]);
@@ -224,7 +216,7 @@ int main()
         for (auto size : sizes)
         {
             double elapsedMs = 0.0;
-            outputs.push_back(render(input, size, 512, modeState, elapsedMs));
+            outputs.push_back(render(input, size, 16, modeState, elapsedMs));
             metrics.push_back(measure(outputs.back(), nullptr, elapsedMs));
         }
 
@@ -232,22 +224,33 @@ int main()
         for (size_t i = 0; i < sizes.size(); ++i)
             metrics[i] = measure(outputs[i], i + 1 == sizes.size() ? nullptr : &ref512, metrics[i].elapsedMs);
 
-        os << "    " << q(modes[modeIndex]) << ":{\n";
         for (size_t i = 0; i < sizes.size(); ++i)
         {
             const auto& m = metrics[i];
-            os << "      " << q(std::to_string(sizes[i])) << ":{"
-               << "\"non_finite_samples\":" << m.nonFinite
-               << ",\"rms_db\":" << gainToDb(m.rms)
-               << ",\"peak_db\":" << gainToDb(m.peak)
-               << ",\"max_adjacent_step\":" << m.maxStep
-               << ",\"elapsed_ms\":" << m.elapsedMs
-               << ",\"realtime_load_percent\":" << m.realtimeLoadPercent
-               << ",\"diff_vs_512_rms_db\":" << m.diffVs512RmsDb
-               << ",\"diff_vs_512_peak_db\":" << m.diffVs512PeakDb
-               << "}" << (i + 1 < sizes.size() ? "," : "") << "\n";
+            const auto finite = m.nonFinite == 0;
+            const auto realtimeSafe = m.realtimeLoadPercent < 100.0;
+            const auto bounded = m.peak < 16.0 && m.maxStep < 16.0;
+            pass = pass && finite && realtimeSafe && bounded;
+            std::cout << modes[modeIndex] << "_" << sizes[i]
+                      << "_nonfinite=" << m.nonFinite
+                      << " load_percent=" << m.realtimeLoadPercent
+                      << " peak_db=" << gainToDb(m.peak)
+                      << " diff_vs_512_rms_db=" << m.diffVs512RmsDb
+                      << "\n";
         }
-        os << "    }" << (modeIndex + 1 < modes.size() ? "," : "") << "\n";
+
+        double oversizeElapsedMs = 0.0;
+        const auto oversizeOutput = render(input, 4096, 16, modeState, oversizeElapsedMs);
+        const auto oversizeMetrics = measure(oversizeOutput, nullptr, oversizeElapsedMs);
+        const auto oversizePass = oversizeMetrics.nonFinite == 0
+            && oversizeMetrics.realtimeLoadPercent < 100.0
+            && oversizeMetrics.peak < 16.0
+            && oversizeMetrics.maxStep < 16.0;
+        pass = pass && oversizePass;
+        std::cout << modes[modeIndex] << "_prepared_16_actual_4096=" << (oversizePass ? "PASS" : "FAIL")
+                  << " load_percent=" << oversizeMetrics.realtimeLoadPercent << "\n";
     }
-    os << "  }\n}\n";
+
+    std::cout << "low_buffer_probe=" << (pass ? "PASS" : "FAIL") << "\n";
+    return pass ? 0 : 1;
 }

@@ -4,10 +4,12 @@ namespace supervox::dsp
 {
 void SuperVoxAudioEngine::prepare(const juce::dsp::ProcessSpec& spec)
 {
-    aiFrontend.prepare(spec.sampleRate,
-                       static_cast<int> (spec.maximumBlockSize),
-                       static_cast<int> (spec.numChannels));
-    dspBase.prepare(spec);
+    auto processingSpec = spec;
+    processingSpec.maximumBlockSize = juce::jmax<juce::uint32>(4096u, spec.maximumBlockSize);
+    aiFrontend.prepare(processingSpec.sampleRate,
+                       static_cast<int> (processingSpec.maximumBlockSize),
+                       static_cast<int> (processingSpec.numChannels));
+    dspBase.prepare(processingSpec);
 }
 
 void SuperVoxAudioEngine::reset()
@@ -20,6 +22,8 @@ void SuperVoxAudioEngine::process(juce::AudioBuffer<float>& buffer, const Realti
 {
     juce::ScopedNoDenormals noDenormals;
     aiFrontend.process(buffer, state.beastMode, state.aiCleanupProfile);
-    dspBase.process(buffer, state);
+    auto dspState = state;
+    dspState.aiResidualNoiseConfidence = aiFrontend.getMusicResidualNoiseConfidence();
+    dspBase.process(buffer, dspState);
 }
 } // namespace supervox::dsp

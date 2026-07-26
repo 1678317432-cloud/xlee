@@ -35,25 +35,44 @@ void SmartMicLevel::process(juce::AudioBuffer<float>& buffer, int numChannels, P
 {
     const auto samples = buffer.getNumSamples();
     const auto channels = juce::jlimit(0, juce::jmin(preparedChannels, buffer.getNumChannels()), numChannels);
-    if (samples <= 0 || channels <= 0 || profile == Profile::off)
+    if (samples <= 0 || channels <= 0)
     {
-        if (profile == Profile::off)
-        {
-            currentGainDb = 0.0f;
-            targetGainDb = 0.0f;
-            sustainedLoudSeconds = 0.0f;
-            analysisSeconds = 0.0f;
-            silenceSeconds = 0.0f;
-            speechRmsAverageDb = -120.0f;
-            candidateGainDb = 0.0f;
-            stableCandidateSeconds = 0.0f;
-            calibrated = false;
-        }
         debugState.appliedGainDb = currentGainDb;
         debugState.targetGainDb = targetGainDb;
         debugState.analysisSeconds = analysisSeconds;
         debugState.silenceSeconds = silenceSeconds;
         debugState.calibrated = calibrated;
+        return;
+    }
+
+    if (profile == Profile::off)
+    {
+        const auto previousGainDb = currentGainDb;
+        targetGainDb = 0.0f;
+        const auto coeff = coefficientForSeconds(0.015f, currentSampleRate, samples);
+        currentGainDb = coeff * currentGainDb;
+        const auto startGain = dbToGain(previousGainDb);
+        const auto endGain = dbToGain(currentGainDb);
+        for (int channel = 0; channel < channels; ++channel)
+            buffer.applyGainRamp(channel, 0, samples, startGain, endGain);
+
+        sustainedLoudSeconds = 0.0f;
+        analysisSeconds = 0.0f;
+        silenceSeconds = 0.0f;
+        speechRmsAverageDb = -120.0f;
+        candidateGainDb = 0.0f;
+        stableCandidateSeconds = 0.0f;
+        calibrated = false;
+        previousProfile = Profile::off;
+        if (std::abs(currentGainDb) < 0.0001f)
+            currentGainDb = 0.0f;
+
+        debugState = {};
+        debugState.appliedGainDb = currentGainDb;
+        debugState.targetGainDb = 0.0f;
+        debugState.speechRmsDb = -120.0f;
+        debugState.inputPeakDb = -120.0f;
+        debugState.noiseFloorDb = noiseFloorDb;
         return;
     }
 

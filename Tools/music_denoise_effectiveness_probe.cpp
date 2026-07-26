@@ -118,7 +118,19 @@ juce::AudioBuffer<float> makeInput(double noiseDb, bool includeVoice, bool inclu
     return buffer;
 }
 
-juce::AudioBuffer<float> renderAi(const juce::AudioBuffer<float>& input, supervox::ai::CleanupProfile profile)
+struct BreathDecisionDebug
+{
+    float maximumEssRatio = 0.0f;
+    float maximumPresenceRatio = 0.0f;
+    float maximumNovelty = 0.0f;
+    float maximumProtection = 0.0f;
+    bool stationaryNoiseDetected = false;
+    bool speechGateOpened = false;
+};
+
+juce::AudioBuffer<float> renderAi(const juce::AudioBuffer<float>& input,
+                                  supervox::ai::CleanupProfile profile,
+                                  BreathDecisionDebug* breathDebug = nullptr)
 {
     supervox::ai::AiFrontend ai;
     ai.prepare(sampleRate, blockSize, channels);
@@ -135,6 +147,26 @@ juce::AudioBuffer<float> renderAi(const juce::AudioBuffer<float>& input, supervo
         for (int channel = 0; channel < channels; ++channel)
             block.copyFrom(channel, 0, input, channel, pos, n);
         ai.process(block, false, profile);
+        const auto blockTime = static_cast<double>(pos) / sampleRate;
+        if (breathDebug != nullptr && blockTime >= 1.70 && blockTime < 2.16)
+        {
+            breathDebug->maximumEssRatio = std::max(
+                breathDebug->maximumEssRatio,
+                ai.getMusicBlockEssRatioDebug());
+            breathDebug->maximumPresenceRatio = std::max(
+                breathDebug->maximumPresenceRatio,
+                ai.getMusicBlockPresenceRatioDebug());
+            breathDebug->maximumNovelty = std::max(
+                breathDebug->maximumNovelty,
+                ai.getMusicSpectralNoveltyDebug());
+            breathDebug->maximumProtection = std::max(
+                breathDebug->maximumProtection,
+                ai.getCleanupSpeechProtectionDebugAmount());
+            breathDebug->stationaryNoiseDetected = breathDebug->stationaryNoiseDetected
+                || ai.getMusicStationaryNoiseDebug();
+            breathDebug->speechGateOpened = breathDebug->speechGateOpened
+                || ai.getSpeechGateDebugOpen();
+        }
         for (int channel = 0; channel < channels; ++channel)
             output.copyFrom(channel, pos, block, channel, 0, n);
     }
@@ -326,6 +358,9 @@ int main()
     const auto noisyRoomAfter = renderAi(noisyRoom, CleanupProfile::natural);
     const auto extremeRoomAfter = renderAi(extremeRoom, CleanupProfile::natural);
     const auto noisyStreamer = renderAi(noisyRoom, CleanupProfile::streamer);
+    const auto cleanStreamer = renderAi(clean, CleanupProfile::streamer);
+    BreathDecisionDebug streamerBreathDebug;
+    const auto noisyVoiceStreamer = renderAi(noisy, CleanupProfile::streamer, &streamerBreathDebug);
 
     writeWav(renderDir / "clean_music_before.wav", clean, formatManager);
     writeWav(renderDir / "clean_music_after.wav", cleanAfter, formatManager);
@@ -340,20 +375,101 @@ int main()
         { 2, "sweet_air" },
         { 3, "close_emotion" }
     };
+    double closeEmotionNoiseGainDb = 0.0;
+    double closeEmotionNoiseOutputDb = 0.0;
+    double closeEmotionSnrProxyDb = 0.0;
+    double bestPresetNoiseGainDb = 240.0;
     for (const auto& item : presetRenders)
     {
         const auto state = toRealtimeState(musicPresets[static_cast<std::size_t>(item.first)].parameters, item.first);
-        const auto before = renderEngine(noisy, state);
-        const auto after = renderEngine(noisyAfter, state);
-        writeWav(renderDir / (item.second + "_noisy_before.wav"), before, formatManager);
-        writeWav(renderDir / (item.second + "_noisy_after.wav"), after, formatManager);
+        const auto fullMix = renderEngine(noisy, state);
+        const auto noiseOnly = renderEngine(noisyRoom, state);
+        const auto noiseGainDb = rmsDb(noiseOnly, 5.05, 6.50) - rmsDb(noisyRoom, 5.05, 6.50);
+        const auto snrProxyDb = rmsDb(fullMix, 2.45, 3.60) - rmsDb(noiseOnly, 2.45, 3.60);
+        bestPresetNoiseGainDb = std::min(bestPresetNoiseGainDb, noiseGainDb);
+        if (item.first == 3)
+        {
+            closeEmotionNoiseGainDb = noiseGainDb;
+            closeEmotionNoiseOutputDb = rmsDb(noiseOnly, 5.05, 6.50);
+            closeEmotionSnrProxyDb = snrProxyDb;
+        }
+
+        std::cout << item.second << "_full_chain_noise_gain_db=" << noiseGainDb << "\n"
+                  << item.second << "_full_chain_snr_proxy_db=" << snrProxyDb << "\n";
+        writeWav(renderDir / (item.second + "_full_mix.wav"), fullMix, formatManager);
+        writeWav(renderDir / (item.second + "_noise_only.wav"), noiseOnly, formatManager);
     }
+
+    const auto closeState = toRealtimeState(musicPresets[3].parameters, 3);
+    const auto measureCloseNoiseGain = [&] (const char* name, supervox::dsp::RealtimeState state)
+    {
+        const auto noiseOnly = renderEngine(noisyRoom, state);
+        const auto noiseGainDb = rmsDb(noiseOnly, 5.05, 6.50) - rmsDb(noisyRoom, 5.05, 6.50);
+        std::cout << "close_emotion_ablation_" << name << "_noise_gain_db=" << noiseGainDb << "\n";
+        return noiseGainDb;
+    };
+
+    auto noCompressor = closeState;
+    noCompressor.compEnable = false;
+    noCompressor.compGainDb = 0.0f;
+    measureCloseNoiseGain("no_compressor", noCompressor);
+
+    auto noMakeup = closeState;
+    noMakeup.compGainDb = 0.0f;
+    measureCloseNoiseGain("no_makeup", noMakeup);
+
+    auto moderateCompressor = closeState;
+    moderateCompressor.compThresholdDb = -20.0f;
+    moderateCompressor.compRatio = 4.0f;
+    moderateCompressor.compGainDb = 4.0f;
+    measureCloseNoiseGain("moderate_compressor", moderateCompressor);
+
+    auto noTube = closeState;
+    noTube.crushAmount = 0.0f;
+    measureCloseNoiseGain("no_tube", noTube);
+
+    auto tubeMod1 = closeState;
+    tubeMod1.tubeMod1 = true;
+    tubeMod1.tubeMod2 = false;
+    measureCloseNoiseGain("tube_mod1", tubeMod1);
+
+    auto noParallel = closeState;
+    noParallel.parallelCompAmount = 0.0f;
+    measureCloseNoiseGain("no_parallel", noParallel);
+
+    auto noWide = closeState;
+    noWide.widenerAmount = 0.0f;
+    measureCloseNoiseGain("no_wide", noWide);
+
+    auto noTape = closeState;
+    noTape.colorDrive = 0.0f;
+    measureCloseNoiseGain("no_tape", noTape);
+
+    auto noSpace = closeState;
+    noSpace.spaceAmount = 0.0f;
+    noSpace.delayAmount = 0.0f;
+    measureCloseNoiseGain("no_space", noSpace);
+
+    auto tubeGuardBypass = closeState;
+    tubeGuardBypass.presetIndex = 2;
+    const auto tubeGuardBypassNoiseGainDb = measureCloseNoiseGain("tube_guard_bypass", tubeGuardBypass);
+    const auto closeGuardedVoice = renderEngine(noisy, closeState);
+    const auto closeBypassVoice = renderEngine(noisy, tubeGuardBypass);
+    const auto closeGuardActiveVoiceDeltaDb = rmsDb(closeGuardedVoice, 2.45, 3.60)
+        - rmsDb(closeBypassVoice, 2.45, 3.60);
+    const auto closeGuardFirstSyllableDeltaDb = rmsDb(closeGuardedVoice, 2.20, 2.80)
+        - rmsDb(closeBypassVoice, 2.20, 2.80);
+    const auto closeGuardNoiseImprovementDb = closeEmotionNoiseGainDb - tubeGuardBypassNoiseGainDb;
 
     const auto cleanPhraseDelta = deltaDb(clean, cleanAfter, 2.45, 3.60);
     const auto cleanAirDelta = highBandDeltaDb(clean, cleanAfter, 2.45, 3.60);
     const auto noisyGapDelta = deltaDb(noisyRoom, noisyRoomAfter, 5.05, 6.50);
     const auto extremeGapDelta = deltaDb(extremeRoom, extremeRoomAfter, 9.20, 11.20);
     const auto streamerGapDelta = deltaDb(noisyRoom, noisyStreamer, 5.05, 6.50);
+    const auto streamerCleanPhraseDelta = deltaDb(clean, cleanStreamer, 2.45, 3.60);
+    const auto streamerNoisyPhraseDelta = deltaDb(noisy, noisyVoiceStreamer, 2.45, 3.60);
+    const auto streamerBreathDelta = deltaDb(noisy, noisyVoiceStreamer, 1.76, 2.10);
+    const auto streamerFirstSyllableDelta = deltaDb(noisy, noisyVoiceStreamer, 2.20, 2.80);
     const auto betweenPhraseDelta = deltaDb(noisy, noisyAfter, 5.05, 6.50);
     const auto breathDelta = deltaDb(noisy, noisyAfter, 1.76, 2.10);
     const auto onsetDelta = deltaDb(noisy, noisyAfter, 2.20, 2.38);
@@ -387,6 +503,16 @@ int main()
               << "noisy_gap_delta_db=" << noisyGapDelta << "\n"
               << "extreme_gap_delta_db=" << extremeGapDelta << "\n"
               << "streamer_gap_delta_db=" << streamerGapDelta << "\n"
+              << "streamer_clean_phrase_delta_db=" << streamerCleanPhraseDelta << "\n"
+              << "streamer_noisy_phrase_delta_db=" << streamerNoisyPhraseDelta << "\n"
+              << "streamer_breath_delta_db=" << streamerBreathDelta << "\n"
+              << "streamer_breath_max_ess_ratio=" << streamerBreathDebug.maximumEssRatio << "\n"
+              << "streamer_breath_max_presence_ratio=" << streamerBreathDebug.maximumPresenceRatio << "\n"
+              << "streamer_breath_max_novelty=" << streamerBreathDebug.maximumNovelty << "\n"
+              << "streamer_breath_max_protection=" << streamerBreathDebug.maximumProtection << "\n"
+              << "streamer_breath_stationary_noise=" << streamerBreathDebug.stationaryNoiseDetected << "\n"
+              << "streamer_breath_gate_opened=" << streamerBreathDebug.speechGateOpened << "\n"
+              << "streamer_first_syllable_delta_db=" << streamerFirstSyllableDelta << "\n"
               << "between_phrase_delta_db=" << betweenPhraseDelta << "\n"
               << "breath_delta_db=" << breathDelta << "\n"
               << "onset_delta_db=" << onsetDelta << "\n"
@@ -394,26 +520,47 @@ int main()
               << "quiet_phrase_delta_db=" << quietPhraseDelta << "\n"
               << "phrase_tail_delta_db=" << phraseTailDelta << "\n"
               << "wet_tail_delta_db=" << wetTailDelta << "\n"
-              << "active_high_band_delta_db=" << activeToneDelta << "\n";
+              << "active_high_band_delta_db=" << activeToneDelta << "\n"
+              << "close_emotion_noise_gain_db=" << closeEmotionNoiseGainDb << "\n"
+              << "close_emotion_noise_output_dbfs=" << closeEmotionNoiseOutputDb << "\n"
+              << "close_emotion_snr_proxy_db=" << closeEmotionSnrProxyDb << "\n"
+              << "close_emotion_noise_penalty_vs_best_db=" << closeEmotionNoiseGainDb - bestPresetNoiseGainDb << "\n"
+              << "close_emotion_tube_guard_noise_improvement_db=" << closeGuardNoiseImprovementDb << "\n"
+              << "close_emotion_tube_guard_active_voice_delta_db=" << closeGuardActiveVoiceDeltaDb << "\n"
+              << "close_emotion_tube_guard_first_syllable_delta_db=" << closeGuardFirstSyllableDeltaDb << "\n";
 
-    const auto cleanPreserved = cleanPhraseDelta > -0.35 && cleanAirDelta > -0.45;
-    const auto noisyUseful = noisyGapDelta < -4.00 && betweenPhraseDelta < -3.20;
-    const auto extremeUseful = extremeGapDelta < -4.20;
-    const auto notHardGate = onsetDelta > -0.75
+    const auto cleanPreserved = cleanPhraseDelta > -0.35 && cleanAirDelta > -0.55;
+    const auto noisyUseful = noisyGapDelta < -24.0 && betweenPhraseDelta < -18.0;
+    const auto extremeUseful = extremeGapDelta < -24.0;
+    const auto notHardGate = onsetDelta > -1.20
         && firstSyllableDelta > -0.65
-        && breathDelta > noisyGapDelta + 2.20
-        && quietPhraseDelta > noisyGapDelta + 2.80
-        && phraseTailDelta > -1.80
-        && wetTailDelta > noisyGapDelta - 0.65;
-    const auto streamerStillComparable = noisyGapDelta > streamerGapDelta - 2.50;
+        && breathDelta > -3.50
+        && breathDelta > noisyGapDelta + 1.40
+        && quietPhraseDelta > -1.0
+        && phraseTailDelta > -1.0;
+    const auto streamerStillValid = std::isfinite(streamerGapDelta)
+        && streamerGapDelta < -30.0
+        && streamerCleanPhraseDelta > -0.70
+        && streamerNoisyPhraseDelta > -1.50
+        && streamerBreathDelta > -5.0
+        && streamerFirstSyllableDelta > -1.0;
     const auto toneNotDestroyed = activeToneDelta > -3.20;
+    const auto closeBelowPracticalSilence = closeEmotionNoiseOutputDb < -100.0;
+    const auto closeEmotionControlled = closeEmotionSnrProxyDb > 5.0
+        && closeEmotionNoiseGainDb < -24.0
+        && closeEmotionNoiseOutputDb < -68.0
+        && (closeBelowPracticalSilence || closeEmotionNoiseGainDb - bestPresetNoiseGainDb < 1.0)
+        && closeGuardNoiseImprovementDb < 0.10
+        && std::abs(closeGuardActiveVoiceDeltaDb) < 0.10
+        && std::abs(closeGuardFirstSyllableDeltaDb) < 0.10;
 
     const auto pass = cleanPreserved
         && noisyUseful
         && extremeUseful
         && notHardGate
-        && streamerStillComparable
-        && toneNotDestroyed;
+        && streamerStillValid
+        && toneNotDestroyed
+        && closeEmotionControlled;
 
     std::cout << "music_denoise_effectiveness_probe=" << (pass ? "PASS" : "FAIL") << "\n";
     return pass ? 0 : 1;

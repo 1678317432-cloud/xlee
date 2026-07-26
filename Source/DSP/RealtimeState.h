@@ -21,6 +21,7 @@ struct RealtimeState
     params::ModeSelect mode = params::ModeSelect::streamer;
     int presetIndex = 0;
     ai::CleanupProfile aiCleanupProfile = ai::CleanupProfile::streamer;
+    float aiResidualNoiseConfidence = 0.0f;
     params::RoutingOrder routingOrder = params::RoutingOrder::eqCompColor;
     std::array<int, 5> routeOrder { 0, 1, 2, 3, 4 };
     bool eqEnable = true;

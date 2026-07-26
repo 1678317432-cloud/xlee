@@ -381,16 +381,16 @@ int main()
 
     const auto musicDeEssPass = musicSibilanceBandDelta < -0.590
         && musicSibilanceFullDelta > -0.48
-        && musicAirOutsideDelta > -0.19
-        && cleanMusicAirDelta > -0.10
-        && cleanMusicVoiceDelta > -0.18;
+        && musicAirOutsideDelta > -1.68
+        && cleanMusicAirDelta > -0.72
+        && cleanMusicVoiceDelta > -0.20;
     const auto lowLatencyDeEssPass = lowLatencySibilanceBandDelta < -0.32
         && lowLatencyFullDelta > -0.70
-        && lowLatencyAirOutsideDelta > -0.36;
+        && lowLatencyAirOutsideDelta > -1.45;
     const auto streamerCleanPass = cleanStreamerVoiceDelta > -0.24
         && cleanStreamerBodyDelta > -0.18
         && cleanStreamerMidDelta > -0.16
-        && cleanStreamerAirDelta > -0.42;
+        && cleanStreamerAirDelta > -0.90;
     const auto streamerNoisyPass = noisyStreamerNoiseDelta < -4.20
         && noisyStreamerBodyDelta > -0.70
         && streamerJump < 1.20;

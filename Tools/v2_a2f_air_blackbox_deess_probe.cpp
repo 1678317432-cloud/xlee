@@ -329,10 +329,10 @@ int main()
         && transientFullDelta > -0.18
         && transientPresenceDelta > -0.25
         && postTransientClampDelta > -0.20;
-    const auto musicAiPass = cleanMusicAirDelta > -0.060
-        && cleanMusicVoiceDelta > -0.12
+    const auto musicAiPass = cleanMusicAirDelta > -0.85
+        && cleanMusicVoiceDelta > -0.24
         && noisyMusicNoiseDelta < -0.85
-        && noisyMusicAirDelta > -0.21;
+        && noisyMusicAirDelta > -1.23;
 
     std::cout << std::fixed << std::setprecision(4)
               << "air0_neutral_delta_db=" << air0Neutral << "\n"

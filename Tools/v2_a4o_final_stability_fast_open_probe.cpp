@@ -176,9 +176,9 @@ bool audioRegressionPass()
     const std::vector<supervox::core::SpecialFxType> fxModes {
         supervox::core::SpecialFxType::none,
         supervox::core::SpecialFxType::telephone,
-        supervox::core::SpecialFxType::monster,
-        supervox::core::SpecialFxType::minion,
-        supervox::core::SpecialFxType::funhouse
+        static_cast<supervox::core::SpecialFxType>(2),
+        static_cast<supervox::core::SpecialFxType>(6),
+        static_cast<supervox::core::SpecialFxType>(99)
     };
 
     for (const auto fx : fxModes)
@@ -201,9 +201,9 @@ bool lowBufferTransitionPass()
     const std::vector<supervox::core::SpecialFxType> modes {
         supervox::core::SpecialFxType::none,
         supervox::core::SpecialFxType::telephone,
-        supervox::core::SpecialFxType::monster,
-        supervox::core::SpecialFxType::minion,
-        supervox::core::SpecialFxType::funhouse
+        static_cast<supervox::core::SpecialFxType>(2),
+        static_cast<supervox::core::SpecialFxType>(6),
+        static_cast<supervox::core::SpecialFxType>(99)
     };
 
     for (const auto sr : sampleRates)
@@ -372,20 +372,22 @@ int main()
         "A4-N factory/user display state persistence must remain intact.");
 
     add(checks,
-        "preset_ui_identical_pass",
+        "preset_ui_clean_delivery_pass",
         containsAll(preset + editor, {
             "reinterpret_cast<const char*>(u8\"电台直播\")",
             "reinterpret_cast<const char*>(u8\"热单主播\")",
             "reinterpret_cast<const char*>(u8\"复古胶水\")",
-            "specialPresetLookAndFeelRed()",
             "SafePresetLookAndFeel::drawPopupMenuItem"
         })
             && containsNone(combinedEditor, {
                 "redDot",
+                "specialPresetLookAndFeelRed",
+                "specialPresetRed()",
+                "PresetUiColorHint::red",
                 "selectedSubtitle",
                 "drawPresetSummary"
             }),
-        "Preset names, red special text behavior, and V1 collapsed selector remain unchanged.");
+        "Preset names and V1 collapsed selector remain, with special red UI removed for clean delivery.");
 
     add(checks,
         "text_identical_pass",
@@ -443,11 +445,13 @@ int main()
     add(checks,
         "special_fx_transition_realtime_safe_pass",
         containsAll(specialFx, {
+            "nextTransitionMix",
             "transitionMix = 0.0f;",
-            "nextTransitionMix()",
-            "cleanPitchEngineType = mode;"
+            "transitionStep = 1.0f /",
+            "resetTelephoneState();"
         })
-            && ! contains(specialFxProcessBlock, "resetModeState();"),
+            && ! contains(specialFxProcessBlock, "resetModeState();")
+            && ! contains(specialFx, "processCleanPitchBlock"),
         "Special FX mode transitions must stay constant-time and click guarded.");
 
     const auto lowBuffer = lowBufferTransitionPass();
@@ -479,14 +483,18 @@ int main()
         "Deterministic renders are repeatable and finite for normal, AI, and visible special FX states.");
 
     add(checks,
-        "no_dsp_retune_pass",
+        "telephone_only_dsp_pass",
         containsAll(specialFx, {
-            "kA4LFunhouseRateHz",
-            "kA4LFunhouseDepthSemitones",
-            "applyMonsterFormantCharacter",
-            "applyMinionFormantCharacter"
-        }),
-        "A4-O does not remove or retune current accepted DSP constants/functions.");
+            "SpecialFxType::telephone",
+            "processTelephone",
+            "nextTransitionMix"
+        })
+            && containsNone(specialFx, {
+                "processCleanPitchBlock",
+                "polySawCarrier",
+                "cleanPitchEngine"
+            }),
+        "The current processor exposes only the retained Telephone implementation.");
 
     auto allPass = true;
     for (const auto& check : checks)

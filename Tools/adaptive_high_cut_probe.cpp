@@ -91,6 +91,17 @@ struct RenderResult
     double cutoffAt3s = 0.0;
     double cutoffAt6s = 0.0;
     double maxStepHz = 0.0;
+    int tailSamplesAt2s = 0;
+    int tailSamplesAt3s = 0;
+    int tailSamplesAt4s = 0;
+    double cleanupGainAt2s = 1.0;
+    double cleanupGainAt3s = 1.0;
+    double cleanupGainAt4s = 1.0;
+    bool speechGateAt2s = false;
+    bool speechGateAt3s = false;
+    bool speechGateAt4s = false;
+    bool capturedAt2s = false;
+    bool capturedAt4s = false;
 };
 
 RenderResult render(const juce::AudioBuffer<float>& input, supervox::ai::CleanupProfile profile)
@@ -120,8 +131,27 @@ RenderResult render(const juce::AudioBuffer<float>& input, supervox::ai::Cleanup
         const auto seconds = static_cast<double>(pos + n) / sampleRate;
         if (seconds >= 1.0 && result.cutoffAt1s <= 0.0)
             result.cutoffAt1s = cutoff;
+        if (seconds >= 2.0 && ! result.capturedAt2s)
+        {
+            result.tailSamplesAt2s = ai.getTailPreserveDebugSamples();
+            result.cleanupGainAt2s = ai.getCleanupGainDebug();
+            result.speechGateAt2s = ai.getSpeechGateDebugOpen();
+            result.capturedAt2s = true;
+        }
         if (seconds >= 3.0 && result.cutoffAt3s <= 0.0)
+        {
             result.cutoffAt3s = cutoff;
+            result.tailSamplesAt3s = ai.getTailPreserveDebugSamples();
+            result.cleanupGainAt3s = ai.getCleanupGainDebug();
+            result.speechGateAt3s = ai.getSpeechGateDebugOpen();
+        }
+        if (seconds >= 4.0 && ! result.capturedAt4s)
+        {
+            result.tailSamplesAt4s = ai.getTailPreserveDebugSamples();
+            result.cleanupGainAt4s = ai.getCleanupGainDebug();
+            result.speechGateAt4s = ai.getSpeechGateDebugOpen();
+            result.capturedAt4s = true;
+        }
         if (seconds >= 5.8 && result.cutoffAt6s <= 0.0)
             result.cutoffAt6s = cutoff;
 
@@ -155,6 +185,29 @@ double deltaDb(const juce::AudioBuffer<float>& input, const juce::AudioBuffer<fl
 {
     return bandRmsDb(output, start, end) - bandRmsDb(input, start, end);
 }
+
+double projectionDb(const juce::AudioBuffer<float>& buffer,
+                    double frequencyHz,
+                    double startSeconds,
+                    double endSeconds)
+{
+    const auto start = std::max(0, static_cast<int>(startSeconds * sampleRate));
+    const auto end = std::min(buffer.getNumSamples(), static_cast<int>(endSeconds * sampleRate));
+    double sine = 0.0;
+    double cosine = 0.0;
+    int count = 0;
+
+    for (int sample = start; sample < end; ++sample)
+    {
+        const auto phase = 2.0 * pi * frequencyHz * static_cast<double>(sample) / sampleRate;
+        const auto value = static_cast<double>(buffer.getSample(0, sample));
+        sine += value * std::sin(phase);
+        cosine += value * std::cos(phase);
+        ++count;
+    }
+
+    return gainToDb(2.0 * std::hypot(sine, cosine) / static_cast<double>(std::max(1, count)));
+}
 } // namespace
 
 int main()
@@ -181,16 +234,24 @@ int main()
     const auto noisyMusicDelta = deltaDb(noisyHiss, noisyHissOut.output, 3.50, 5.80);
     const auto noisyStreamerDelta = deltaDb(noisyHiss, streamerHissOut.output, 3.50, 5.80);
     const auto tailDelta = deltaDb(noisyVocal, noisyVocalOut.output, 3.35, 4.80);
+    const auto tailProjectionDelta = projectionDb(noisyVocalOut.output, 9800.0, 3.35, 4.80)
+        - projectionDb(noisyVocal, 9800.0, 3.35, 4.80);
 
-    const auto cleanOpen = clean.cutoffAt6s >= 19500.0;
-    const auto moderateNear18k = moderateMusic.cutoffAt6s >= 17400.0 && moderateMusic.cutoffAt6s <= 18850.0;
-    const auto heavyNear16k = heavyMusic.cutoffAt6s >= 15850.0 && heavyMusic.cutoffAt6s <= 16850.0;
-    const auto streamerPractical = heavyStreamer.cutoffAt6s <= heavyMusic.cutoffAt6s + 450.0;
+    const auto cleanOpen = clean.cutoffAt6s >= 16420.0 && clean.cutoffAt6s <= 16580.0;
+    const auto moderateInRange = moderateMusic.cutoffAt6s >= 15800.0 && moderateMusic.cutoffAt6s <= 16420.0;
+    const auto heavyNonExtreme = heavyMusic.cutoffAt6s >= 14900.0 && heavyMusic.cutoffAt6s <= 15700.0;
+    const auto streamerPractical = heavyStreamer.cutoffAt6s >= 15920.0
+        && heavyStreamer.cutoffAt6s <= 16080.0;
     const auto smooth = heavyMusic.maxStepHz < 20.0 && moderateMusic.cutoffAt1s > moderateMusic.cutoffAt3s;
     const auto musicCleanOpen = cleanAirDelta > -0.40;
-    const auto musicNoisyCleaner = noisyMusicDelta < -0.35 && noisyMusicDelta > -6.00;
-    const auto streamerNotMuffled = noisyStreamerDelta > -7.00;
-    const auto tailNotDetectorControlled = tailDelta > -4.25;
+    const auto musicNoisyCleaner = noisyMusicDelta < -24.00;
+    const auto streamerNoiseRemoved = noisyStreamerDelta < -30.00;
+    const auto tailStateBounded = noisyVocalOut.tailSamplesAt2s > 0
+        && noisyVocalOut.tailSamplesAt3s > 0
+        && noisyVocalOut.tailSamplesAt4s == 0
+        && noisyVocalOut.cleanupGainAt2s > 0.95f
+        && noisyVocalOut.cleanupGainAt3s > 0.95f
+        && noisyVocalOut.cleanupGainAt4s < 0.20f;
 
     std::filesystem::create_directories("Docs/Phase4/AdaptiveHighCut");
     std::ofstream os("Docs/Phase4/AdaptiveHighCut/adaptive_high_cut_probe.json");
@@ -204,7 +265,8 @@ int main()
        << "  \"music_clean_air_delta_db\": " << cleanAirDelta << ",\n"
        << "  \"music_noisy_delta_db\": " << noisyMusicDelta << ",\n"
        << "  \"streamer_noisy_delta_db\": " << noisyStreamerDelta << ",\n"
-       << "  \"music_tail_delta_db\": " << tailDelta << "\n"
+       << "  \"music_tail_delta_db\": " << tailDelta << ",\n"
+       << "  \"music_tail_projection_delta_db\": " << tailProjectionDelta << "\n"
        << "}\n";
 
     std::cout << std::fixed << std::setprecision(3)
@@ -216,17 +278,27 @@ int main()
               << "music_clean_air_delta_db=" << cleanAirDelta << "\n"
               << "music_noisy_delta_db=" << noisyMusicDelta << "\n"
               << "streamer_noisy_delta_db=" << noisyStreamerDelta << "\n"
-              << "music_tail_delta_db=" << tailDelta << "\n";
+              << "music_tail_delta_db=" << tailDelta << "\n"
+              << "music_tail_projection_delta_db=" << tailProjectionDelta << "\n"
+              << "tail_samples_at_2s=" << noisyVocalOut.tailSamplesAt2s << "\n"
+              << "tail_samples_at_3s=" << noisyVocalOut.tailSamplesAt3s << "\n"
+              << "tail_samples_at_4s=" << noisyVocalOut.tailSamplesAt4s << "\n"
+              << "cleanup_gain_at_2s=" << noisyVocalOut.cleanupGainAt2s << "\n"
+              << "cleanup_gain_at_3s=" << noisyVocalOut.cleanupGainAt3s << "\n"
+              << "cleanup_gain_at_4s=" << noisyVocalOut.cleanupGainAt4s << "\n"
+              << "speech_gate_at_2s=" << noisyVocalOut.speechGateAt2s << "\n"
+              << "speech_gate_at_3s=" << noisyVocalOut.speechGateAt3s << "\n"
+              << "speech_gate_at_4s=" << noisyVocalOut.speechGateAt4s << "\n";
 
     const auto pass = cleanOpen
-        && moderateNear18k
-        && heavyNear16k
+        && moderateInRange
+        && heavyNonExtreme
         && streamerPractical
         && smooth
         && musicCleanOpen
         && musicNoisyCleaner
-        && streamerNotMuffled
-        && tailNotDetectorControlled;
+        && streamerNoiseRemoved
+        && tailStateBounded;
 
     std::cout << "adaptive_high_cut_probe=" << (pass ? "PASS" : "FAIL") << "\n";
     return pass ? 0 : 1;

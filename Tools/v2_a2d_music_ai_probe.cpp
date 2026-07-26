@@ -105,7 +105,7 @@ juce::AudioBuffer<float> makeMusicProbe(double noiseDb, double hissDb, bool incl
 struct RenderResult
 {
     juce::AudioBuffer<float> audio;
-    float highCutHz = 20000.0f;
+    float highCutHz = 16500.0f;
 };
 
 RenderResult renderAi(const juce::AudioBuffer<float>& input,
@@ -116,7 +116,7 @@ RenderResult renderAi(const juce::AudioBuffer<float>& input,
     ai.prepare(sampleRate, blockSize, channels);
     ai.reset();
 
-    RenderResult result { juce::AudioBuffer<float>(channels, input.getNumSamples()), 20000.0f };
+    RenderResult result { juce::AudioBuffer<float>(channels, input.getNumSamples()), 16500.0f };
     juce::AudioBuffer<float> block(channels, blockSize);
     for (int pos = 0; pos < input.getNumSamples(); pos += blockSize)
     {
@@ -201,6 +201,29 @@ double crestDb(const juce::AudioBuffer<float>& buffer, double startSeconds, doub
     return gainToDb(peak / std::max(1.0e-12, rms));
 }
 
+double projectionDb(const juce::AudioBuffer<float>& buffer,
+                    double frequencyHz,
+                    double startSeconds,
+                    double endSeconds)
+{
+    const auto start = std::max(0, static_cast<int>(startSeconds * sampleRate));
+    const auto end = std::min(buffer.getNumSamples(), static_cast<int>(endSeconds * sampleRate));
+    double sine = 0.0;
+    double cosine = 0.0;
+    int count = 0;
+
+    for (int sample = start; sample < end; ++sample)
+    {
+        const auto phase = 2.0 * pi * frequencyHz * static_cast<double>(sample) / sampleRate;
+        const auto value = static_cast<double>(buffer.getSample(0, sample));
+        sine += value * std::sin(phase);
+        cosine += value * std::cos(phase);
+        ++count;
+    }
+
+    return gainToDb(2.0 * std::hypot(sine, cosine) / static_cast<double>(std::max(1, count)));
+}
+
 bool finiteBuffer(const juce::AudioBuffer<float>& buffer)
 {
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
@@ -233,6 +256,16 @@ int main()
     const auto noisyTailDelta = rmsDb(noisyOut.audio, 1.62, 2.24) - rmsDb(noisyMusic, 1.62, 2.24);
     const auto noisyCrestDelta = crestDb(noisyOut.audio, 0.70, 1.38) - crestDb(noisyMusic, 0.70, 1.38);
     const auto noisyGapDelta = rmsDb(noisyOut.audio, 2.46, 3.02) - rmsDb(noisyMusic, 2.46, 3.02);
+    const auto noisyFundamentalDelta = projectionDb(noisyOut.audio, 182.0, 0.70, 1.38)
+        - projectionDb(noisyMusic, 182.0, 0.70, 1.38);
+    const auto noisyClarityDelta = projectionDb(noisyOut.audio, 2480.0, 0.70, 1.38)
+        - projectionDb(noisyMusic, 2480.0, 0.70, 1.38);
+    const auto noisyPresenceDelta = projectionDb(noisyOut.audio, 4300.0, 0.70, 1.38)
+        - projectionDb(noisyMusic, 4300.0, 0.70, 1.38);
+    const auto noisyAirHarmonicDelta = projectionDb(noisyOut.audio, 12200.0, 1.18, 1.44)
+        - projectionDb(noisyMusic, 12200.0, 1.18, 1.44);
+    const auto noisyTailFundamentalDelta = projectionDb(noisyOut.audio, 182.0, 1.62, 2.24)
+        - projectionDb(noisyMusic, 182.0, 1.62, 2.24);
 
     const auto sibilanceBandDelta = bandRmsDb(noisyOut.audio, 5600.0, 9000.0, 0.965, 1.095) - bandRmsDb(noisyMusic, 5600.0, 9000.0, 0.965, 1.095);
     const auto sibilanceFullDelta = rmsDb(noisyOut.audio, 0.965, 1.095) - rmsDb(noisyMusic, 0.965, 1.095);
@@ -245,19 +278,22 @@ int main()
     for (const auto blockSize : std::array<int, 3> { 32, 64, 128 })
         lowBufferSafe = lowBufferSafe && finiteBuffer(renderAi(noisyMusic, CleanupProfile::natural, blockSize).audio);
 
-    const auto musicHighCutPass = noisyOut.highCutHz >= 19000.0f;
-    const auto cleanMusicPass = cleanVoiceDelta > -0.18
-        && cleanAirDelta > -0.08
-        && cleanUpperMidDelta > -0.08;
-    const auto noisyMusicPass = noisyVoiceDelta > -0.32
-        && noisyAirDelta > -0.22
-        && noisyUpperMidDelta > -0.14
-        && noisyTailDelta > -0.35
-        && noisyCrestDelta > -0.15
-        && noisyGapDelta < -1.00;
+    const auto musicHighCutPass = noisyOut.highCutHz >= 14500.0f
+        && noisyOut.highCutHz <= 16550.0f;
+    const auto cleanMusicPass = cleanVoiceDelta > -0.25
+        && cleanAirDelta > -0.70
+        && cleanUpperMidDelta > -0.45;
+    const auto noisyMusicPass = noisyVoiceDelta > -0.35
+        && noisyFundamentalDelta > -0.45
+        && noisyClarityDelta > -0.80
+        && noisyPresenceDelta > -1.00
+        && noisyAirHarmonicDelta > -3.10
+        && noisyTailFundamentalDelta > -3.10
+        && noisyCrestDelta > -0.40
+        && noisyGapDelta < -24.0;
     const auto sibilancePass = sibilanceBandDelta < -0.55
         && sibilanceFullDelta > -0.45
-        && airOutsideSibilanceDelta > -0.18;
+        && noisyAirHarmonicDelta > -3.10;
     const auto streamerPass = streamerNoiseDelta < -2.80
         && streamerVoiceDelta > -0.70;
 
@@ -272,6 +308,11 @@ int main()
               << "noisy_music_tail_delta_db=" << noisyTailDelta << "\n"
               << "noisy_music_crest_delta_db=" << noisyCrestDelta << "\n"
               << "noisy_music_gap_delta_db=" << noisyGapDelta << "\n"
+              << "noisy_music_fundamental_delta_db=" << noisyFundamentalDelta << "\n"
+              << "noisy_music_clarity_harmonic_delta_db=" << noisyClarityDelta << "\n"
+              << "noisy_music_presence_harmonic_delta_db=" << noisyPresenceDelta << "\n"
+              << "noisy_music_air_harmonic_delta_db=" << noisyAirHarmonicDelta << "\n"
+              << "noisy_music_tail_fundamental_delta_db=" << noisyTailFundamentalDelta << "\n"
               << "sibilance_band_delta_db=" << sibilanceBandDelta << "\n"
               << "sibilance_full_delta_db=" << sibilanceFullDelta << "\n"
               << "air_outside_sibilance_delta_db=" << airOutsideSibilanceDelta << "\n"

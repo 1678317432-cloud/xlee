@@ -21,4 +21,5 @@ void drawCinematicBackdrop(juce::Graphics& g, const VisualSceneState& state);
 void drawLiquidFlowField(juce::Graphics& g, const VisualSceneState& state);
 void drawGoEnergyField(juce::Graphics& g, const VisualSceneState& state, juce::Rectangle<float> orbBounds);
 void primeVisualMotionAssets();
+void shutdownVisualMotionAssets();
 }

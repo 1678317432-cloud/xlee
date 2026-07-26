@@ -5,8 +5,11 @@
 #include <juce_graphics/juce_graphics.h>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <cmath>
+#include <mutex>
 #include <thread>
+#include <utility>
 
 namespace supervox::ui
 {
@@ -140,9 +143,12 @@ inline bool hasPriorityGeneratedMotionAssets(const MotionThemeAssets& assets) no
         && assets.streamer.globalFlow.spriteSheet.isValid();
 }
 
-inline MotionThemeAssets loadGeneratedMotionAssetsFromDisk()
+inline MotionThemeAssets loadGeneratedMotionAssetsFromDisk(const std::atomic<bool>& cancelRequested)
 {
     MotionThemeAssets assets;
+    if (cancelRequested.load(std::memory_order_acquire))
+        return assets;
+
     const auto motionRoot = findGeneratedMotionRoot();
     if (! motionRoot.exists())
         return assets;
@@ -156,6 +162,9 @@ inline MotionThemeAssets loadGeneratedMotionAssetsFromDisk()
                                                        8.6f,
                                                        2.2f,
                                                        0.014f);
+    if (cancelRequested.load(std::memory_order_acquire))
+        return {};
+
     assets.streamer.globalFlow = loadGeneratedSpriteLayer(motionRoot,
                                                           "streamer_global_flow_runtime_sheet.png",
                                                           60,
@@ -168,29 +177,135 @@ inline MotionThemeAssets loadGeneratedMotionAssetsFromDisk()
     return assets;
 }
 
+class MotionCompositorController final
+{
+public:
+    ~MotionCompositorController()
+    {
+        stop();
+    }
+
+    void start()
+    {
+        auto& loadState = generatedMotionAssetLoadState();
+        if (loadState.load(std::memory_order_acquire) == 2
+            || isActive.load(std::memory_order_acquire))
+            return;
+
+        std::lock_guard<std::mutex> lock(loaderMutex);
+
+        if (loadState.load(std::memory_order_acquire) == 2
+            || isActive.load(std::memory_order_acquire))
+            return;
+
+        if (loaderThread.joinable())
+            loaderThread.join();
+
+        cancelRequested.store(false, std::memory_order_release);
+        isShuttingDown.store(false, std::memory_order_release);
+        isActive.store(true, std::memory_order_release);
+        loadState.store(1, std::memory_order_release);
+
+        const auto token = lifecycleToken.fetch_add(1, std::memory_order_acq_rel) + 1;
+        loaderThread = std::thread([this, token]()
+        {
+            runLoader(token);
+        });
+    }
+
+    void stop()
+    {
+        cancelRequested.store(true, std::memory_order_release);
+        isShuttingDown.store(true, std::memory_order_release);
+        isActive.store(false, std::memory_order_release);
+        lifecycleToken.fetch_add(1, std::memory_order_acq_rel);
+
+        std::lock_guard<std::mutex> lock(loaderMutex);
+        if (loaderThread.joinable() && loaderThread.get_id() != std::this_thread::get_id())
+            loaderThread.join();
+
+        if (generatedMotionAssetLoadState().load(std::memory_order_acquire) == 1)
+            generatedMotionAssetLoadState().store(0, std::memory_order_release);
+    }
+
+    bool callbackIsAlive(std::uint64_t token) const noexcept
+    {
+        return isActive.load(std::memory_order_acquire)
+            && ! isShuttingDown.load(std::memory_order_acquire)
+            && ! cancelRequested.load(std::memory_order_acquire)
+            && lifecycleToken.load(std::memory_order_acquire) == token;
+    }
+
+    void markCallbackComplete(std::uint64_t token) noexcept
+    {
+        if (lifecycleToken.load(std::memory_order_acquire) == token)
+            isActive.store(false, std::memory_order_release);
+    }
+
+private:
+    bool shouldCancel(std::uint64_t token) const noexcept
+    {
+        return isShuttingDown.load(std::memory_order_acquire)
+            || cancelRequested.load(std::memory_order_acquire)
+            || lifecycleToken.load(std::memory_order_acquire) != token;
+    }
+
+    void runLoader(std::uint64_t token)
+    {
+        try
+        {
+            auto loadedAssets = loadGeneratedMotionAssetsFromDisk(cancelRequested);
+            if (shouldCancel(token))
+                return;
+
+            const auto ready = hasPriorityGeneratedMotionAssets(loadedAssets);
+            juce::MessageManager::callAsync([this, token, assetsToCommit = std::move(loadedAssets), ready]() mutable
+            {
+                if (! callbackIsAlive(token))
+                    return;
+
+                generatedMotionThemeAssets() = assetsToCommit;
+                generatedMotionAssetLoadState().store(ready ? 2 : 3, std::memory_order_release);
+                markCallbackComplete(token);
+            });
+        }
+        catch (...)
+        {
+            if (! shouldCancel(token))
+            {
+                generatedMotionAssetLoadState().store(3, std::memory_order_release);
+                isActive.store(false, std::memory_order_release);
+            }
+        }
+    }
+
+    std::mutex loaderMutex;
+    std::thread loaderThread;
+    std::atomic<bool> isActive { false };
+    std::atomic<bool> isShuttingDown { false };
+    std::atomic<bool> cancelRequested { false };
+    std::atomic<std::uint64_t> lifecycleToken { 0 };
+};
+
+inline MotionCompositorController& motionCompositorController()
+{
+    static MotionCompositorController controller;
+    return controller;
+}
+
 inline void startGeneratedMotionAssetLoad()
 {
-    auto& loadState = generatedMotionAssetLoadState();
-    int expected = 0;
-    if (! loadState.compare_exchange_strong(expected, 1))
-        return;
-
-    std::thread([]()
-    {
-        auto loadedAssets = loadGeneratedMotionAssetsFromDisk();
-        const auto ready = hasPriorityGeneratedMotionAssets(loadedAssets);
-
-        juce::MessageManager::callAsync([loadedAssets, ready]() mutable
-        {
-            generatedMotionThemeAssets() = loadedAssets;
-            generatedMotionAssetLoadState().store(ready ? 2 : 3);
-        });
-    }).detach();
+    motionCompositorController().start();
 }
 
 inline void primeMotionAssets()
 {
     startGeneratedMotionAssetLoad();
+}
+
+inline void shutdownMotionAssets()
+{
+    motionCompositorController().stop();
 }
 
 inline const MotionAssetSet& getGeneratedMotionAssetSet(bool warmMode)

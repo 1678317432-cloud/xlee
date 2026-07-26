@@ -5,13 +5,18 @@ namespace supervox::core
 enum class SpecialFxType
 {
     none = 0,
-    telephone = 1,
-    robot = 2,
-    electric = 3,
-    monster = 4,
-    minion = 5,
-    funhouse = 6
+    telephone = 1
 };
+
+inline bool isReleasedV2SpecialFxType(SpecialFxType type) noexcept
+{
+    return type == SpecialFxType::none || type == SpecialFxType::telephone;
+}
+
+inline SpecialFxType sanitizeReleasedV2SpecialFxType(SpecialFxType type) noexcept
+{
+    return type == SpecialFxType::telephone ? SpecialFxType::telephone : SpecialFxType::none;
+}
 
 enum class PresetCategory
 {
@@ -21,7 +26,6 @@ enum class PresetCategory
 
 enum class PresetUiColorHint
 {
-    normal = 0,
-    red = 1
+    normal = 0
 };
 } // namespace supervox::core

@@ -72,8 +72,10 @@ bool checkSpecialPreset(const supervox::core::SuperVoxPreset& preset,
     return juce::String(preset.id) == id
         && preset.presetCategory == supervox::core::PresetCategory::specialFx
         && preset.specialFxType == type
-        && preset.uiColorHint == supervox::core::PresetUiColorHint::red;
+        && preset.uiColorHint == supervox::core::PresetUiColorHint::normal
+        && preset.visibleInPresetMenu;
 }
+
 } // namespace
 
 int main()
@@ -81,7 +83,7 @@ int main()
     const auto& streamer = supervox::core::kStreamerPresets;
     const auto& music = supervox::core::kMusicPresets;
 
-    auto normalStreamerMetadata = streamer.size() >= 11;
+    auto normalStreamerMetadata = streamer.size() == 7;
     for (std::size_t i = 0; i < 6 && i < streamer.size(); ++i)
     {
         normalStreamerMetadata = normalStreamerMetadata
@@ -99,12 +101,8 @@ int main()
             && preset.uiColorHint == supervox::core::PresetUiColorHint::normal;
     }
 
-    const auto specialPresetMetadata = streamer.size() >= 11
-        && checkSpecialPreset(streamer[6], "streamer_fx_telephone", supervox::core::SpecialFxType::telephone)
-        && checkSpecialPreset(streamer[7], "streamer_fx_robot", supervox::core::SpecialFxType::robot)
-        && checkSpecialPreset(streamer[8], "streamer_fx_electric", supervox::core::SpecialFxType::electric)
-        && checkSpecialPreset(streamer[9], "streamer_fx_monster", supervox::core::SpecialFxType::monster)
-        && checkSpecialPreset(streamer[10], "streamer_fx_minion", supervox::core::SpecialFxType::minion);
+    const auto specialPresetMetadata = streamer.size() == 7
+        && checkSpecialPreset(streamer[6], "streamer_fx_telephone", supervox::core::SpecialFxType::telephone);
 
     juce::dsp::ProcessSpec spec { 48000.0, 512, 2 };
     supervox::dsp::SpecialFxProcessor fx;

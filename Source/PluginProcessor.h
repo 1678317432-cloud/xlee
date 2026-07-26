@@ -5,9 +5,7 @@
 #include "DSP/SmartMicLevel.h"
 #include "Parameters/SuperVoxParameters.h"
 
-class SuperVoxAudioProcessor final : public juce::AudioProcessor,
-                                     private juce::AudioProcessorValueTreeState::Listener,
-                                     private juce::AsyncUpdater
+class SuperVoxAudioProcessor final : public juce::AudioProcessor
 {
 public:
     SuperVoxAudioProcessor();
@@ -70,10 +68,7 @@ public:
     void setTapTempoBpm(float bpm) noexcept;
 
 private:
-    void parameterChanged(const juce::String& parameterID, float newValue) override;
-    void handleAsyncUpdate() override;
     void applyPresetToParameters(int categoryIndex, int presetIndex);
-    void updateLatencyFromCurrentState();
     void captureModeState(int modeIndex);
     void restoreModeState(int modeIndex);
     void syncModeMemoryFromCurrentState();
@@ -87,12 +82,15 @@ private:
                            float gainDb) noexcept;
     void captureInputMeter(const juce::AudioBuffer<float>& buffer, int inputChannels) noexcept;
     void applyGlobalInputMute(juce::AudioBuffer<float>& buffer, int numChannels, bool muted) noexcept;
+    void applyPeakSafety(juce::AudioBuffer<float>& buffer,
+                         int numChannels,
+                         float threshold,
+                         float ceiling) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
     supervox::params::ParameterHandles parameterHandles;
     supervox::dsp::SuperVoxAudioEngine audioEngine;
     supervox::dsp::SmartMicLevel smartMicLevel;
-    std::atomic<int> requestedLatencySamples { 480 };
     std::atomic<float> inputMeterDb { -90.0f };
     std::atomic<float> inputPeakDb { -90.0f };
     std::atomic<float> outputMeterDb { -90.0f };

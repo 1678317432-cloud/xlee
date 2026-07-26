@@ -38,7 +38,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     p.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { GLOBAL_INPUT_MUTE, 1 }, "Global Input Mute", false));
     p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { SPECIAL_FX_TYPE, 1 },
                                                              "Special FX Type",
-                                                             juce::StringArray { "None", "Telephone", "Robot", "Electric", "Monster", "Minion", "Funhouse" },
+                                                             juce::StringArray { "None", "Telephone", "Removed", "Removed", "Removed", "Removed", "Removed" },
                                                              0));
 
     p.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { ROUTING_ORDER, 1 }, "Routing", juce::StringArray { "EQ > Comp", "Comp > EQ" }, 0));

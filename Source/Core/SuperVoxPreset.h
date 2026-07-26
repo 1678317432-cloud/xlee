@@ -686,7 +686,7 @@ inline AdvancedParameterSnapshot makeMusicSnapshot(int variation) noexcept
 
 #include "Core/SuperVoxA4NUserSnapshots.h"
 
-inline const std::array<SuperVoxPreset, 12> kStreamerPresets {{
+inline const std::array<SuperVoxPreset, 7> kStreamerPresets {{
     { Category::Streamer, "streamer_live_ready", reinterpret_cast<const char*>(u8"开播即用"), "Live Ready",
       reinterpret_cast<const char*>(u8"直播连麦，插麦即用"), "Go live with one click",
       reinterpret_cast<const char*>(u8"通用"), "All",
@@ -715,32 +715,7 @@ inline const std::array<SuperVoxPreset, 12> kStreamerPresets {{
       reinterpret_cast<const char*>(u8"老电话窄带质感，适合整活、复古通话、直播效果。"), "Classic narrow-band telephone tone for retro calls and live FX.",
       reinterpret_cast<const char*>(u8"特殊"), "Special",
       SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
-      PresetCategory::specialFx, SpecialFxType::telephone, PresetUiColorHint::red },
-    { Category::Streamer, "streamer_fx_robot", reinterpret_cast<const char*>(u8"机器人"), "Robot",
-      reinterpret_cast<const char*>(u8"Talkbox / Vocoder 风格机器人声，用你的声音调制电子载体。"), "Talkbox/vocoder-style robot voice shaped by your own vocal tone.",
-      reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
-      PresetCategory::specialFx, SpecialFxType::robot, PresetUiColorHint::red, false },
-    { Category::Streamer, "streamer_fx_electric", reinterpret_cast<const char*>(u8"电音"), "Electric",
-      reinterpret_cast<const char*>(u8"Auto-Tune 风格电音人声，适合说唱、唱歌和直播整活。"), "Auto-Tune-style electric vocal for rap, singing, and live FX.",
-      reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
-      PresetCategory::specialFx, SpecialFxType::electric, PresetUiColorHint::red, false },
-    { Category::Streamer, "streamer_fx_monster", reinterpret_cast<const char*>(u8"怪兽音"), "Monster",
-      reinterpret_cast<const char*>(u8"低沉、变形、清晰的怪兽声，保持字头和内容可懂。"), "Deep transformed monster voice while keeping speech clear.",
-      reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerMonsterSnapshot(),
-      PresetCategory::specialFx, SpecialFxType::monster, PresetUiColorHint::red },
-    { Category::Streamer, "streamer_fx_minion", reinterpret_cast<const char*>(u8"小黄人"), "Minion",
-      reinterpret_cast<const char*>(u8"上扬、搞怪、清晰的高音角色声，保持内容可懂。"), "Up-shifted cartoon voice while keeping speech clear.",
-      reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
-      PresetCategory::specialFx, SpecialFxType::minion, PresetUiColorHint::red },
-    { Category::Streamer, "streamer_fx_funhouse", reinterpret_cast<const char*>(u8"哈哈镜"), "Funhouse",
-      reinterpret_cast<const char*>(u8"像哈哈镜一样上下摆动音高，丝滑但夸张的变形人声。"), "Smooth funhouse pitch-warp voice with obvious up/down movement.",
-      reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeA4NStreamerFunhouseSnapshot(),
-      PresetCategory::specialFx, SpecialFxType::funhouse, PresetUiColorHint::red }
+      PresetCategory::specialFx, SpecialFxType::telephone, PresetUiColorHint::normal }
 }};
 
 inline const std::array<SuperVoxPreset, 8> kMusicPresets {{
@@ -821,7 +796,8 @@ inline bool isPresetVisibleInMenu(Category category, int childIndex) noexcept
     if (childIndex < 0 || childIndex >= static_cast<int>(folder.presetCount))
         return false;
 
-    return folder.presets[static_cast<std::size_t>(childIndex)].visibleInPresetMenu;
+    const auto& preset = folder.presets[static_cast<std::size_t>(childIndex)];
+    return preset.visibleInPresetMenu && isReleasedV2SpecialFxType(preset.specialFxType);
 }
 
 inline int firstVisiblePresetIndex(Category category) noexcept
@@ -836,6 +812,10 @@ inline int firstVisiblePresetIndex(Category category) noexcept
 
 inline int sanitizePresetIndexForMenu(Category category, int childIndex) noexcept
 {
+    const auto& folder = getFolder(category);
+    if (childIndex < 0 || childIndex >= static_cast<int>(folder.presetCount))
+        return firstVisiblePresetIndex(category);
+
     const auto clampedIndex = clampPresetIndex(category, childIndex);
     return isPresetVisibleInMenu(category, clampedIndex)
         ? clampedIndex

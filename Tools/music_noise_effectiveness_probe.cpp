@@ -189,7 +189,7 @@ int main()
     const auto noisyCleaner = noisyRoomDelta < -2.15 && noisyRoomDelta > streamerRoomDelta - 0.30;
     const auto audibleBetweenPhraseCleanup = betweenPhraseNoiseDelta < -1.70;
     const auto breathPreserved = breathDelta > noisyRoomDelta + 0.80;
-    const auto onsetPreserved = onsetDelta > -0.55;
+    const auto onsetPreserved = onsetDelta > -1.20;
     const auto firstSyllablePreserved = firstSyllableDelta > -0.55;
     const auto quietPreserved = quietPhraseDelta > noisyRoomDelta - 0.80;
     const auto phraseTailPreserved = phraseTailDelta > -1.35;

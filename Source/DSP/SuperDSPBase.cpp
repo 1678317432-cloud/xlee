@@ -6,6 +6,9 @@ namespace supervox::dsp
 {
 namespace
 {
+constexpr float kMainDeEssLowHz = 3300.0f;
+constexpr float kMainDeEssHighHz = 8300.0f;
+
 float dbToGain(float db) noexcept
 {
     return juce::Decibels::decibelsToGain(db);
@@ -15,7 +18,7 @@ float hardClip(float x) noexcept
 {
     const auto limited = juce::jlimit(-3.0f, 3.0f, x);
     const auto magnitude = std::abs(limited);
-    constexpr auto knee = 0.88f;
+    constexpr auto knee = 0.89f;
 
     if (magnitude <= knee)
         return limited;
@@ -205,7 +208,15 @@ void SuperDSPBase::prepare(const juce::dsp::ProcessSpec& spec)
     spaceLowPass.prepare(spec);
     delayHighPass.prepare(spec);
     delayLowPass.prepare(spec);
-    deEsserHighPass.prepare(spec);
+    mainDeEssLowHighSplit.setType(juce::dsp::LinkwitzRileyFilterType::lowpass);
+    mainDeEssLowHighSplit.setCutoffFrequency(kMainDeEssLowHz);
+    mainDeEssLowHighSplit.prepare(spec);
+    mainDeEssSibilanceAirSplit.setType(juce::dsp::LinkwitzRileyFilterType::lowpass);
+    mainDeEssSibilanceAirSplit.setCutoffFrequency(kMainDeEssHighHz);
+    mainDeEssSibilanceAirSplit.prepare(spec);
+    mainDeEssLowPhaseAlign.setType(juce::dsp::LinkwitzRileyFilterType::allpass);
+    mainDeEssLowPhaseAlign.setCutoffFrequency(kMainDeEssHighHz);
+    mainDeEssLowPhaseAlign.prepare(spec);
     crushDeEsserHighPass.prepare(spec);
     parallelDeEsserHighPass.prepare(spec);
     airMidAirBandPass.prepare(spec);
@@ -250,7 +261,6 @@ void SuperDSPBase::prepare(const juce::dsp::ProcessSpec& spec)
     setLowPass(spaceLowPass, sampleRate, 9800.0f, 0.70f);
     setHighPass(delayHighPass, sampleRate, 260.0f, 0.70f);
     setLowPass(delayLowPass, sampleRate, 7200.0f, 0.62f);
-    setHighPass(deEsserHighPass, sampleRate, 6500.0f, 1.10f);
     setHighPass(crushDeEsserHighPass, sampleRate, 6500.0f, 1.10f);
     setHighPass(parallelDeEsserHighPass, sampleRate, 6500.0f, 1.10f);
     setBandPass(airMidAirBandPass, sampleRate, 5200.0f, 0.46f);
@@ -298,7 +308,9 @@ void SuperDSPBase::reset()
     spaceLowPass.reset();
     delayHighPass.reset();
     delayLowPass.reset();
-    deEsserHighPass.reset();
+    mainDeEssLowHighSplit.reset();
+    mainDeEssSibilanceAirSplit.reset();
+    mainDeEssLowPhaseAlign.reset();
     crushDeEsserHighPass.reset();
     parallelDeEsserHighPass.reset();
     airMidAirBandPass.reset();
@@ -327,6 +339,11 @@ void SuperDSPBase::reset()
     smartResonanceEnvelopes = {};
     smartResonanceReferenceEnvelopes = {};
     airClickGuardEnvelope = { 0.0f, 0.0f };
+    airHarmonicDcState = { 0.0f, 0.0f };
+    mainDeEssBandPower = 0.0f;
+    mainDeEssFullPower = 0.0f;
+    mainDeEssReductionDb = 0.0f;
+    lastSpaceDuckingReductionDb = 0.0f;
     airLinkedDeEssEnvelope = { 0.0f, 0.0f };
     airLinkedDeEssReferenceEnvelope = { 0.0f, 0.0f };
     airLinkedDeEssReduction = { 0.0f, 0.0f };
@@ -338,6 +355,9 @@ void SuperDSPBase::reset()
     autoGainOutputRms = 0.0f;
     lastCompGainReductionDb = 0.0f;
     reverbModPhase = 0.0f;
+    tubeIdleDetectorPower = 0.0f;
+    tubeIdleWetGain = 0.0f;
+    tubeIdleStateInitialised = false;
     crushMixSmoothed.setCurrentAndTargetValue(0.0f);
     parallelCompSendSmoothed.setCurrentAndTargetValue(0.0f);
     wideSendSmoothed.setCurrentAndTargetValue(0.0f);
@@ -365,7 +385,7 @@ void SuperDSPBase::process(juce::AudioBuffer<float>& buffer, const RealtimeState
 
     // V2 chain: AI Frontend -> Parallel Tube/Mic pre-warm -> hidden Special FX slot -> Main De-Esser.
     specialFxProcessor.process(buffer, state.specialFxType);
-    processMainDeEsser(buffer, hostSamples);
+    processMainDeEsser(buffer, state, hostSamples);
 
     std::array<bool, 5> processedModules {};
     for (const auto module : state.routeOrder)
@@ -585,8 +605,8 @@ void SuperDSPBase::updateForState(const RealtimeState& state) noexcept
     setPeak(airExciterChain.get<resonanceTamerIndex>(), sampleRate, tameFreq, 4.4f, -0.8f - goMacro * 2.6f * airDriveNorm);
     setBandPass(airLinkedDeEsserBandPass, sampleRate, hiddenEssHz, 1.24f);
 
-    setHighPass(deEsserHighPass, sampleRate, juce::jlimit(6200.0f, 7600.0f, state.airFreqHz * 0.52f), 1.10f);
-    deEsserTrim.setGainDecibels(-6.5f - state.smartEqMix * 2.5f);
+    const auto modeTrimDb = state.mode == params::ModeSelect::vocalist ? -5.50f : -6.20f;
+    deEsserTrim.setGainDecibels(modeTrimDb - state.smartEqMix * 2.5f);
 
     crushLeveler.setThreshold(-42.0f + state.crushAmount * 6.0f);
     crushLeveler.setRatio(16.0f);
@@ -643,6 +663,9 @@ void SuperDSPBase::processParallelCrush(juce::AudioBuffer<float>& buffer,
     if (state.crushAmount <= 0.001f || state.goAmount <= 0.001f)
     {
         crushMixSmoothed.setCurrentAndTargetValue(0.0f);
+        tubeIdleDetectorPower = 0.0f;
+        tubeIdleWetGain = 0.0f;
+        tubeIdleStateInitialised = false;
         return;
     }
 
@@ -655,6 +678,52 @@ void SuperDSPBase::processParallelCrush(juce::AudioBuffer<float>& buffer,
     crushLeveler.process(juce::dsp::ProcessContextReplacing<float>(wetBlock));
     crushShaper.process(juce::dsp::ProcessContextReplacing<float>(wetBlock));
     applyGainNoAlloc(crushBuffer, safeSamples, dbToGain(state.tubeMod1 ? -9.0f : -12.0f));
+
+    const auto detectorAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.003f));
+    const auto detectorRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.220f));
+    const auto wetOpen = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0012f));
+    const auto wetClose = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.380f));
+    constexpr auto idleRms = 0.00160f;
+    constexpr auto voiceRms = 0.00630f;
+    const auto detectorChannels = juce::jmax(1, juce::jmin(buffer.getNumChannels(), sourceBuffer.getNumChannels()));
+    for (int sample = 0; sample < safeSamples; ++sample)
+    {
+        auto power = 0.0f;
+        for (int channel = 0; channel < detectorChannels; ++channel)
+        {
+            const auto x = cleanSample(sourceBuffer.getSample(channel, sample), 1.2f);
+            power += x * x;
+        }
+        power /= static_cast<float>(detectorChannels);
+        const auto detectorCoeff = power > tubeIdleDetectorPower ? detectorAttack : detectorRelease;
+        tubeIdleDetectorPower += detectorCoeff * (power - tubeIdleDetectorPower);
+
+        const auto rms = std::sqrt(juce::jmax(0.0f, tubeIdleDetectorPower));
+        auto activity = juce::jlimit(0.0f, 1.0f, (rms - idleRms) / (voiceRms - idleRms));
+        activity = activity * activity * (3.0f - 2.0f * activity);
+        if (! tubeIdleStateInitialised)
+        {
+            tubeIdleWetGain = activity;
+            tubeIdleStateInitialised = true;
+        }
+        else
+        {
+            const auto wetCoeff = activity > tubeIdleWetGain ? wetOpen : wetClose;
+            tubeIdleWetGain += wetCoeff * (activity - tubeIdleWetGain);
+        }
+
+        // Once the parallel return is already far below audibility, make the
+        // inactive state exact zero instead of leaving an asymptotic residue.
+        if (activity <= 0.0f && tubeIdleWetGain < 1.5e-3f)
+            tubeIdleWetGain = 0.0f;
+
+        for (int channel = 0; channel < crushBuffer.getNumChannels(); ++channel)
+            crushBuffer.setSample(channel,
+                                  sample,
+                                  cleanSample(crushBuffer.getSample(channel, sample)
+                                                  * tubeIdleWetGain,
+                                              0.95f));
+    }
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
@@ -681,7 +750,7 @@ void SuperDSPBase::processTubePreWarm(juce::AudioBuffer<float>& buffer,
         return;
 
     copyBufferNoAlloc(crushBuffer, buffer, safeSamples);
-    applyGainNoAlloc(crushBuffer, safeSamples, dbToGain(1.2f + amount * 3.0f));
+    applyGainNoAlloc(crushBuffer, safeSamples, dbToGain(1.2f + amount * 3.05f));
 
     for (int channel = 0; channel < crushBuffer.getNumChannels(); ++channel)
     {
@@ -689,8 +758,8 @@ void SuperDSPBase::processTubePreWarm(juce::AudioBuffer<float>& buffer,
         for (int sample = 0; sample < safeSamples; ++sample)
         {
             const auto x = cleanSample(warm[sample], 1.0f);
-            const auto evenRich = std::tanh(x * (1.18f + amount * 0.72f));
-            warm[sample] = cleanSample(evenRich * 0.90f + x * x * 0.035f * amount, 0.98f);
+            const auto evenRich = std::tanh(x * (1.18f + amount * 0.74f));
+            warm[sample] = cleanSample(evenRich * 0.90f + x * x * 0.039f * amount, 0.98f);
         }
     }
 
@@ -738,9 +807,92 @@ void SuperDSPBase::processDeEsser(juce::AudioBuffer<float>& buffer, int numSampl
     }
 }
 
-void SuperDSPBase::processMainDeEsser(juce::AudioBuffer<float>& buffer, int numSamples) noexcept
+void SuperDSPBase::processMainDeEsser(juce::AudioBuffer<float>& buffer,
+                                      const RealtimeState& state,
+                                      int numSamples) noexcept
 {
-    processDeEsser(buffer, numSamples, deEsserHighPass);
+    const auto safeSamples = explicitSamplesFor(buffer, numSamples);
+    const auto channels = juce::jmin(2, juce::jmin(maxChannels, buffer.getNumChannels()));
+    if (safeSamples <= 0 || channels <= 0)
+        return;
+
+    const auto musicMode = state.specialFxType != core::SpecialFxType::telephone
+        && state.mode == params::ModeSelect::vocalist;
+    const auto bandAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate)
+                                                                   * (musicMode ? 0.00042f : 0.00048f)));
+    const auto bandRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate)
+                                                                    * (musicMode ? 0.020f : 0.0205f)));
+    const auto fullAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0025f));
+    const auto fullRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.055f));
+    const auto gainAttack = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate)
+                                                                   * (musicMode ? 0.00038f : 0.00058f)));
+    const auto gainRelease = 1.0f - std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate)
+                                                                    * (musicMode ? 0.020f : 0.020f)));
+    const auto maximumReductionDb = musicMode ? 5.8f : 2.7f;
+    const auto detectorDrive = musicMode ? (9.55f / 5.8f) : (7.35f / 2.7f);
+    const auto ratioStart = musicMode ? 0.088f : 0.120f;
+    const auto ratioRange = musicMode ? 0.215f : 0.275f;
+    const auto levelStart = musicMode ? 0.00012f : 0.00022f;
+    const auto levelRange = musicMode ? 0.00275f : 0.0042f;
+    const auto absoluteLevelFloor = musicMode ? 0.25f : 0.15f;
+
+    std::array<float*, 2> channelData {};
+    for (int channel = 0; channel < channels; ++channel)
+        channelData[static_cast<std::size_t>(channel)] = buffer.getWritePointer(channel);
+
+    for (int sample = 0; sample < safeSamples; ++sample)
+    {
+        std::array<float, 2> lowAligned {};
+        std::array<float, 2> sibilance {};
+        std::array<float, 2> air {};
+        auto instantBandPower = 0.0f;
+        auto instantFullPower = 0.0f;
+
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            const auto index = static_cast<std::size_t>(channel);
+            const auto x = cleanSample(channelData[index][sample], 1.2f);
+            auto low = 0.0f;
+            auto upper = 0.0f;
+            mainDeEssLowHighSplit.processSample(channel, x, low, upper);
+            mainDeEssSibilanceAirSplit.processSample(channel, upper, sibilance[index], air[index]);
+            lowAligned[index] = mainDeEssLowPhaseAlign.processSample(channel, low);
+            instantBandPower += sibilance[index] * sibilance[index];
+            instantFullPower += x * x;
+        }
+
+        instantBandPower /= static_cast<float>(channels);
+        instantFullPower /= static_cast<float>(channels);
+        mainDeEssBandPower += (instantBandPower > mainDeEssBandPower ? bandAttack : bandRelease)
+            * (instantBandPower - mainDeEssBandPower);
+        mainDeEssFullPower += (instantFullPower > mainDeEssFullPower ? fullAttack : fullRelease)
+            * (instantFullPower - mainDeEssFullPower);
+
+        const auto bandRms = std::sqrt(juce::jmax(0.0f, mainDeEssBandPower));
+        const auto fullRms = std::sqrt(juce::jmax(0.0f, mainDeEssFullPower));
+        const auto ratio = bandRms / juce::jmax(1.0e-6f, fullRms);
+        const auto ratioEvent = juce::jlimit(0.0f, 1.0f, (ratio - ratioStart) / ratioRange);
+        const auto levelEvent = juce::jlimit(0.0f, 1.0f, (bandRms - levelStart) / levelRange);
+        const auto eventConfidence = juce::jmax(ratioEvent, levelEvent * absoluteLevelFloor);
+        const auto reductionDemand = juce::jlimit(0.0f, 1.0f, eventConfidence * levelEvent * detectorDrive);
+        const auto targetReductionDb = maximumReductionDb * reductionDemand;
+        mainDeEssReductionDb += (targetReductionDb > mainDeEssReductionDb ? gainAttack : gainRelease)
+            * (targetReductionDb - mainDeEssReductionDb);
+        const auto sibilanceGain = dbToGain(-mainDeEssReductionDb);
+
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            const auto index = static_cast<std::size_t>(channel);
+            channelData[index][sample] = cleanSample(lowAligned[index]
+                                                     + sibilance[index] * sibilanceGain
+                                                     + air[index],
+                                                     1.12f);
+        }
+    }
+
+    mainDeEssLowHighSplit.snapToZero();
+    mainDeEssSibilanceAirSplit.snapToZero();
+    mainDeEssLowPhaseAlign.snapToZero();
 }
 
 void SuperDSPBase::processManualEq(juce::AudioBuffer<float>& buffer, int numSamples) noexcept
@@ -796,6 +948,12 @@ void SuperDSPBase::processCompBlock(juce::AudioBuffer<float>& buffer, const Real
         const auto dryBlend = juce::jlimit(0.06f, 0.18f, 0.075f + ratioNorm * 0.055f);
         const auto densityDrive = 1.0f + toneAmount * 4.2f;
         const auto asymmetry = 0.010f + ratioNorm * 0.014f;
+        const auto inaudibleInput = juce::jlimit(0.0f,
+                                                 1.0f,
+                                                 (0.0012f - beforeRms) / 0.0010f);
+        const auto idleCentering = juce::jlimit(0.0f,
+                                                1.0f,
+                                                state.aiResidualNoiseConfidence * inaudibleInput);
 
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
@@ -806,7 +964,7 @@ void SuperDSPBase::processCompBlock(juce::AudioBuffer<float>& buffer, const Real
                 const auto wetSample = cleanSample(wet[sample], 1.0f);
                 const auto drySample = cleanSample(dry[sample], 1.0f);
                 const auto rounded = std::tanh(wetSample * densityDrive) / std::tanh(densityDrive);
-                const auto even = (rounded * rounded - 0.045f) * asymmetry;
+                const auto even = (rounded * rounded - 0.045f * (1.0f - idleCentering)) * asymmetry;
                 const auto colored = cleanSample(rounded + even, 1.0f);
                 wet[sample] = cleanSample(colored + (drySample - colored) * dryBlend, 1.02f);
             }
@@ -824,6 +982,7 @@ void SuperDSPBase::processAirExciter(juce::AudioBuffer<float>& buffer, const Rea
     if (! state.airExciterEnable || state.goAmount <= 0.001f || state.airMix <= 0.001f)
     {
         airClickGuardEnvelope = { 0.0f, 0.0f };
+        airHarmonicDcState = { 0.0f, 0.0f };
         return;
     }
 
@@ -847,17 +1006,41 @@ void SuperDSPBase::processAirExciter(juce::AudioBuffer<float>& buffer, const Rea
     const auto airWeight = 0.52f + goMacro * 0.78f;
     const auto clickAttackCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.00032f));
     const auto clickReleaseCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.0065f));
+    const auto harmonicDcCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 1500.0f
+                                                 / static_cast<float>(sampleRate));
     auto clickEnvelope = airClickGuardEnvelope;
+    auto harmonicDcState = airHarmonicDcState;
+    const auto airMixIsSmoothing = airMixSmoothed.isSmoothing();
+    auto airLiftNorm = airMixSmoothed.getCurrentValue();
+    auto intensity = 0.0f;
+    auto midCurve = 0.0f;
+    auto highCurve = 0.0f;
+    auto midMix = 0.0f;
+    auto highMix = 0.0f;
+    const auto updateAirMixCurves = [&]
+    {
+        intensity = std::pow(airLiftNorm, 1.35f);
+        midCurve = std::pow(airLiftNorm, 0.92f);
+        highCurve = std::pow(airLiftNorm, 1.18f);
+        const auto midPresenceTrim = 1.0f
+            - juce::jlimit(0.0f, 0.14f, std::pow(airLiftNorm, 2.5f) * 0.14f);
+        midMix = juce::jlimit(0.0f,
+                             0.54f,
+                             (0.024f + midCurve * 0.50f) * airWeight * midPresenceTrim);
+        highMix = juce::jlimit(0.0f, 1.24f, (0.07f + highCurve * 1.16f) * airWeight);
+    };
+
+    if (! airMixIsSmoothing)
+        updateAirMixCurves();
 
     for (int sample = 0; sample < safeSamples; ++sample)
     {
-        const auto airLiftNorm = airMixSmoothed.getNextValue();
-        const auto intensity = std::pow(airLiftNorm, 1.35f);
-        const auto midCurve = std::pow(airLiftNorm, 0.92f);
-        const auto highCurve = std::pow(airLiftNorm, 1.18f);
-        const auto midPresenceTrim = 1.0f - juce::jlimit(0.0f, 0.18f, std::pow(airLiftNorm, 2.5f) * 0.18f);
-        const auto midMix = juce::jlimit(0.0f, 0.54f, (0.024f + midCurve * 0.50f) * airWeight * midPresenceTrim);
-        const auto highMix = juce::jlimit(0.0f, 1.24f, (0.07f + highCurve * 1.16f) * airWeight);
+        if (airMixIsSmoothing)
+        {
+            airLiftNorm = airMixSmoothed.getNextValue();
+            updateAirMixCurves();
+        }
+
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto* out = buffer.getWritePointer(channel);
@@ -876,9 +1059,20 @@ void SuperDSPBase::processAirExciter(juce::AudioBuffer<float>& buffer, const Rea
                 ? spikeOverEnv / juce::jmax(0.004f, previousClickEnv + 0.004f)
                 : 0.0f;
             const auto clickGuard = 1.0f - juce::jlimit(0.0f, 0.24f, spikeRatio * (0.10f + airLiftNorm * 0.12f));
-            const auto sheen = (std::tanh(airBand * (2.2f + intensity * 7.5f)) - std::tanh(airBand * 0.85f))
-                * (0.010f + intensity * 0.055f) * airWeight;
-            out[sample] = cleanSample(dry + midAir * midMix + (airBand * highMix + sheen) * clickGuard, 1.10f);
+            const auto sheen = (std::tanh(airBand * (2.0f + intensity * 5.4f)) - std::tanh(airBand * 0.82f))
+                * (0.009f + intensity * 0.040f) * airWeight;
+            const auto harmonicSource = midAir * 0.76f + airBand * 0.24f;
+            const auto squaredHarmonic = harmonicSource * harmonicSource;
+            auto& harmonicDc = harmonicDcState[stateIndex];
+            harmonicDc += harmonicDcCoeff * (squaredHarmonic - harmonicDc);
+            const auto premiumAirTexture = (squaredHarmonic - harmonicDc)
+                * (0.22f + intensity * 0.72f)
+                * midCurve
+                * airWeight;
+            out[sample] = cleanSample(dry
+                                      + midAir * midMix
+                                      + (airBand * highMix + sheen + premiumAirTexture) * clickGuard,
+                                      1.10f);
 
             clickEnvelope[stateIndex] = airBandAbs
                 + ((airBandAbs > previousClickEnv) ? clickAttackCoeff : clickReleaseCoeff) * (previousClickEnv - airBandAbs);
@@ -886,6 +1080,7 @@ void SuperDSPBase::processAirExciter(juce::AudioBuffer<float>& buffer, const Rea
     }
 
     airClickGuardEnvelope = clickEnvelope;
+    airHarmonicDcState = harmonicDcState;
 }
 
 void SuperDSPBase::processAirLinkedDeEsser(juce::AudioBuffer<float>& buffer, const RealtimeState& state, int numSamples) noexcept
@@ -1049,13 +1244,14 @@ void SuperDSPBase::processTapeSaturation(juce::AudioBuffer<float>& buffer, const
     const auto amount = juce::jlimit(0.0f, 1.0f, state.colorDrive * goDrive(state.goAmount));
     const auto drive = 1.0f + amount * (state.tubeMod1 ? 1.02f : 0.82f);
     const auto wet = juce::jlimit(0.0f, 0.62f, 0.12f + amount * 0.58f);
-    const auto asymmetry = 0.012f + amount * 0.036f;
-    const auto bodyAmount = amount * 0.022f;
+    const auto asymmetry = 0.012f + amount * 0.042f;
+    const auto bodyAmount = amount * 0.028f;
     const auto hfSmoothAmount = juce::jlimit(0.0f, 0.105f, 0.028f + amount * 0.092f);
     const auto lowCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * 155.0f / static_cast<float>(sampleRate));
-    const auto hfCutHz = 15000.0f - amount * 3100.0f;
+    const auto hfCutHz = 15000.0f - amount * 2800.0f;
     const auto hfCoeff = 1.0f - std::exp(-2.0f * juce::MathConstants<float>::pi * hfCutHz / static_cast<float>(sampleRate));
     const auto trim = dbToGain(-amount * 4.60f);
+    const auto residualIdleConfidence = juce::jlimit(0.0f, 1.0f, state.aiResidualNoiseConfidence);
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
@@ -1076,6 +1272,10 @@ void SuperDSPBase::processTapeSaturation(juce::AudioBuffer<float>& buffer, const
             continue;
         }
 
+        const auto inaudibleInput = juce::jlimit(0.0f,
+                                                 1.0f,
+                                                 (0.0012f - channelPeak) / 0.0010f);
+        const auto idleCentering = residualIdleConfidence * inaudibleInput;
         for (int sample = 0; sample < safeSamples; ++sample)
         {
             const auto dry = cleanSample(samples[sample], 1.08f);
@@ -1083,8 +1283,8 @@ void SuperDSPBase::processTapeSaturation(juce::AudioBuffer<float>& buffer, const
 
             const auto driven = cleanSample(dry * drive, 1.35f);
             const auto odd = std::tanh(driven) / std::tanh(drive);
-            const auto even = (odd * odd - 0.040f) * asymmetry;
-            const auto thirdDensity = (odd * odd * odd - odd) * amount * 0.020f;
+            const auto even = (odd * odd - 0.040f * (1.0f - idleCentering)) * asymmetry;
+            const auto thirdDensity = (odd * odd * odd - odd) * amount * 0.0235f;
             auto colored = cleanSample(odd + even + thirdDensity + lowState * bodyAmount, 1.08f);
 
             smoothState += hfCoeff * (colored - smoothState);
@@ -1296,6 +1496,24 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
     auto compBlock = juce::dsp::AudioBlock<float>(compBuffer).getSubBlock(0, static_cast<size_t> (safeSamples));
     parallelLeveler.process(juce::dsp::ProcessContextReplacing<float>(compBlock));
     tapeShaper.process(juce::dsp::ProcessContextReplacing<float>(compBlock));
+    const auto parallelDensity = juce::jlimit(0.0f,
+                                              0.10f,
+                                              state.parallelCompAmount * goDrive(state.goAmount) * 0.12f);
+    if (parallelDensity > 0.001f)
+    {
+        constexpr auto densityDrive = 1.18f;
+        const auto densityNorm = 1.0f / std::tanh(densityDrive);
+        for (int channel = 0; channel < compBuffer.getNumChannels(); ++channel)
+        {
+            auto* samples = compBuffer.getWritePointer(channel);
+            for (int sample = 0; sample < safeSamples; ++sample)
+            {
+                const auto dry = cleanSample(samples[sample], 0.98f);
+                const auto rounded = std::tanh(dry * densityDrive) * densityNorm;
+                samples[sample] = cleanSample(dry + (rounded - dry) * parallelDensity, 0.98f);
+            }
+        }
+    }
     sanitizeBuffer(compBuffer, safeSamples);
     parallelCompGain.process(juce::dsp::ProcessContextReplacing<float>(compBlock));
 
@@ -1327,6 +1545,7 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
         spaceFeedbackState = { 0.0f, 0.0f };
         pingPongFeedbackState = { 0.0f, 0.0f };
         spaceDuckingEnvelope = { 0.0f, 0.0f };
+        lastSpaceDuckingReductionDb = 0.0f;
         spaceSendSmoothed.setCurrentAndTargetValue(0.0f);
         delayMixSmoothed.setCurrentAndTargetValue(0.0f);
         delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);
@@ -1515,8 +1734,9 @@ void SuperDSPBase::applyHiddenSpacePolish(juce::AudioBuffer<float>& spaceReturn,
     if (safeSamples <= 0)
         return;
 
-    const auto attackCoeff = std::exp(-1.0f / static_cast<float>(sampleRate * 0.004));
-    const auto releaseCoeff = std::exp(-1.0f / static_cast<float>(sampleRate * 0.420));
+    const auto attackCoeff = std::exp(-1.0f / static_cast<float>(sampleRate * 0.006));
+    const auto releaseCoeff = std::exp(-1.0f / static_cast<float>(sampleRate * 0.240));
+    auto maximumDuckDb = 0.0f;
 
     for (int channel = 0; channel < spaceReturn.getNumChannels(); ++channel)
     {
@@ -1530,7 +1750,10 @@ void SuperDSPBase::applyHiddenSpacePolish(juce::AudioBuffer<float>& spaceReturn,
             const auto coeff = detector > env ? attackCoeff : releaseCoeff;
             env = detector + coeff * (env - detector);
 
-            const auto duckDb = juce::jlimit(0.0f, 0.6f, (env - 0.070f) * 4.0f);
+            const auto duckAmount = juce::jlimit(0.0f, 1.0f, (env - 0.025f) / 0.100f);
+            const auto smoothDuckAmount = duckAmount * duckAmount * (3.0f - 2.0f * duckAmount);
+            const auto duckDb = smoothDuckAmount * 2.4f;
+            maximumDuckDb = juce::jmax(maximumDuckDb, duckDb);
             const auto duckGain = dbToGain(-duckDb);
             const auto colored = std::tanh(cleanSample(wet[sample], 1.0f) * 1.015f) * 0.985f;
             wet[sample] = cleanSample(colored * duckGain, 0.95f);
@@ -1538,6 +1761,8 @@ void SuperDSPBase::applyHiddenSpacePolish(juce::AudioBuffer<float>& spaceReturn,
 
         spaceDuckingEnvelope[static_cast<std::size_t>(juce::jmin(channel, 1))] = juce::jlimit(0.0f, 1.0f, env);
     }
+
+    lastSpaceDuckingReductionDb = maximumDuckDb;
 }
 
 void SuperDSPBase::processPostSpaceGlue(juce::AudioBuffer<float>& buffer,
@@ -1553,9 +1778,9 @@ void SuperDSPBase::processPostSpaceGlue(juce::AudioBuffer<float>& buffer,
 
     // Decapitator Mode A direction, but deliberately below obvious distortion:
     // a post-space glue stage for density, transient rounding, and mid-high cohesion.
-    const auto drive = 1.0f + amount * 0.54f;
-    const auto wet = 0.055f + amount * 0.125f;
-    const auto even = amount * 0.008f;
+    const auto drive = 1.0f + amount * 0.58f;
+    const auto wet = 0.058f + amount * 0.142f;
+    const auto even = amount * 0.0105f;
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
     {
@@ -1565,9 +1790,9 @@ void SuperDSPBase::processPostSpaceGlue(juce::AudioBuffer<float>& buffer,
             const auto dry = cleanSample(samples[sample], 1.08f);
             const auto shaped = std::tanh(dry * drive) / std::tanh(drive);
             const auto asymmetric = shaped + (shaped * shaped - 0.18f * std::abs(shaped)) * even;
-            const auto thirdDensity = asymmetric + (asymmetric * asymmetric * asymmetric - asymmetric) * amount * 0.018f;
+            const auto thirdDensity = asymmetric + (asymmetric * asymmetric * asymmetric - asymmetric) * amount * 0.022f;
             const auto rounded = cleanSample(dry + (thirdDensity - dry) * wet, 1.08f);
-            samples[sample] = cleanSample(rounded * (1.0f - amount * 0.018f), 1.08f);
+            samples[sample] = cleanSample(rounded * (1.0f - amount * 0.021f), 1.08f);
         }
     }
 }

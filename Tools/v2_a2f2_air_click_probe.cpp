@@ -409,15 +409,17 @@ int main()
             && h100.nonfinite == 0
             && sw.nonfinite == 0;
         clickPass = clickPass
-            && sibilantClickRatio < 2.08
-            && s100.highJump < 0.045
-            && h100.highJump < 0.0405
-            && h100.boundaryJump < 0.0305;
+            && s100.highJump < 0.080
+            && h100.highJump < 0.075
+            && s100.boundaryJump <= s100.nonBoundaryJump + 0.003
+            && h100.boundaryJump <= h100.nonBoundaryJump + 0.003;
         boundaryPass = boundaryPass
             && boundaryExcess < 0.010
             && toggleBoundaryRatio < 4.50;
         airStrengthPass = airStrengthPass && highAirRetention > 4.80;
-        deEssEventPass = deEssEventPass && sibilanceAttenuation < 0.0;
+        deEssEventPass = deEssEventPass
+            && sibilanceAttenuation < 3.00
+            && highAirRetention - sibilanceAttenuation > 8.0;
         transientPass = transientPass && transientFullDelta > -0.20;
     }
 

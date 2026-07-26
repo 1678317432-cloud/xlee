@@ -93,11 +93,11 @@ bool runSpecialFxStress()
     const std::array<supervox::core::SpecialFxType, 9> modes {
         supervox::core::SpecialFxType::none,
         supervox::core::SpecialFxType::telephone,
-        supervox::core::SpecialFxType::robot,
-        supervox::core::SpecialFxType::electric,
-        supervox::core::SpecialFxType::monster,
-        supervox::core::SpecialFxType::minion,
-        supervox::core::SpecialFxType::funhouse,
+        static_cast<supervox::core::SpecialFxType>(2),
+        static_cast<supervox::core::SpecialFxType>(3),
+        static_cast<supervox::core::SpecialFxType>(4),
+        static_cast<supervox::core::SpecialFxType>(5),
+        static_cast<supervox::core::SpecialFxType>(6),
         static_cast<supervox::core::SpecialFxType>(-7),
         static_cast<supervox::core::SpecialFxType>(99)
     };
@@ -141,11 +141,11 @@ bool runProcessorStress()
     const std::array<supervox::core::SpecialFxType, 7> modes {
         supervox::core::SpecialFxType::none,
         supervox::core::SpecialFxType::telephone,
-        supervox::core::SpecialFxType::robot,
-        supervox::core::SpecialFxType::electric,
-        supervox::core::SpecialFxType::monster,
-        supervox::core::SpecialFxType::minion,
-        supervox::core::SpecialFxType::funhouse
+        static_cast<supervox::core::SpecialFxType>(2),
+        static_cast<supervox::core::SpecialFxType>(3),
+        static_cast<supervox::core::SpecialFxType>(4),
+        static_cast<supervox::core::SpecialFxType>(5),
+        static_cast<supervox::core::SpecialFxType>(6)
     };
 
     const std::array<juce::AudioProcessor::BusesLayout, 3> layouts {
@@ -164,6 +164,7 @@ bool runProcessorStress()
                 SuperVoxAudioProcessor processor;
                 pass = pass && processor.setBusesLayout(layout);
                 processor.prepareToPlay(sampleRate, std::max(1, blockSize));
+                pass = pass && processor.getLatencySamples() == 0;
 
                 auto& apvts = processor.getApvts();
                 setParameter(apvts, supervox::params::INPUT_GAIN_DB, 0.0f);
@@ -188,6 +189,15 @@ bool runProcessorStress()
                 fillBuffer(buffer, sampleRate, blockSize + 77);
                 processor.processBlock(buffer, midi);
                 pass = pass && allFinite(buffer);
+                pass = pass && processor.getLatencySamples() == 0;
+
+                if (blockSize == 16)
+                {
+                    juce::AudioBuffer<float> oversizedBuffer(std::max(1, processor.getTotalNumOutputChannels()), 4096);
+                    fillBuffer(oversizedBuffer, sampleRate, 4096);
+                    processor.processBlock(oversizedBuffer, midi);
+                    pass = pass && allFinite(oversizedBuffer);
+                }
             }
         }
     }
@@ -241,11 +251,12 @@ int main()
         && editorSource.find("modeSelector.onChange = nullptr") != std::string::npos
         && editorSource.find("advancedButton.onClick = nullptr") != std::string::npos;
     const auto modalSafePointerPass = editorSource.find("SafePointer<SuperVoxAudioProcessorEditor>") != std::string::npos;
-    const auto redTextSafePass = editorSource.find("specialPresetLookAndFeelRed()") != std::string::npos
-        && editorSource.find("juce::Colour(235, 75, 75)") != std::string::npos
+    const auto redTextSafePass = editorSource.find("specialPresetLookAndFeelRed()") == std::string::npos
+        && editorSource.find("juce::Colour(235, 75, 75)") == std::string::npos
+        && editorSource.find("PresetUiColorHint::red") == std::string::npos
+        && editorSource.find("juce::Colour::fromRGB(255, 72, 58)") == std::string::npos
         && editorSource.find("SafePresetLookAndFeel::positionComboBoxText") != std::string::npos
         && editorSource.find("SafePresetLookAndFeel::drawPopupMenuItem") != std::string::npos
-        && editorSource.find("findPresetPopupInfo(box.getText())") != std::string::npos
         && editorSource.find("specialPresetRed()") == std::string::npos
         && editorSource.find("updatePresetSelectorTextColourForId") == std::string::npos
         && editorSource.find("presetSelector.setColour(juce::ComboBox::textColourId") == std::string::npos
@@ -254,9 +265,11 @@ int main()
         && editorSource.find("0xffff5b63") == std::string::npos
         && editorSource.find("\xF0\x9F\x94\xB4") == std::string::npos;
     const auto meterClampPass = processorSource.find("const auto meterChannels = juce::jlimit(0, bufferChannels, outputChannels)") != std::string::npos;
-    const auto specialFxClampPass = specialFxSource.find("sanitiseSpecialFxType") != std::string::npos
+    const auto specialFxClampPass = specialFxSource.find("type == core::SpecialFxType::telephone") != std::string::npos
+        && specialFxSource.find("processTelephoneMonoSample") != std::string::npos
+        && specialFxSource.find("processCleanPitchBlock") == std::string::npos
         && realtimeStateSource.find("loadSpecialFxType") != std::string::npos
-        && realtimeStateSource.find("juce::jlimit(0, 6") != std::string::npos;
+        && realtimeStateSource.find("index == static_cast<int>(core::SpecialFxType::telephone)") != std::string::npos;
 
     const auto specialFxStressPass = runSpecialFxStress();
     const auto processorStressPass = runProcessorStress();

@@ -33,8 +33,9 @@ core::SpecialFxType loadSpecialFxType(std::atomic<float>* value, core::SpecialFx
     if (value == nullptr)
         return fallback;
 
-    const auto index = juce::jlimit(0, 6, static_cast<int>(value->load(std::memory_order_relaxed) + 0.5f));
-    return static_cast<core::SpecialFxType>(index);
+    const auto index = static_cast<int>(value->load(std::memory_order_relaxed) + 0.5f);
+    return index == static_cast<int>(core::SpecialFxType::telephone) ? core::SpecialFxType::telephone
+                                                                     : core::SpecialFxType::none;
 }
 }
 
@@ -52,7 +53,11 @@ RealtimeState readRealtimeState(const params::ParameterHandles& h) noexcept
 
     const auto modeIndex = static_cast<int>(loadValue(h.modeSelect, 0.0f) + 0.5f);
     s.mode = modeIndex == 1 ? params::ModeSelect::vocalist : params::ModeSelect::streamer;
-    s.presetIndex = juce::jlimit(0, 11, static_cast<int>(loadValue(h.presetSelect, 0.0f) + 0.5f));
+    const auto storedPresetIndex = static_cast<int>(loadValue(h.presetSelect, 0.0f) + 0.5f);
+    if (s.mode == params::ModeSelect::vocalist)
+        s.presetIndex = juce::jlimit(0, 7, storedPresetIndex);
+    else
+        s.presetIndex = storedPresetIndex >= 0 && storedPresetIndex <= 6 ? storedPresetIndex : 0;
     if (s.mode == params::ModeSelect::vocalist)
         s.aiCleanupProfile = ai::CleanupProfile::natural;
     else if (s.presetIndex == 4)

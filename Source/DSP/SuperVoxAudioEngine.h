@@ -13,7 +13,6 @@ public:
     void prepare(const juce::dsp::ProcessSpec& spec);
     void reset();
     void process(juce::AudioBuffer<float>& buffer, const RealtimeState& state) noexcept;
-    int getAiLatencySamples() const noexcept { return aiFrontend.getLatencySamples(); }
     float getLastAutoGainOffset() const noexcept { return dspBase.getLastAutoGainOffset(); }
     float getLastCompGainReductionDb() const noexcept { return dspBase.getLastCompGainReductionDb(); }
 
