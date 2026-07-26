@@ -1,39 +1,30 @@
-# Super Vox
+# Super Vox v2.003 DSP Freeze
 
-Brand: Super Audio  
-Product definition: AI Live-Streamer Voice Optimizer / AI主播声音优化器  
-Slogan: One Click. Better Voice.
+Super Vox is a real-time vocal processor by Super Audio. This source baseline
+contains the user-approved v2.003 DSP, Streamer and Music workflows, Telephone
+special effect, AU, VST3, and Standalone targets.
 
-Super Vox V1 is designed as a fool-proof voice upgrade for streamers. The first screen is the product: choose one of four broadcaster modes, press `AI Enhance`, and get a clearer, steadier, more professional voice.
+## Frozen Contract
 
-## Day 1 Scope
+- Product name: Super Vox
+- Display version: 2.003
+- Semantic version: 2.0.3
+- Bundle ID: `com.superaudio.supervox`
+- AU manufacturer/subtype: `SuAu` / `SVox`
+- Public APVTS parameter IDs and state compatibility are frozen.
+- Telephone is the only active special effect. Removed legacy effect states
+  safely restore to None.
 
-- JUCE 8 CMake plugin scaffold.
-- Standalone + VST3 + AU targets.
-- Thread-safe APVTS parameter contract for Layer 1.
-- Realtime-safe audio engine skeleton with smooth crossfades.
-- Premium UI scaffold for the `AI Enhance` macro.
-- V1 broadcaster preset set, RNNoise-ready AI frontend hook, and `SuperDSPBase` backend route.
+Future UI work must branch from the annotated tag `v2.003-dsp-freeze` and must
+not change DSP, presets, plugin identity, public parameter IDs, or state format.
 
 ## Build
 
-```bash
-cmake -S super-vox -B super-vox/Builds/Mac -DJUCE_DIR=/absolute/path/to/JUCE -DCMAKE_OSX_ARCHITECTURES=arm64
-cmake --build super-vox/Builds/Mac --config Release
-```
+See `BUILD_REPRODUCE.md`. JUCE 8.0.8 may be supplied with
+`-DJUCE_DIR=/absolute/path/to/JUCE` or placed at `External/JUCE`.
 
-Primary deployment targets:
+## Validation
 
-- macOS AU for Logic Pro on Apple Silicon.
-- macOS VST3 for OBS Studio and other hosts.
-- Windows VST3 once the Windows toolchain is configured.
-
-## Layer 1 Controls
-
-- `AI Enhance`: master one-click voice improvement.
-- `Universal`: default all-purpose broadcaster voice.
-- `Gaming`: more forward and intelligible over game audio.
-- `Live Commerce`: stronger midrange and level control for selling.
-- `Podcast`: warmer and thicker spoken voice.
-- `Low Latency`: direct DSP route for stream safety.
-- `Advanced`: future transition into Layer 2 routing matrix.
+The freeze source includes offline DSP, low-buffer, dynamic-block, lifecycle,
+state, and compatibility probes under `Tools/`. Host results and any untested
+items are recorded in `Docs/SuperVox_v2.003_DSP_Freeze_Report.md`.

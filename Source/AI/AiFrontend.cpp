@@ -446,35 +446,46 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
         if (musicPitchHistorySamples >= correlationSamples + maximumLag)
         {
             const auto historySize = static_cast<int>(musicPitchHistory.size());
-            const auto sampleAtAge = [this, historySize](int age) noexcept
+            std::array<double, 512> pitchWindow {};
+            const auto pitchWindowSamples = correlationSamples + maximumLag;
+            for (int age = 0; age < pitchWindowSamples; ++age)
             {
                 auto index = musicPitchWriteIndex - 1 - age;
                 while (index < 0)
                     index += historySize;
-                return musicPitchHistory[static_cast<std::size_t>(index % historySize)];
-            };
+                pitchWindow[static_cast<std::size_t>(age)]
+                    = static_cast<double>(
+                        musicPitchHistory[static_cast<std::size_t>(index % historySize)]);
+            }
+
+            double meanX = 0.0;
+            for (int index = 0; index < correlationSamples; ++index)
+                meanX += pitchWindow[static_cast<std::size_t>(index)];
+            meanX /= static_cast<double>(correlationSamples);
+
+            std::array<double, 260> centeredX {};
+            double sumXX = 0.0;
+            for (int index = 0; index < correlationSamples; ++index)
+            {
+                const auto x = pitchWindow[static_cast<std::size_t>(index)] - meanX;
+                centeredX[static_cast<std::size_t>(index)] = x;
+                sumXX += x * x;
+            }
 
             for (int lag = minimumLag; lag <= maximumLag; lag += 2)
             {
                 double sumXY = 0.0;
-                double sumXX = 0.0;
                 double sumYY = 0.0;
-                double meanX = 0.0;
                 double meanY = 0.0;
                 for (int index = 0; index < correlationSamples; ++index)
-                {
-                    meanX += sampleAtAge(index);
-                    meanY += sampleAtAge(index + lag);
-                }
-                meanX /= static_cast<double>(correlationSamples);
+                    meanY += pitchWindow[static_cast<std::size_t>(index + lag)];
                 meanY /= static_cast<double>(correlationSamples);
 
                 for (int index = 0; index < correlationSamples; ++index)
                 {
-                    const auto x = static_cast<double>(sampleAtAge(index)) - meanX;
-                    const auto y = static_cast<double>(sampleAtAge(index + lag)) - meanY;
+                    const auto x = centeredX[static_cast<std::size_t>(index)];
+                    const auto y = pitchWindow[static_cast<std::size_t>(index + lag)] - meanY;
                     sumXY += x * y;
-                    sumXX += x * x;
                     sumYY += y * y;
                 }
 

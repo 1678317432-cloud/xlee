@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SuperVox VERSION 0.1.0 LANGUAGES C CXX)
+project(SuperVox VERSION 2.0.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,7 +41,7 @@ juce_add_plugin(SuperVox
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Super Vox needs microphone access to process your live voice in Standalone mode."
-    COPY_PLUGIN_AFTER_BUILD TRUE
+    COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx Tools
 )
 
@@ -1245,28 +1245,6 @@ target_link_libraries(SuperVoxLiveReadyDryOpenProbe
         juce::juce_recommended_warning_flags
 )
 
-add_executable(SuperVoxPresetBugfixSanityProbe
-    Tools/preset_bugfix_sanity_probe.cpp
-)
-
-target_include_directories(SuperVoxPresetBugfixSanityProbe
-    PRIVATE
-        Source
-)
-
-target_compile_definitions(SuperVoxPresetBugfixSanityProbe
-    PRIVATE
-        JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
-)
-
-target_link_libraries(SuperVoxPresetBugfixSanityProbe
-    PRIVATE
-        juce::juce_core
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags
-)
-
 add_executable(SuperVoxWetTailGainProbe
     Tools/wet_tail_gain_probe.cpp
     Source/DSP/SuperDSPBase.cpp
@@ -1360,42 +1338,6 @@ target_link_libraries(SuperVoxV2A1ArchitectureProbe
 
 
 
-add_executable(SuperVoxV2A4C2LogicAuStabilityProbe
-    Tools/v2_a4c2_logic_au_stability_probe.cpp
-    Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
-    Source/Parameters/SuperVoxParameters.cpp
-    Source/AI/AiFrontend.cpp
-    Source/DSP/SmartMicLevel.cpp
-    Source/DSP/SuperDSPBase.cpp
-    Source/DSP/SpecialFxProcessor.cpp
-    Source/DSP/SuperVoxAudioEngine.cpp
-    Source/DSP/RealtimeState.cpp
-)
-
-target_include_directories(SuperVoxV2A4C2LogicAuStabilityProbe
-    PRIVATE
-        Source
-)
-
-target_compile_definitions(SuperVoxV2A4C2LogicAuStabilityProbe
-    PRIVATE
-        JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
-)
-
-target_link_libraries(SuperVoxV2A4C2LogicAuStabilityProbe
-    PRIVATE
-        SuperVoxUiAssets
-        juce::juce_audio_utils
-        juce::juce_audio_formats
-        juce::juce_dsp
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags
-)
-
 
 
 
@@ -1418,9 +1360,14 @@ add_executable(SuperVoxTelephoneOnlySpecialFxProbe
     Tools/v2_telephone_only_special_fx_probe.cpp
 )
 
+target_compile_definitions(SuperVoxTelephoneOnlySpecialFxProbe
+    PRIVATE
+        SUPERVOX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
 
-add_executable(SuperVoxV2A4OFinalStabilityFastOpenProbe
-    Tools/v2_a4o_final_stability_fast_open_probe.cpp
+
+add_executable(SuperVoxV2003CommercialHardeningProbe
+    Tools/v2_003_commercial_hardening_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/UI/SuperVoxChrome.cpp
@@ -1434,18 +1381,19 @@ add_executable(SuperVoxV2A4OFinalStabilityFastOpenProbe
     Source/DSP/RealtimeState.cpp
 )
 
-target_include_directories(SuperVoxV2A4OFinalStabilityFastOpenProbe
+target_include_directories(SuperVoxV2003CommercialHardeningProbe
     PRIVATE
         Source
 )
 
-target_compile_definitions(SuperVoxV2A4OFinalStabilityFastOpenProbe
+target_compile_definitions(SuperVoxV2003CommercialHardeningProbe
     PRIVATE
+        JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
 )
 
-target_link_libraries(SuperVoxV2A4OFinalStabilityFastOpenProbe
+target_link_libraries(SuperVoxV2003CommercialHardeningProbe
     PRIVATE
         SuperVoxUiAssets
         juce::juce_audio_utils

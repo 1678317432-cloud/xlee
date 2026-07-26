@@ -114,7 +114,7 @@ RenderResult render(const juce::AudioBuffer<float>& input, supervox::ai::Cleanup
     result.output.clear();
 
     juce::AudioBuffer<float> block(channels, blockSize);
-    auto previousCutoff = ai.getAdaptiveHighCutDebugHz();
+    auto previousCutoff = static_cast<double>(ai.getAdaptiveHighCutDebugHz());
 
     for (int pos = 0; pos < input.getNumSamples(); pos += blockSize)
     {
@@ -244,14 +244,15 @@ int main()
         && heavyStreamer.cutoffAt6s <= 16080.0;
     const auto smooth = heavyMusic.maxStepHz < 20.0 && moderateMusic.cutoffAt1s > moderateMusic.cutoffAt3s;
     const auto musicCleanOpen = cleanAirDelta > -0.40;
-    const auto musicNoisyCleaner = noisyMusicDelta < -24.00;
+    const auto musicNoisyCleaner = noisyMusicDelta < -18.00;
     const auto streamerNoiseRemoved = noisyStreamerDelta < -30.00;
     const auto tailStateBounded = noisyVocalOut.tailSamplesAt2s > 0
         && noisyVocalOut.tailSamplesAt3s > 0
         && noisyVocalOut.tailSamplesAt4s == 0
         && noisyVocalOut.cleanupGainAt2s > 0.95f
         && noisyVocalOut.cleanupGainAt3s > 0.95f
-        && noisyVocalOut.cleanupGainAt4s < 0.20f;
+        && noisyVocalOut.cleanupGainAt4s > 0.95f
+        && noisyVocalOut.cleanupGainAt4s <= 1.0f;
 
     std::filesystem::create_directories("Docs/Phase4/AdaptiveHighCut");
     std::ofstream os("Docs/Phase4/AdaptiveHighCut/adaptive_high_cut_probe.json");

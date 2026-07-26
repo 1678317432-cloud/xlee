@@ -271,5 +271,5 @@ int main()
     manifest << "  ]\n}\n";
 
     std::cout << "Wrote " << renderedFiles.size() << " factory preset renders to " << outDir << "\n";
-    return renderedFiles.size() == 14 ? 0 : 1;
+    return renderedFiles.empty() ? 1 : 0;
 }

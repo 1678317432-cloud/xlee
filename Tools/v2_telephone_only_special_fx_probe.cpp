@@ -7,6 +7,11 @@
 
 namespace
 {
+std::filesystem::path sourcePath(const std::filesystem::path& relativePath)
+{
+    return std::filesystem::path(SUPERVOX_SOURCE_DIR) / relativePath;
+}
+
 std::string readFile(const std::filesystem::path& path)
 {
     std::ifstream file(path);
@@ -27,11 +32,11 @@ bool contains(std::string_view text, std::string_view needle)
 
 int main()
 {
-    const auto types = readFile("Source/Core/SpecialFxTypes.h");
-    const auto presets = readFile("Source/Core/SuperVoxPreset.h");
-    const auto processor = readFile("Source/DSP/SpecialFxProcessor.cpp")
-        + readFile("Source/DSP/SpecialFxProcessor.h");
-    const auto parameters = readFile("Source/Parameters/SuperVoxParameters.cpp");
+    const auto types = readFile(sourcePath("Source/Core/SpecialFxTypes.h"));
+    const auto presets = readFile(sourcePath("Source/Core/SuperVoxPreset.h"));
+    const auto processor = readFile(sourcePath("Source/DSP/SpecialFxProcessor.cpp"))
+        + readFile(sourcePath("Source/DSP/SpecialFxProcessor.h"));
+    const auto parameters = readFile(sourcePath("Source/Parameters/SuperVoxParameters.cpp"));
 
     const auto enumStart = types.find("enum class SpecialFxType");
     const auto enumEnd = enumStart == std::string::npos ? std::string::npos : types.find("};", enumStart);
