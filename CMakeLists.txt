@@ -59,8 +59,7 @@ target_sources(SuperVox
     PRIVATE
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp
-        Source/UI/SuperVoxChrome.cpp
-        Source/UI/SuperVoxVisualScene.cpp
+        Source/UI/SuperVoxWebViewMotionShutdown.cpp
         Source/Parameters/SuperVoxParameters.cpp
         Source/AI/AiFrontend.cpp
         Source/DSP/SmartMicLevel.cpp
@@ -68,6 +67,37 @@ target_sources(SuperVox
         Source/DSP/SpecialFxProcessor.cpp
         Source/DSP/SuperVoxAudioEngine.cpp
         Source/DSP/RealtimeState.cpp
+)
+
+set(SUPER_VOX_WEBUI_DIST "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/dist")
+if(NOT EXISTS "${SUPER_VOX_WEBUI_DIST}/index.html")
+    message(FATAL_ERROR "WebUI production build is missing. Run pnpm --dir WebUI build before configuring.")
+endif()
+
+set(SUPER_VOX_WEBUI_STAGE "${CMAKE_CURRENT_BINARY_DIR}/supervox_webui_stage")
+set(SUPER_VOX_WEBUI_ARCHIVE "${CMAKE_CURRENT_BINARY_DIR}/SuperVoxWebUI.zip")
+file(REMOVE_RECURSE "${SUPER_VOX_WEBUI_STAGE}")
+file(MAKE_DIRECTORY "${SUPER_VOX_WEBUI_STAGE}/licenses")
+file(COPY "${SUPER_VOX_WEBUI_DIST}/" DESTINATION "${SUPER_VOX_WEBUI_STAGE}")
+configure_file(WebUI/THIRD_PARTY_LICENSES.md
+               "${SUPER_VOX_WEBUI_STAGE}/licenses/THIRD_PARTY_LICENSES.md"
+               COPYONLY)
+configure_file(WebUI/COMPONENTS_USED.md
+               "${SUPER_VOX_WEBUI_STAGE}/licenses/COMPONENTS_USED.md"
+               COPYONLY)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${SUPER_VOX_WEBUI_ARCHIVE}" --format=zip .
+    WORKING_DIRECTORY "${SUPER_VOX_WEBUI_STAGE}"
+    RESULT_VARIABLE SUPER_VOX_WEBUI_ARCHIVE_RESULT
+)
+if(NOT SUPER_VOX_WEBUI_ARCHIVE_RESULT EQUAL 0)
+    message(FATAL_ERROR "Failed to create the embedded SuperVox WebUI archive.")
+endif()
+
+juce_add_binary_data(SuperVoxWebUiData
+    NAMESPACE SuperVoxWebUIData
+    HEADER_NAME SuperVoxWebUIData.h
+    SOURCES "${SUPER_VOX_WEBUI_ARCHIVE}"
 )
 
 file(GLOB_RECURSE SUPER_VOX_UI01_GENERATED_ASSETS CONFIGURE_DEPENDS
@@ -168,15 +198,16 @@ endif()
 
 target_compile_definitions(SuperVox
     PUBLIC
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
 target_link_libraries(SuperVox
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
+        juce::juce_gui_extra
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
@@ -284,8 +315,7 @@ add_executable(SuperVoxLowBufferRealtimeStressProbe
     Tools/low_buffer_realtime_stress_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -302,13 +332,13 @@ target_include_directories(SuperVoxLowBufferRealtimeStressProbe
 
 target_compile_definitions(SuperVoxLowBufferRealtimeStressProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxLowBufferRealtimeStressProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -604,8 +634,7 @@ add_executable(SuperVoxV2A2CAiAutoMuteProbe
     Tools/v2_a2c_ai_auto_mute_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -622,13 +651,13 @@ target_include_directories(SuperVoxV2A2CAiAutoMuteProbe
 
 target_compile_definitions(SuperVoxV2A2CAiAutoMuteProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxV2A2CAiAutoMuteProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -662,8 +691,7 @@ add_executable(SuperVoxV2A2EMusicDeEssMuteUiProbe
     Tools/v2_a2e_music_deess_mute_ui_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -680,13 +708,13 @@ target_include_directories(SuperVoxV2A2EMusicDeEssMuteUiProbe
 
 target_compile_definitions(SuperVoxV2A2EMusicDeEssMuteUiProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxV2A2EMusicDeEssMuteUiProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -977,8 +1005,7 @@ add_executable(SuperVoxChannelRoutingProbe
     Tools/channel_routing_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -995,13 +1022,13 @@ target_include_directories(SuperVoxChannelRoutingProbe
 
 target_compile_definitions(SuperVoxChannelRoutingProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxChannelRoutingProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1012,8 +1039,7 @@ add_executable(SuperVoxRightOnlyInputMusicNoiseProbe
     Tools/right_only_input_music_noise_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1030,13 +1056,13 @@ target_include_directories(SuperVoxRightOnlyInputMusicNoiseProbe
 
 target_compile_definitions(SuperVoxRightOnlyInputMusicNoiseProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxRightOnlyInputMusicNoiseProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1047,8 +1073,7 @@ add_executable(SuperVoxOneSidedMicHoldProbe
     Tools/one_sided_mic_hold_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1065,13 +1090,13 @@ target_include_directories(SuperVoxOneSidedMicHoldProbe
 
 target_compile_definitions(SuperVoxOneSidedMicHoldProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxOneSidedMicHoldProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1082,8 +1107,7 @@ add_executable(SuperVoxUserPresetProbe
     Tools/user_preset_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1100,13 +1124,13 @@ target_include_directories(SuperVoxUserPresetProbe
 
 target_compile_definitions(SuperVoxUserPresetProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxUserPresetProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1117,8 +1141,7 @@ add_executable(SuperVoxZeroLagPresetProbe
     Tools/zero_lag_preset_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1135,13 +1158,13 @@ target_include_directories(SuperVoxZeroLagPresetProbe
 
 target_compile_definitions(SuperVoxZeroLagPresetProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxZeroLagPresetProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1152,8 +1175,7 @@ add_executable(SuperVoxSmartMicLevelProbe
     Tools/smart_mic_level_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1170,13 +1192,13 @@ target_include_directories(SuperVoxSmartMicLevelProbe
 
 target_compile_definitions(SuperVoxSmartMicLevelProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxSmartMicLevelProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1216,8 +1238,7 @@ add_executable(SuperVoxModeStateMemoryProbe
     Tools/mode_state_memory_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1234,13 +1255,13 @@ target_include_directories(SuperVoxModeStateMemoryProbe
 
 target_compile_definitions(SuperVoxModeStateMemoryProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxModeStateMemoryProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1251,8 +1272,7 @@ add_executable(SuperVoxLiveReadyDryOpenProbe
     Tools/live_ready_dry_open_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1269,13 +1289,13 @@ target_include_directories(SuperVoxLiveReadyDryOpenProbe
 
 target_compile_definitions(SuperVoxLiveReadyDryOpenProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxLiveReadyDryOpenProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1338,8 +1358,7 @@ add_executable(SuperVoxV2A1ArchitectureProbe
     Tools/v2_a1_architecture_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1356,13 +1375,13 @@ target_include_directories(SuperVoxV2A1ArchitectureProbe
 
 target_compile_definitions(SuperVoxV2A1ArchitectureProbe
     PRIVATE
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxV2A1ArchitectureProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1407,8 +1426,7 @@ add_executable(SuperVoxV2003CommercialHardeningProbe
     Tools/v2_003_commercial_hardening_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1426,13 +1444,13 @@ target_include_directories(SuperVoxV2003CommercialHardeningProbe
 target_compile_definitions(SuperVoxV2003CommercialHardeningProbe
     PRIVATE
         JUCE_MODAL_LOOPS_PERMITTED=1
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxV2003CommercialHardeningProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
@@ -1443,8 +1461,7 @@ add_executable(SuperVoxUI01LifecycleStressProbe
     Tools/ui01_lifecycle_stress_probe.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
-    Source/UI/SuperVoxChrome.cpp
-    Source/UI/SuperVoxVisualScene.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
     Source/Parameters/SuperVoxParameters.cpp
     Source/AI/AiFrontend.cpp
     Source/DSP/SmartMicLevel.cpp
@@ -1462,13 +1479,13 @@ target_include_directories(SuperVoxUI01LifecycleStressProbe
 target_compile_definitions(SuperVoxUI01LifecycleStressProbe
     PRIVATE
         JUCE_MODAL_LOOPS_PERMITTED=1
-        JUCE_WEB_BROWSER=0
+        JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
 )
 
 target_link_libraries(SuperVoxUI01LifecycleStressProbe
     PRIVATE
-        SuperVoxUiAssets
+        SuperVoxWebUiData
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags

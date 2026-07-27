@@ -5,6 +5,7 @@ export type PresetOption = {
   displayNameCn: string
   displayNameEn: string
   processingMode: ProcessingModeName
+  source?: "factory" | "user"
 }
 
 // Exact visible factory-preset metadata from v2.003-dsp-freeze:Source/Core/SuperVoxPreset.h.

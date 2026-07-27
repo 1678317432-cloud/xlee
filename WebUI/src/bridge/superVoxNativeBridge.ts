@@ -1,0 +1,168 @@
+import type {
+  LanguageName,
+  ModeName,
+  ProcessingModeName,
+} from "../types"
+import type { PresetOption } from "../data/v2003Presets"
+
+type JuceBackend = {
+  addEventListener: (eventId: string, listener: (payload: unknown) => void) => number
+  removeEventListener: (eventId: string, listenerId: number) => void
+  emitEvent: (eventId: string, payload: unknown) => void
+}
+
+type JuceWindow = Window & {
+  __JUCE__?: {
+    backend: JuceBackend
+    initialisationData: {
+      __juce__functions?: string[]
+    }
+  }
+}
+
+export type NativeParameterState = {
+  goAmount: number
+  inputTrim: number
+  outputTrim: number
+  spaceAmount: number
+  muted: boolean
+  language: LanguageName
+  processingMode: ProcessingModeName
+}
+
+export type NativeMeterState = {
+  inputRms: number
+  inputPeak: number
+  outputRms: number
+  outputPeak: number
+  audioLevel: number
+  audioPeak: number
+}
+
+export type NativeUiState = {
+  mode: ModeName
+  theme: "blue" | "gold"
+  selectedPresetId: string
+  presets: Record<ModeName, PresetOption[]>
+  parameters: NativeParameterState
+  edition: "lite" | "standard" | "pro"
+}
+
+type NativeAction =
+  | "power"
+  | "undo"
+  | "redo"
+  | "navigate-next"
+  | "learn-more"
+  | "diagnostic"
+
+const nativeWindow = window as JuceWindow
+let promiseId = 0
+const pending = new Map<
+  number,
+  { resolve: (value: unknown) => void; reject: (reason?: unknown) => void }
+>()
+let completionListenerInstalled = false
+
+function backend() {
+  return nativeWindow.__JUCE__?.backend
+}
+
+function hasNativeFunction(name: string) {
+  return nativeWindow.__JUCE__?.initialisationData.__juce__functions?.includes(name) ?? false
+}
+
+function ensureCompletionListener() {
+  const currentBackend = backend()
+  if (!currentBackend || completionListenerInstalled) return
+
+  currentBackend.addEventListener("__juce__complete", (payload) => {
+    const result = payload as { promiseId?: number; result?: unknown }
+    if (typeof result.promiseId !== "number") return
+    const completion = pending.get(result.promiseId)
+    if (!completion) return
+    pending.delete(result.promiseId)
+    completion.resolve(result.result)
+  })
+  completionListenerInstalled = true
+}
+
+function invokeNative<T>(name: string, ...params: unknown[]): Promise<T | undefined> {
+  const currentBackend = backend()
+  if (!currentBackend || !hasNativeFunction(name)) return Promise.resolve(undefined)
+
+  ensureCompletionListener()
+  const resultId = promiseId++
+  const result = new Promise<T>((resolve, reject) => {
+    pending.set(resultId, {
+      resolve: (value) => resolve(value as T),
+      reject,
+    })
+  })
+  currentBackend.emitEvent("__juce__invoke", { name, params, resultId })
+  return result
+}
+
+function subscribe<T>(eventId: string, listener: (payload: T) => void) {
+  const currentBackend = backend()
+  if (!currentBackend) return () => undefined
+
+  const listenerId = currentBackend.addEventListener(eventId, (payload) =>
+    listener(payload as T),
+  )
+  return () => currentBackend.removeEventListener(eventId, listenerId)
+}
+
+export const superVoxNativeBridge = {
+  get isAvailable() {
+    return Boolean(backend() && hasNativeFunction("supervoxReady"))
+  },
+
+  ready() {
+    return invokeNative<NativeUiState>("supervoxReady")
+  },
+
+  subscribeState(listener: (state: NativeUiState) => void) {
+    return subscribe("supervox-state", listener)
+  },
+
+  subscribeMeters(listener: (meters: NativeMeterState) => void) {
+    return subscribe("supervox-meters", listener)
+  },
+
+  beginGesture(parameterId: string) {
+    void invokeNative("supervoxBeginGesture", parameterId)
+  },
+
+  setParameter(parameterId: string, normalizedValue: number) {
+    void invokeNative(
+      "supervoxSetParameter",
+      parameterId,
+      Math.max(0, Math.min(1, normalizedValue)),
+    )
+  },
+
+  endGesture(parameterId: string) {
+    void invokeNative("supervoxEndGesture", parameterId)
+  },
+
+  switchMode(mode: ModeName) {
+    void invokeNative("supervoxSwitchMode", mode === "music" ? 1 : 0)
+  },
+
+  selectPreset(presetId: string) {
+    void invokeNative("supervoxSelectPreset", presetId)
+  },
+
+  performAction(action: NativeAction, value?: unknown) {
+    return invokeNative<{ supported: boolean; reason?: string }>(
+      "supervoxAction",
+      action,
+      value,
+    )
+  },
+
+  reportDiagnostic(message: string) {
+    void invokeNative("supervoxAction", "diagnostic", message)
+  },
+}

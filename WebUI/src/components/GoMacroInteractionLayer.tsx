@@ -29,23 +29,50 @@ export function GoMacroInteractionLayer({
   label,
   onValueChange,
   onInteractionStateChange,
+  onGestureStart,
+  onGestureEnd,
 }: {
   value: number
   defaultValue: number
   label: string
   onValueChange: (value: number) => void
   onInteractionStateChange: (state: GoMacroInteractionState) => void
+  onGestureStart?: () => void
+  onGestureEnd?: () => void
 }) {
   const layerRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const shiftHeldRef = useRef(false)
   const valueRef = useRef(value)
   const onValueChangeRef = useRef(onValueChange)
+  const gestureActiveRef = useRef(false)
+  const wheelGestureTimerRef = useRef<number | null>(null)
   const [pointerCaptured, setPointerCaptured] = useState(false)
   const [dragging, setDragging] = useState(false)
   const ariaValue = Number(formatPercent(value))
   valueRef.current = value
   onValueChangeRef.current = onValueChange
+
+  function beginGesture() {
+    if (gestureActiveRef.current) return
+    gestureActiveRef.current = true
+    onGestureStart?.()
+  }
+
+  function endGesture() {
+    if (!gestureActiveRef.current) return
+    gestureActiveRef.current = false
+    onGestureEnd?.()
+  }
+
+  function scheduleWheelGestureEnd() {
+    if (wheelGestureTimerRef.current !== null)
+      window.clearTimeout(wheelGestureTimerRef.current)
+    wheelGestureTimerRef.current = window.setTimeout(() => {
+      wheelGestureTimerRef.current = null
+      endGesture()
+    }, 220)
+  }
 
   useEffect(() => {
     const layer = layerRef.current
@@ -58,10 +85,12 @@ export function GoMacroInteractionLayer({
       const delta =
         Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
       if (delta === 0) return
+      beginGesture()
       const step = event.shiftKey || shiftHeldRef.current ? 0.001 : 0.01
       onValueChangeRef.current(
         clampGoValue(valueRef.current - Math.sign(delta) * step),
       )
+      scheduleWheelGestureEnd()
     }
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Shift") shiftHeldRef.current = true
@@ -82,6 +111,9 @@ export function GoMacroInteractionLayer({
       window.removeEventListener("keydown", handleWindowKeyDown)
       window.removeEventListener("keyup", handleWindowKeyUp)
       window.removeEventListener("blur", handleWindowBlur)
+      if (wheelGestureTimerRef.current !== null)
+        window.clearTimeout(wheelGestureTimerRef.current)
+      endGesture()
     }
   }, [])
 
@@ -99,6 +131,7 @@ export function GoMacroInteractionLayer({
     dragRef.current = null
     setPointerCaptured(false)
     setDragging(false)
+    endGesture()
     onInteractionStateChange(event.currentTarget.matches(":hover") ? "hover" : "idle")
   }
 
@@ -108,6 +141,7 @@ export function GoMacroInteractionLayer({
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
+    beginGesture()
     const bounds = event.currentTarget.getBoundingClientRect()
     dragRef.current = {
       pointerId: event.pointerId,
@@ -161,6 +195,7 @@ export function GoMacroInteractionLayer({
     if (nextValue === null) return
 
     event.preventDefault()
+    beginGesture()
     updateValue(nextValue)
   }
 
@@ -191,16 +226,21 @@ export function GoMacroInteractionLayer({
       onKeyDown={handleKeyDown}
       onKeyUp={(event) => {
         if (event.key === "Shift") shiftHeldRef.current = false
+        if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End")
+          endGesture()
       }}
       onDoubleClick={(event) => {
         event.preventDefault()
+        beginGesture()
         updateValue(defaultValue)
+        endGesture()
       }}
       onFocus={() => {
         if (!dragRef.current) onInteractionStateChange("hover")
       }}
       onBlur={() => {
         shiftHeldRef.current = false
+        endGesture()
         if (!dragRef.current) onInteractionStateChange("idle")
       }}
     />

@@ -18,6 +18,8 @@ export function SignatureVisualPlaceholder({
   defaultGoAmount,
   onGoAmountChange,
   onInteractionStateChange,
+  onGoGestureStart,
+  onGoGestureEnd,
 }: {
   state: SignatureVisualState
   waveFlowTuning: WaveFlowTuning
@@ -26,6 +28,8 @@ export function SignatureVisualPlaceholder({
   defaultGoAmount: number
   onGoAmountChange: (value: number) => void
   onInteractionStateChange?: (state: GoMacroInteractionState) => void
+  onGoGestureStart?: () => void
+  onGoGestureEnd?: () => void
 }) {
   const [interactionState, setInteractionState] =
     useState<GoMacroInteractionState>("idle")
@@ -70,6 +74,8 @@ export function SignatureVisualPlaceholder({
         defaultValue={defaultGoAmount}
         label={locale.signature.subtitle}
         onValueChange={onGoAmountChange}
+        onGestureStart={onGoGestureStart}
+        onGestureEnd={onGoGestureEnd}
         onInteractionStateChange={(nextState) => {
           setInteractionState(nextState)
           onInteractionStateChange?.(nextState)

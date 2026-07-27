@@ -1,5 +1,6 @@
 import { Color, Mesh, Program, Renderer, Transform, Triangle, Vec2 } from "ogl"
 import { useEffect, useRef, useState } from "react"
+import { superVoxNativeBridge } from "../../bridge/superVoxNativeBridge"
 import { createWaveFlowGeometry } from "./waveFlowGeometry"
 import {
   waveCoreFragmentShader,
@@ -94,14 +95,23 @@ export function SuperVoxSignatureCanvas({
     let smoothedInteraction = interactionAmountRef.current
     let smoothedTuning = { ...waveFlowTuningRef.current }
 
-    const renderer = new Renderer({
-      alpha: true,
-      antialias: true,
-      depth: false,
-      webgl: 1,
-      dpr: Math.min(window.devicePixelRatio || 1, 1.5),
-      premultipliedAlpha: true,
-    })
+    let renderer: Renderer
+    try {
+      renderer = new Renderer({
+        alpha: true,
+        antialias: true,
+        depth: false,
+        webgl: 1,
+        dpr: Math.min(window.devicePixelRatio || 1, 1.5),
+        premultipliedAlpha: true,
+      })
+    } catch (error) {
+      host.dataset.contextStatus = "unavailable"
+      superVoxNativeBridge.reportDiagnostic(
+        `webgl-context:${error instanceof Error ? error.message : String(error)}`,
+      )
+      return
+    }
     const gl = renderer.gl
     renderer.getExtension("OES_standard_derivatives")
     const canvas = gl.canvas as HTMLCanvasElement
@@ -209,6 +219,19 @@ export function SuperVoxSignatureCanvas({
       depthTest: false,
       depthWrite: false,
     })
+
+    const programs = [
+      ["wave-halo", haloProgram],
+      ["wave-core", coreProgram],
+      ["wave-packet", packetProgram],
+      ["orb", orbProgram],
+    ] as const
+    for (const [name, program] of programs) {
+      if (gl.getProgramParameter(program.program, gl.LINK_STATUS)) continue
+      superVoxNativeBridge.reportDiagnostic(
+        `webgl-program:${name}:${gl.getProgramInfoLog(program.program) || "link-failed"}`,
+      )
+    }
     new Mesh(gl, {
       geometry: new Triangle(gl),
       program: orbProgram,

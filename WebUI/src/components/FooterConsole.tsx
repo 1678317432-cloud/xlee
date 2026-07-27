@@ -27,6 +27,14 @@ type FooterConsoleProps = {
   onOutputChange: (value: number) => void
   onMutedChange: (value: boolean) => void
   onSpaceChange: (value: number) => void
+  onInputGestureStart?: () => void
+  onInputGestureEnd?: () => void
+  onOutputGestureStart?: () => void
+  onOutputGestureEnd?: () => void
+  onMuteGestureStart?: () => void
+  onMuteGestureEnd?: () => void
+  onSpaceGestureStart?: () => void
+  onSpaceGestureEnd?: () => void
   onLearnMore: () => void
 }
 
@@ -50,14 +58,31 @@ function LevelModule({
   settingsLabel,
   value,
   onChange,
+  onGestureStart,
+  onGestureEnd,
 }: {
   copy: LocalizedCopy
   ariaLabel: string
   settingsLabel: string
   value: number
   onChange: (value: number) => void
+  onGestureStart?: () => void
+  onGestureEnd?: () => void
 }) {
   const [isDragging, setIsDragging] = useState(false)
+  const gestureActiveRef = useRef(false)
+
+  function beginGesture() {
+    if (gestureActiveRef.current) return
+    gestureActiveRef.current = true
+    onGestureStart?.()
+  }
+
+  function endGesture() {
+    if (!gestureActiveRef.current) return
+    gestureActiveRef.current = false
+    onGestureEnd?.()
+  }
 
   return (
     <section className="footer-module level-module">
@@ -79,10 +104,31 @@ function LevelModule({
           step={1}
           value={[value]}
           onValueChange={([next]) => onChange(next)}
-          onValueCommit={() => setIsDragging(false)}
-          onPointerDown={() => setIsDragging(true)}
-          onPointerUp={() => setIsDragging(false)}
-          onPointerCancel={() => setIsDragging(false)}
+          onValueCommit={() => {
+            setIsDragging(false)
+            endGesture()
+          }}
+          onPointerDown={() => {
+            beginGesture()
+            setIsDragging(true)
+          }}
+          onPointerUp={() => {
+            setIsDragging(false)
+            endGesture()
+          }}
+          onPointerCancel={() => {
+            setIsDragging(false)
+            endGesture()
+          }}
+          onKeyDown={(event) => {
+            if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End")
+              beginGesture()
+          }}
+          onKeyUp={(event) => {
+            if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End")
+              endGesture()
+          }}
+          onBlur={endGesture}
           aria-label={ariaLabel}
         >
           <Slider.Track className="level-track">
@@ -143,12 +189,16 @@ function SpaceKnob({
   ariaLabel,
   resetTitle,
   onChange,
+  onGestureStart,
+  onGestureEnd,
 }: {
   value: number
   defaultValue: number
   ariaLabel: string
   resetTitle: string
   onChange: (value: number) => void
+  onGestureStart?: () => void
+  onGestureEnd?: () => void
 }) {
   const knobRef = useRef<HTMLButtonElement>(null)
   const dragRef = useRef<SpaceDragState | null>(null)
@@ -160,6 +210,8 @@ function SpaceKnob({
   const displayValueRef = useRef(clampSpaceValue(value))
   const lastDisplayFrameRef = useRef(0)
   const shiftHeldRef = useRef(false)
+  const gestureActiveRef = useRef(false)
+  const wheelGestureTimerRef = useRef<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [displaySpaceValue, setDisplaySpaceValue] = useState(displayValueRef.current)
   const targetSpaceValue = clampSpaceValue(value)
@@ -171,6 +223,27 @@ function SpaceKnob({
   const progressLength = SPACE_ARC_PATH_PERCENT * displaySpaceValue
   valueRef.current = targetSpaceValue
   onChangeRef.current = onChange
+
+  function beginGesture() {
+    if (gestureActiveRef.current) return
+    gestureActiveRef.current = true
+    onGestureStart?.()
+  }
+
+  function endGesture() {
+    if (!gestureActiveRef.current) return
+    gestureActiveRef.current = false
+    onGestureEnd?.()
+  }
+
+  function scheduleWheelGestureEnd() {
+    if (wheelGestureTimerRef.current !== null)
+      window.clearTimeout(wheelGestureTimerRef.current)
+    wheelGestureTimerRef.current = window.setTimeout(() => {
+      wheelGestureTimerRef.current = null
+      endGesture()
+    }, 220)
+  }
 
   useEffect(() => {
     function settleDisplayValue(now: number) {
@@ -219,8 +292,10 @@ function SpaceKnob({
 
       event.preventDefault()
       knob.focus({ preventScroll: true })
+      beginGesture()
       const step = event.shiftKey || shiftHeldRef.current ? 0.001 : 0.01
       onChangeRef.current(clampSpaceValue(valueRef.current - Math.sign(delta) * step))
+      scheduleWheelGestureEnd()
     }
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Shift") shiftHeldRef.current = true
@@ -243,6 +318,9 @@ function SpaceKnob({
       window.removeEventListener("blur", handleWindowBlur)
       if (highlightFrameRef.current !== null) cancelAnimationFrame(highlightFrameRef.current)
       if (displayFrameRef.current !== null) cancelAnimationFrame(displayFrameRef.current)
+      if (wheelGestureTimerRef.current !== null)
+        window.clearTimeout(wheelGestureTimerRef.current)
+      endGesture()
     }
   }, [])
 
@@ -270,6 +348,7 @@ function SpaceKnob({
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
+    beginGesture()
     const bounds = event.currentTarget.getBoundingClientRect()
     const renderedScale = Math.max(0.01, bounds.height / event.currentTarget.offsetHeight)
     dragRef.current = {
@@ -313,6 +392,7 @@ function SpaceKnob({
 
     dragRef.current = null
     setIsDragging(false)
+    endGesture()
   }
 
   function resetHighlight() {
@@ -355,6 +435,7 @@ function SpaceKnob({
     }
 
     event.preventDefault()
+    beginGesture()
     onChange(clampSpaceValue(next))
   }
 
@@ -384,13 +465,22 @@ function SpaceKnob({
       onKeyDown={changeFromKeyboard}
       onKeyUp={(event) => {
         if (event.key === "Shift") shiftHeldRef.current = false
+        if (event.key.startsWith("Arrow")
+            || event.key === "Home"
+            || event.key === "End"
+            || event.key === "PageUp"
+            || event.key === "PageDown")
+          endGesture()
       }}
       onBlur={() => {
         shiftHeldRef.current = false
+        endGesture()
       }}
       onDoubleClick={(event) => {
         event.preventDefault()
+        beginGesture()
         onChange(clampSpaceValue(defaultValue))
+        endGesture()
       }}
       title={resetTitle}
     >
@@ -533,6 +623,14 @@ export function FooterConsole({
   onOutputChange,
   onMutedChange,
   onSpaceChange,
+  onInputGestureStart,
+  onInputGestureEnd,
+  onOutputGestureStart,
+  onOutputGestureEnd,
+  onMuteGestureStart,
+  onMuteGestureEnd,
+  onSpaceGestureStart,
+  onSpaceGestureEnd,
   onLearnMore,
 }: FooterConsoleProps) {
   const spacePercent = Math.round(state.spaceValue * 100)
@@ -555,6 +653,8 @@ export function FooterConsole({
         settingsLabel={locale.aria.inputSettings}
         value={state.input}
         onChange={onInputChange}
+        onGestureStart={onInputGestureStart}
+        onGestureEnd={onInputGestureEnd}
       />
       <LevelModule
         copy={locale.footer.output}
@@ -562,6 +662,8 @@ export function FooterConsole({
         settingsLabel={locale.aria.outputSettings}
         value={state.output}
         onChange={onOutputChange}
+        onGestureStart={onOutputGestureStart}
+        onGestureEnd={onOutputGestureEnd}
       />
 
       <section className="footer-module mute-module" data-muted={state.muted ? "true" : "false"}>
@@ -578,7 +680,11 @@ export function FooterConsole({
             <span>{state.muted ? locale.footer.on : locale.footer.off}</span>
             <Switch.Root
               checked={state.muted}
-              onCheckedChange={onMutedChange}
+              onCheckedChange={(next) => {
+                onMuteGestureStart?.()
+                onMutedChange(next)
+                onMuteGestureEnd?.()
+              }}
               className="mute-switch"
               aria-label={locale.aria.mute}
             >
@@ -600,6 +706,8 @@ export function FooterConsole({
               ariaLabel={locale.aria.space}
               resetTitle={locale.aria.spaceReset}
               onChange={onSpaceChange}
+              onGestureStart={onSpaceGestureStart}
+              onGestureEnd={onSpaceGestureEnd}
             />
             <span className="space-value">{spacePercent}%</span>
           </div>

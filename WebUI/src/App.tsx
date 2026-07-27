@@ -17,6 +17,11 @@ import {
   type WaveFlowVariant,
 } from "./components/signature/signatureState"
 import { TopControlStrip } from "./components/TopControlStrip"
+import {
+  superVoxNativeBridge,
+  type NativeMeterState,
+  type NativeUiState,
+} from "./bridge/superVoxNativeBridge"
 import { findPreset, v2003PresetOptions } from "./data/v2003Presets"
 import { v2003ParameterDefaults } from "./data/v2003Parameters"
 import { getLocale } from "./i18n"
@@ -167,6 +172,7 @@ function initialState(theme: ThemeName): Stage1State {
 export function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<Stage1State>(() => initialState(initialTheme()))
+  const [runtimePresetOptions, setRuntimePresetOptions] = useState(v2003PresetOptions)
   const theme = state.theme
   const undoHistory = useRef<Stage1State[]>([])
   const redoHistory = useRef<Stage1State[]>([])
@@ -189,7 +195,7 @@ export function App() {
   const clean = search.get("clean") === "1"
   const locale = getLocale(state.language)
   const activeModeState = state.modeStates[state.mode]
-  const presetOptions = v2003PresetOptions[state.mode]
+  const presetOptions = runtimePresetOptions[state.mode]
   const productLearnMoreUrl = (import.meta.env.VITE_SUPERVOX_PRODUCT_LEARN_MORE_URL ?? "").trim()
   const signatureVisualState = useMemo(
     () => ({
@@ -242,6 +248,57 @@ export function App() {
     const observer = new ResizeObserver(update)
     observer.observe(viewport)
     return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!superVoxNativeBridge.isAvailable) return
+
+    const applyNativeState = (nativeState: NativeUiState) => {
+      setRuntimePresetOptions(nativeState.presets)
+      setState((current) => {
+        const mode = nativeState.mode
+        const selectedPreset =
+          nativeState.presets[mode].find(
+            (preset) => preset.id === nativeState.selectedPresetId,
+          ) ?? nativeState.presets[mode][0]
+        const modeStates = {
+          ...current.modeStates,
+          [mode]: {
+            selectedPresetId: selectedPreset?.id ?? current.modeStates[mode].selectedPresetId,
+            processingMode: nativeState.parameters.processingMode,
+          },
+        }
+
+        return {
+          ...current,
+          mode,
+          theme: nativeState.theme,
+          modeStates,
+          language: nativeState.parameters.language,
+          muted: nativeState.parameters.muted,
+          input: nativeState.parameters.inputTrim * 100,
+          output: nativeState.parameters.outputTrim * 100,
+          goValue: nativeState.parameters.goAmount,
+          spaceValue: nativeState.parameters.spaceAmount,
+          edition: nativeState.edition,
+        }
+      })
+    }
+    const applyMeters = (meters: NativeMeterState) => {
+      setSignatureAudioLevel(clampSignatureValue(meters.audioLevel))
+      setSignatureAudioPeak(clampSignatureValue(meters.audioPeak))
+    }
+
+    const unsubscribeState = superVoxNativeBridge.subscribeState(applyNativeState)
+    const unsubscribeMeters = superVoxNativeBridge.subscribeMeters(applyMeters)
+    void superVoxNativeBridge.ready().then((nativeState) => {
+      if (nativeState) applyNativeState(nativeState)
+    })
+
+    return () => {
+      unsubscribeState()
+      unsubscribeMeters()
+    }
   }, [])
 
   useEffect(() => {
@@ -298,13 +355,20 @@ export function App() {
     setState((current) =>
       current.goValue === normalized ? current : { ...current, goValue: normalized },
     )
+    superVoxNativeBridge.setParameter("GO_AMOUNT", normalized)
   }
 
   function onPowerToggle() {
-    updateState({ power: !state.power })
+    const nextPower = !state.power
+    updateState({ power: nextPower })
+    void superVoxNativeBridge.performAction("power", nextPower)
   }
 
   function onUndo() {
+    if (superVoxNativeBridge.isAvailable) {
+      void superVoxNativeBridge.performAction("undo")
+      return
+    }
     setState((current) => {
       const previous = undoHistory.current.pop()
       if (!previous) return current
@@ -314,6 +378,10 @@ export function App() {
   }
 
   function onRedo() {
+    if (superVoxNativeBridge.isAvailable) {
+      void superVoxNativeBridge.performAction("redo")
+      return
+    }
     setState((current) => {
       const next = redoHistory.current.pop()
       if (!next) return current
@@ -335,10 +403,11 @@ export function App() {
   function changeMode(mode: ModeName) {
     const nextTheme = mode === "music" ? "gold" : "blue"
     updateState({ mode, theme: nextTheme })
+    superVoxNativeBridge.switchMode(mode)
   }
 
   function changePreset(selectedPresetId: string) {
-    const preset = findPreset(state.mode, selectedPresetId)
+    const preset = presetOptions.find((option) => option.id === selectedPresetId)
     if (!preset) return
 
     updateState({
@@ -350,6 +419,7 @@ export function App() {
         },
       },
     })
+    superVoxNativeBridge.selectPreset(selectedPresetId)
   }
 
   function changeProcessingMode(processingMode: ProcessingModeName) {
@@ -362,14 +432,27 @@ export function App() {
         },
       },
     })
+    superVoxNativeBridge.beginGesture("BEAST_MODE")
+    superVoxNativeBridge.setParameter(
+      "BEAST_MODE",
+      processingMode === "low-latency" ? 1 : 0,
+    )
+    superVoxNativeBridge.endGesture("BEAST_MODE")
   }
 
   function changeLanguage(language: LanguageName) {
     setLearnMoreUnavailable(false)
     updateState({ language })
+    superVoxNativeBridge.beginGesture("LANGUAGE_CN")
+    superVoxNativeBridge.setParameter("LANGUAGE_CN", language === "cn" ? 1 : 0)
+    superVoxNativeBridge.endGesture("LANGUAGE_CN")
   }
 
   function onLearnMore() {
+    if (superVoxNativeBridge.isAvailable) {
+      void superVoxNativeBridge.performAction("learn-more")
+      return
+    }
     if (!productLearnMoreUrl) {
       setLearnMoreUnavailable(true)
       return
@@ -454,7 +537,9 @@ export function App() {
               onPresetChange={changePreset}
               onProcessingModeChange={changeProcessingMode}
               onLanguageChange={changeLanguage}
-              onNavigateNext={() => undefined}
+              onNavigateNext={() => {
+                void superVoxNativeBridge.performAction("navigate-next")
+              }}
             />
 
             <SignatureVisualPlaceholder
@@ -465,6 +550,8 @@ export function App() {
               defaultGoAmount={v2003ParameterDefaults.goAmount}
               onGoAmountChange={changeGoValue}
               onInteractionStateChange={setGoInteractionState}
+              onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
+              onGoGestureEnd={() => superVoxNativeBridge.endGesture("GO_AMOUNT")}
             />
             <ModeCard theme={theme} locale={locale} language={state.language} />
             <FooterConsole
@@ -473,10 +560,30 @@ export function App() {
               locale={locale}
               learnMoreUnavailable={learnMoreUnavailable}
               productLearnMoreUrl={productLearnMoreUrl}
-              onInputChange={(input) => updateState({ input })}
-              onOutputChange={(output) => updateState({ output })}
-              onMutedChange={(muted) => updateState({ muted })}
-              onSpaceChange={(spaceValue) => updateState({ spaceValue })}
+              onInputChange={(input) => {
+                updateState({ input })
+                superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)
+              }}
+              onOutputChange={(output) => {
+                updateState({ output })
+                superVoxNativeBridge.setParameter("OUTPUT_GAIN_DB", output / 100)
+              }}
+              onMutedChange={(muted) => {
+                updateState({ muted })
+                superVoxNativeBridge.setParameter("GLOBAL_INPUT_MUTE", muted ? 1 : 0)
+              }}
+              onSpaceChange={(spaceValue) => {
+                updateState({ spaceValue })
+                superVoxNativeBridge.setParameter("SPACE_AMOUNT", spaceValue)
+              }}
+              onInputGestureStart={() => superVoxNativeBridge.beginGesture("INPUT_GAIN_DB")}
+              onInputGestureEnd={() => superVoxNativeBridge.endGesture("INPUT_GAIN_DB")}
+              onOutputGestureStart={() => superVoxNativeBridge.beginGesture("OUTPUT_GAIN_DB")}
+              onOutputGestureEnd={() => superVoxNativeBridge.endGesture("OUTPUT_GAIN_DB")}
+              onMuteGestureStart={() => superVoxNativeBridge.beginGesture("GLOBAL_INPUT_MUTE")}
+              onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
+              onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
+              onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
               onLearnMore={onLearnMore}
             />
 
