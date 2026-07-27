@@ -1,0 +1,85 @@
+import { useState } from "react"
+import type { LocaleDictionary } from "../i18n"
+import {
+  GoMacroInteractionLayer,
+  type GoMacroInteractionState,
+} from "./GoMacroInteractionLayer"
+import { SuperVoxSignatureCanvas } from "./signature/SuperVoxSignatureCanvas"
+import type {
+  SignatureVisualState,
+  WaveFlowTuning,
+} from "./signature/signatureState"
+
+export function SignatureVisualPlaceholder({
+  state,
+  waveFlowTuning,
+  crossSectionVisible,
+  locale,
+  defaultGoAmount,
+  onGoAmountChange,
+  onInteractionStateChange,
+}: {
+  state: SignatureVisualState
+  waveFlowTuning: WaveFlowTuning
+  crossSectionVisible: boolean
+  locale: LocaleDictionary
+  defaultGoAmount: number
+  onGoAmountChange: (value: number) => void
+  onInteractionStateChange?: (state: GoMacroInteractionState) => void
+}) {
+  const [interactionState, setInteractionState] =
+    useState<GoMacroInteractionState>("idle")
+  const normalizedGo = Math.max(0, Math.min(1, state.goAmount))
+  const percentValue = Math.round(normalizedGo * 1000) / 10
+  const percent = Number.isInteger(percentValue)
+    ? percentValue.toFixed(0)
+    : percentValue.toFixed(1)
+  const interactionAmount =
+    interactionState === "active" ? 1 : interactionState === "hover" ? 0.55 : 0
+
+  return (
+    <section
+      className="signature-zone"
+      aria-label="GO signature visual placeholder"
+      data-go-interaction-state={interactionState}
+    >
+      <SuperVoxSignatureCanvas
+        state={state}
+        waveFlowTuning={waveFlowTuning}
+        interactionAmount={interactionAmount}
+      />
+      {crossSectionVisible && (
+        <aside className="crystal-cross-section" data-crystal-cross-section="true">
+          <span>CORE / HALO CROSS-SECTION</span>
+          <svg viewBox="0 0 420 154" role="img" aria-label="Filament core and halo cross-section">
+            <line x1="24" y1="126" x2="396" y2="126" className="cross-section-axis" />
+            <path
+              d="M24 126 C102 126 136 116 166 86 C187 65 194 42 210 42 C226 42 233 65 254 86 C284 116 318 126 396 126"
+              className="cross-section-halo"
+            />
+            <path
+              d="M24 126 C168 126 191 124 204 58 C207 41 208 20 210 10 C212 20 213 41 216 58 C229 124 252 126 396 126"
+              className="cross-section-core"
+            />
+            <text x="210" y="148" textAnchor="middle">black gap · controlled halo · crisp core</text>
+          </svg>
+        </aside>
+      )}
+      <GoMacroInteractionLayer
+        value={normalizedGo}
+        defaultValue={defaultGoAmount}
+        label={locale.signature.subtitle}
+        onValueChange={onGoAmountChange}
+        onInteractionStateChange={(nextState) => {
+          setInteractionState(nextState)
+          onInteractionStateChange?.(nextState)
+        }}
+      />
+      <div className="signature-copy">
+        <div className="signature-title">{locale.signature.title}</div>
+        <div className="signature-subtitle">{locale.signature.subtitle}</div>
+        <div className="signature-value">{percent}%</div>
+      </div>
+    </section>
+  )
+}

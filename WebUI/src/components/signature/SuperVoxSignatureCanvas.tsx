@@ -1,0 +1,417 @@
+import { Color, Mesh, Program, Renderer, Transform, Triangle, Vec2 } from "ogl"
+import { useEffect, useRef, useState } from "react"
+import { createWaveFlowGeometry } from "./waveFlowGeometry"
+import {
+  waveCoreFragmentShader,
+  waveFlowVertexShader,
+  waveHaloFragmentShader,
+  wavePacketFragmentShader,
+} from "./waveFlowShaders"
+import { signatureFragmentShader, signatureVertexShader } from "./signatureShaders"
+import {
+  clampSignatureValue,
+  envelopeStep,
+  type SignatureVisualState,
+  type WaveFlowTuning,
+} from "./signatureState"
+import { signatureThemes } from "./signatureTheme"
+
+type SignatureRuntime = {
+  wake: () => void
+}
+
+function valueNoise(time: number) {
+  const index = Math.floor(time)
+  const fraction = time - index
+  const smoothFraction = fraction * fraction * (3 - 2 * fraction)
+  const hash = (value: number) => {
+    const noise = Math.sin(value * 127.1 + 311.7) * 43758.5453123
+    return (noise - Math.floor(noise)) * 2 - 1
+  }
+  return hash(index) + (hash(index + 1) - hash(index)) * smoothFraction
+}
+
+function ambientIdleNoise(time: number) {
+  const primary = valueNoise(time / 11.7)
+  const secondary = valueNoise(time / 23.9 + 17.3)
+  return Math.max(0, Math.min(1, 0.5 + primary * 0.32 + secondary * 0.18))
+}
+
+function smoothstep(edge0: number, edge1: number, value: number) {
+  const normalized = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
+  return normalized * normalized * (3 - 2 * normalized)
+}
+
+export function SuperVoxSignatureCanvas({
+  state,
+  waveFlowTuning,
+  interactionAmount,
+}: {
+  state: SignatureVisualState
+  waveFlowTuning: WaveFlowTuning
+  interactionAmount: number
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const stateRef = useRef(state)
+  const waveFlowTuningRef = useRef(waveFlowTuning)
+  const interactionAmountRef = useRef(interactionAmount)
+  const runtimeRef = useRef<SignatureRuntime | null>(null)
+  const [contextGeneration, setContextGeneration] = useState(0)
+
+  useEffect(() => {
+    stateRef.current = state
+    runtimeRef.current?.wake()
+  }, [state])
+
+  useEffect(() => {
+    waveFlowTuningRef.current = waveFlowTuning
+    runtimeRef.current?.wake()
+  }, [waveFlowTuning])
+
+  useEffect(() => {
+    interactionAmountRef.current = interactionAmount
+    runtimeRef.current?.wake()
+  }, [interactionAmount])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const host: HTMLDivElement = container
+
+    const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let reducedMotion = reducedMotionQuery.matches
+    let contextLost = false
+    let intersecting = true
+    let frameId = 0
+    let running = false
+    let lastFrameTime = performance.now()
+    let elapsedTime = 0
+    let flowElapsedTime = 0
+    let smoothedGo = clampSignatureValue(stateRef.current.goAmount)
+    let smoothedAudio = 0
+    let smoothedPeak = 0
+    let smoothedPower = stateRef.current.powerOn ? 1 : 0
+    let smoothedInteraction = interactionAmountRef.current
+    let smoothedTuning = { ...waveFlowTuningRef.current }
+
+    const renderer = new Renderer({
+      alpha: true,
+      antialias: true,
+      depth: false,
+      webgl: 1,
+      dpr: Math.min(window.devicePixelRatio || 1, 1.5),
+      premultipliedAlpha: true,
+    })
+    const gl = renderer.gl
+    renderer.getExtension("OES_standard_derivatives")
+    const canvas = gl.canvas as HTMLCanvasElement
+    canvas.className = "signature-canvas"
+    canvas.dataset.signatureCanvas = "true"
+    canvas.dataset.contextStatus = "ready"
+    canvas.dataset.reducedMotion = reducedMotion ? "true" : "false"
+    canvas.dataset.drawPasses = "4"
+    canvas.dataset.webglContexts = "1"
+    canvas.dataset.flowAlgorithm = "wave-filament-premium"
+    canvas.setAttribute("aria-hidden", "true")
+    gl.clearColor(0, 0, 0, 0)
+    host.appendChild(canvas)
+
+    const initialTheme = signatureThemes[stateRef.current.theme]
+    const sharedFlowUniforms = {
+      uCssResolution: { value: new Vec2(1, 1) },
+      uThemeColor: { value: new Color(...initialTheme.primary) },
+      uSecondaryColor: { value: new Color(...initialTheme.secondary) },
+      uHighlightColor: { value: new Color(...initialTheme.highlight) },
+      uTime: { value: 0 },
+      uReactiveEnergy: { value: 0 },
+      uGoAmount: { value: smoothedGo },
+      uAudioPeak: { value: 0 },
+      uPower: { value: smoothedPower },
+      uMuted: { value: stateRef.current.muted ? 1 : 0 },
+      uFilamentCount: { value: smoothedTuning.filamentCount },
+      uHeroWidth: { value: smoothedTuning.heroWidth },
+      uSecondaryWidth: { value: smoothedTuning.secondaryWidth },
+      uHaloRadius: { value: smoothedTuning.haloRadius },
+      uFlowSpeed: { value: smoothedTuning.flowSpeed },
+      uHaloOpacity: { value: smoothedTuning.haloOpacity },
+      uPacketCount: { value: smoothedTuning.packetCount },
+      uPacketSpeed: { value: smoothedTuning.packetSpeed },
+      uCoreHaloRatio: { value: smoothedTuning.coreHaloRatio },
+    }
+    const flowGeometry = createWaveFlowGeometry(gl)
+    const root = new Transform()
+    const haloProgram = new Program(gl, {
+      vertex: waveFlowVertexShader,
+      fragment: waveHaloFragmentShader,
+      uniforms: { ...sharedFlowUniforms, uPass: { value: 1 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      cullFace: null,
+    })
+    const coreProgram = new Program(gl, {
+      vertex: waveFlowVertexShader,
+      fragment: waveCoreFragmentShader,
+      uniforms: { ...sharedFlowUniforms, uPass: { value: 0 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      cullFace: null,
+    })
+    const packetProgram = new Program(gl, {
+      vertex: waveFlowVertexShader,
+      fragment: wavePacketFragmentShader,
+      uniforms: { ...sharedFlowUniforms, uPass: { value: 2 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      cullFace: null,
+    })
+    new Mesh(gl, {
+      geometry: flowGeometry.geometry,
+      program: haloProgram,
+      renderOrder: 10,
+      frustumCulled: false,
+    }).setParent(root)
+    new Mesh(gl, {
+      geometry: flowGeometry.geometry,
+      program: coreProgram,
+      renderOrder: 20,
+      frustumCulled: false,
+    }).setParent(root)
+    new Mesh(gl, {
+      geometry: flowGeometry.geometry,
+      program: packetProgram,
+      renderOrder: 30,
+      frustumCulled: false,
+    }).setParent(root)
+
+    const orbUniforms = {
+      uTime: { value: 0 },
+      uResolution: { value: new Vec2(1, 1) },
+      uThemeColor: sharedFlowUniforms.uThemeColor,
+      uSecondaryColor: sharedFlowUniforms.uSecondaryColor,
+      uHighlightColor: sharedFlowUniforms.uHighlightColor,
+      uGoAmount: sharedFlowUniforms.uGoAmount,
+      uAudioLevel: { value: 0 },
+      uAudioPeak: sharedFlowUniforms.uAudioPeak,
+      uOrbRotation: { value: 0.28 },
+      uOrbFlow: { value: 0.2 },
+      uGlow: { value: initialTheme.idleGlow },
+      uPower: sharedFlowUniforms.uPower,
+      uReducedMotion: { value: reducedMotion ? 1 : 0 },
+    }
+    const orbProgram = new Program(gl, {
+      vertex: signatureVertexShader,
+      fragment: signatureFragmentShader,
+      uniforms: orbUniforms,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    })
+    new Mesh(gl, {
+      geometry: new Triangle(gl),
+      program: orbProgram,
+      renderOrder: 40,
+      frustumCulled: false,
+    }).setParent(root)
+
+    function resize() {
+      const width = Math.max(1, host.clientWidth)
+      const height = Math.max(1, host.clientHeight)
+      const requestedDpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      const longestSide = Math.max(width, height) * requestedDpr
+      const dpr = longestSide > 2880 ? (requestedDpr * 2880) / longestSide : requestedDpr
+      renderer.dpr = dpr
+      renderer.setSize(width, height)
+      canvas.style.width = `${width}px`
+      canvas.style.height = `${height}px`
+      sharedFlowUniforms.uCssResolution.value.set(width, height)
+      orbUniforms.uResolution.value.set(gl.canvas.width, gl.canvas.height)
+      canvas.dataset.dpr = dpr.toFixed(2)
+    }
+
+    function shouldAnimate() {
+      return !contextLost && intersecting && !document.hidden
+    }
+
+    function stop() {
+      if (frameId) cancelAnimationFrame(frameId)
+      frameId = 0
+      running = false
+      canvas.dataset.animating = "false"
+    }
+
+    function renderFrame(now: number) {
+      if (!shouldAnimate()) {
+        stop()
+        return
+      }
+
+      const deltaSeconds = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000))
+      lastFrameTime = now
+      const target = stateRef.current
+      const targetPower = target.powerOn ? 1 : 0
+      const targetAudio = target.powerOn && !target.muted ? clampSignatureValue(target.audioLevel) : 0
+      const targetPeak = target.powerOn && !target.muted ? clampSignatureValue(target.audioPeak) : 0
+
+      smoothedGo = envelopeStep(smoothedGo, clampSignatureValue(target.goAmount), deltaSeconds, 0.18)
+      smoothedAudio = envelopeStep(
+        smoothedAudio,
+        targetAudio,
+        deltaSeconds,
+        targetAudio > smoothedAudio ? 0.046 : 0.3,
+      )
+      smoothedPeak = envelopeStep(
+        smoothedPeak,
+        targetPeak,
+        deltaSeconds,
+        targetPeak > smoothedPeak ? 0.022 : 0.38,
+      )
+      smoothedPower = envelopeStep(
+        smoothedPower,
+        targetPower,
+        deltaSeconds,
+        targetPower > smoothedPower ? 0.11 : 0.46,
+      )
+      const targetInteraction = clampSignatureValue(interactionAmountRef.current)
+      smoothedInteraction = envelopeStep(
+        smoothedInteraction,
+        targetInteraction,
+        deltaSeconds,
+        targetInteraction > smoothedInteraction ? 0.08 : 0.2,
+      )
+      const tuningTarget = waveFlowTuningRef.current
+      ;(Object.keys(smoothedTuning) as (keyof WaveFlowTuning)[]).forEach((key) => {
+        smoothedTuning[key] = envelopeStep(
+          smoothedTuning[key],
+          tuningTarget[key],
+          deltaSeconds,
+          0.22,
+        )
+      })
+
+      const motionScale = reducedMotion ? 0.48 : 1
+      const orbFlowSpeed = (0.24 + smoothedGo * 0.18 + smoothedAudio * 0.5) * motionScale
+      const reactiveEnergy = smoothstep(0.035, 0.22, smoothedAudio)
+      const idleFlow = 0.11 + smoothedTuning.flowSpeed * 0.05
+      const reactiveFlow = reactiveEnergy * (0.21 + smoothedTuning.flowSpeed * 0.16)
+      elapsedTime += deltaSeconds * (0.34 + orbFlowSpeed)
+      flowElapsedTime += deltaSeconds * (idleFlow + reactiveFlow) * motionScale
+      const idleBreath = ambientIdleNoise(elapsedTime)
+      const theme = signatureThemes[target.theme]
+
+      sharedFlowUniforms.uThemeColor.value.set(...theme.primary)
+      sharedFlowUniforms.uSecondaryColor.value.set(...theme.secondary)
+      sharedFlowUniforms.uHighlightColor.value.set(...theme.highlight)
+      sharedFlowUniforms.uTime.value = flowElapsedTime
+      sharedFlowUniforms.uReactiveEnergy.value = reactiveEnergy
+      sharedFlowUniforms.uGoAmount.value = clampSignatureValue(
+        smoothedGo + smoothedInteraction * 0.025,
+      )
+      sharedFlowUniforms.uAudioPeak.value = smoothedPeak
+      sharedFlowUniforms.uPower.value = smoothedPower
+      sharedFlowUniforms.uMuted.value = target.muted ? 1 : 0
+      sharedFlowUniforms.uFilamentCount.value = smoothedTuning.filamentCount
+      sharedFlowUniforms.uHeroWidth.value = smoothedTuning.heroWidth
+      sharedFlowUniforms.uSecondaryWidth.value = smoothedTuning.secondaryWidth
+      sharedFlowUniforms.uHaloRadius.value = smoothedTuning.haloRadius
+      sharedFlowUniforms.uFlowSpeed.value = smoothedTuning.flowSpeed
+      sharedFlowUniforms.uHaloOpacity.value = smoothedTuning.haloOpacity
+      sharedFlowUniforms.uPacketCount.value = smoothedTuning.packetCount
+      sharedFlowUniforms.uPacketSpeed.value = smoothedTuning.packetSpeed
+      sharedFlowUniforms.uCoreHaloRatio.value = smoothedTuning.coreHaloRatio
+      flowGeometry.update(flowElapsedTime, smoothedTuning, reactiveEnergy)
+
+      orbUniforms.uTime.value = elapsedTime
+      orbUniforms.uAudioLevel.value = smoothedAudio
+      orbUniforms.uOrbRotation.value = (0.21 + smoothedGo * 0.1 + smoothedAudio * 0.16) * motionScale
+      orbUniforms.uOrbFlow.value = (0.16 + smoothedGo * 0.12 + smoothedAudio * 0.28) * motionScale
+      orbUniforms.uGlow.value =
+        theme.idleGlow
+        + smoothedGo * 0.24
+        + smoothedAudio * 0.34
+        + smoothedPeak * 0.18
+        + smoothedInteraction * 0.1
+      orbUniforms.uReducedMotion.value = reducedMotion ? 1 : 0
+
+      canvas.dataset.activeFilaments = Math.round(
+        3 + reactiveEnergy * (smoothedTuning.filamentCount - 3),
+      ).toString()
+      canvas.dataset.coreHaloRatio = smoothedTuning.coreHaloRatio.toFixed(2)
+      canvas.dataset.ambientIdle = reactiveEnergy < 0.01 && target.powerOn ? "true" : "false"
+      renderer.render({ scene: root })
+
+      if (!target.powerOn && smoothedPower < 0.003) {
+        stop()
+        return
+      }
+      frameId = requestAnimationFrame(renderFrame)
+    }
+
+    function wake() {
+      if (running || !shouldAnimate()) return
+      running = true
+      lastFrameTime = performance.now()
+      canvas.dataset.animating = "true"
+      frameId = requestAnimationFrame(renderFrame)
+    }
+
+    runtimeRef.current = { wake }
+
+    const resizeObserver = new ResizeObserver(resize)
+    resizeObserver.observe(host)
+    const intersectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        intersecting = entry.isIntersecting
+        if (intersecting) wake()
+        else stop()
+      },
+      { threshold: 0 },
+    )
+    intersectionObserver.observe(host)
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) stop()
+      else wake()
+    }
+    const handleReducedMotionChange = (event: MediaQueryListEvent) => {
+      reducedMotion = event.matches
+      canvas.dataset.reducedMotion = reducedMotion ? "true" : "false"
+      wake()
+    }
+    const handleContextLost = (event: Event) => {
+      event.preventDefault()
+      contextLost = true
+      canvas.dataset.contextStatus = "lost"
+      stop()
+    }
+    const handleContextRestored = () => {
+      canvas.dataset.contextStatus = "restoring"
+      setContextGeneration((generation) => generation + 1)
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    reducedMotionQuery.addEventListener("change", handleReducedMotionChange)
+    canvas.addEventListener("webglcontextlost", handleContextLost)
+    canvas.addEventListener("webglcontextrestored", handleContextRestored)
+    resize()
+    wake()
+
+    return () => {
+      runtimeRef.current = null
+      stop()
+      resizeObserver.disconnect()
+      intersectionObserver.disconnect()
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      reducedMotionQuery.removeEventListener("change", handleReducedMotionChange)
+      canvas.removeEventListener("webglcontextlost", handleContextLost)
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored)
+      flowGeometry.geometry.remove()
+      if (host.contains(canvas)) host.removeChild(canvas)
+      gl.getExtension("WEBGL_lose_context")?.loseContext()
+    }
+  }, [contextGeneration])
+
+  return <div className="signature-canvas-host" ref={containerRef} />
+}

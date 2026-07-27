@@ -1,0 +1,33 @@
+import type { ComponentType, MouseEventHandler } from "react"
+import { motion } from "motion/react"
+
+type IconButtonProps = {
+  label: string
+  icon: ComponentType<{ size?: number; strokeWidth?: number }>
+  size?: "power" | "square" | "round"
+  active?: boolean
+  onClick?: MouseEventHandler<HTMLButtonElement>
+}
+
+export function IconButton({
+  label,
+  icon: Icon,
+  size = "square",
+  active = false,
+  onClick,
+}: IconButtonProps) {
+  return (
+    <motion.button
+      type="button"
+      className={`icon-button icon-button--${size} ${active ? "is-active" : ""}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      whileHover={{ scale: 1.025 }}
+      whileTap={{ scale: 0.965 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <Icon size={size === "power" ? 56 : size === "round" ? 42 : 38} strokeWidth={1.6} />
+    </motion.button>
+  )
+}

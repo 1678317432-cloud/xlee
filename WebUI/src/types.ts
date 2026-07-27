@@ -1,0 +1,24 @@
+export type ThemeName = "blue" | "gold"
+export type LanguageName = "cn" | "en"
+export type EditionName = "lite" | "standard" | "pro"
+export type ModeName = "streamer" | "music"
+export type ProcessingModeName = "ai-enhance" | "low-latency"
+
+export type ModeUiState = {
+  selectedPresetId: string
+  processingMode: ProcessingModeName
+}
+
+export type Stage1State = {
+  theme: ThemeName
+  mode: ModeName
+  modeStates: Record<ModeName, ModeUiState>
+  language: LanguageName
+  power: boolean
+  muted: boolean
+  input: number
+  output: number
+  goValue: number
+  spaceValue: number
+  edition: EditionName
+}

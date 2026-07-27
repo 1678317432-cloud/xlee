@@ -29,3 +29,7 @@ work_*.log
 # Generated validation output
 Docs/V2/Measurements/
 Tests/**/Validation_Logs/
+
+# Independent Web UI playground
+WebUI/node_modules/
+WebUI/dist/

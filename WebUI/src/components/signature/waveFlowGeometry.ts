@@ -1,0 +1,276 @@
+import { Geometry, type OGLRenderingContext } from "ogl"
+import type { WaveFlowTuning } from "./signatureState"
+
+export const WAVE_FLOW_FILAMENTS_PER_SIDE = 18
+const CURVE_SAMPLES = 48
+const VERTICES_PER_SEGMENT = 6
+const TAU = Math.PI * 2
+
+type Point = { x: number; y: number }
+
+type FilamentDescriptor = {
+  side: -1 | 1
+  role: 0 | 1 | 2
+  order: number
+  bundle: 0 | 1 | 2
+  offset: number
+  seed: number
+}
+
+type WaveFlowGeometryData = {
+  geometry: Geometry
+  update: (time: number, tuning: WaveFlowTuning, audioEnergy: number) => void
+}
+
+const BUNDLE_OFFSETS = [-0.082, 0.002, 0.09]
+const BUNDLE_PHASES = [-0.62, 0.18, 0.92]
+const FILAMENT_OFFSETS = [-0.041, -0.017, 0.019, 0.044]
+const BACKGROUND_OFFSETS = [-0.064, 0.058, -0.052]
+
+function fract(value: number) {
+  return value - Math.floor(value)
+}
+
+function hash2(x: number, y: number) {
+  return fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123) * 2 - 1
+}
+
+function smooth(value: number) {
+  return value * value * (3 - 2 * value)
+}
+
+function smoothstep(edge0: number, edge1: number, value: number) {
+  const normalized = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
+  return smooth(normalized)
+}
+
+function valueNoise2(x: number, y: number) {
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  const fx = smooth(x - ix)
+  const fy = smooth(y - iy)
+  const a = hash2(ix, iy)
+  const b = hash2(ix + 1, iy)
+  const c = hash2(ix, iy + 1)
+  const d = hash2(ix + 1, iy + 1)
+  const top = a + (b - a) * fx
+  const bottom = c + (d - c) * fx
+  return top + (bottom - top) * fy
+}
+
+function descriptors() {
+  const result: FilamentDescriptor[] = []
+  for (const side of [-1, 1] as const) {
+    let order = 0
+    for (let bundle = 0; bundle < 3; bundle += 1) {
+      result.push({
+        side,
+        role: 0,
+        order,
+        bundle: bundle as 0 | 1 | 2,
+        offset: 0,
+        seed: side * 7.31 + bundle * 3.17,
+      })
+      order += 1
+    }
+    for (let bundle = 0; bundle < 3; bundle += 1) {
+      FILAMENT_OFFSETS.forEach((offset, localIndex) => {
+        result.push({
+          side,
+          role: 1,
+          order,
+          bundle: bundle as 0 | 1 | 2,
+          offset,
+          seed: side * 11.23 + bundle * 4.73 + localIndex * 1.91,
+        })
+        order += 1
+      })
+    }
+    for (let bundle = 0; bundle < 3; bundle += 1) {
+      result.push({
+        side,
+        role: 2,
+        order,
+        bundle: bundle as 0 | 1 | 2,
+        offset: BACKGROUND_OFFSETS[bundle],
+        seed: side * 13.71 + bundle * 5.47,
+      })
+      order += 1
+    }
+  }
+  return result
+}
+
+function curveForFilament(
+  descriptor: FilamentDescriptor,
+  time: number,
+  tuning: WaveFlowTuning,
+  audioEnergy: number,
+) {
+  const { side, role, bundle, offset, seed } = descriptor
+  const points: Point[] = []
+  const sidePhase = side < 0 ? 0.34 : -0.21
+  const idleAmplitude = 0.034
+  const activeAmplitude = 0.068 * audioEnergy
+  const macroAmplitude = (idleAmplitude + activeAmplitude) * tuning.macroAmplitude
+  const macroCycles = 0.68 + tuning.waveFrequency * 0.28
+  const driftPhase = time * (0.58 + tuning.flowSpeed * 0.14)
+  const microSpeed = 0.92 + tuning.flowSpeed * 0.38
+
+  for (let index = 0; index < CURVE_SAMPLES; index += 1) {
+    const along = index / (CURVE_SAMPLES - 1)
+    const gather = smoothstep(0.015, 0.48, along)
+    const endEase = 1 - smoothstep(0.74, 1, along) * 0.28
+    const waveEnvelope = Math.pow(Math.max(0, Math.sin(Math.PI * along)), 0.72)
+    const middleBody = 0.66 + waveEnvelope * 0.54
+    const macroPhase =
+      along * TAU * macroCycles -
+      driftPhase +
+      BUNDLE_PHASES[bundle] +
+      sidePhase
+    const macroWave = Math.sin(macroPhase) * macroAmplitude * waveEnvelope
+    const slowerContour =
+      Math.sin(along * Math.PI * 1.14 - driftPhase * 0.43 + bundle * 1.37 - side * 0.18) *
+      macroAmplitude *
+      0.28 *
+      waveEnvelope
+    const spatialNoise = valueNoise2(
+      along * 1.46 + bundle * 2.17 + side * 0.31,
+      time * 0.055 + seed * 0.023,
+    )
+    const contourDrift = spatialNoise * macroAmplitude * 0.12 * waveEnvelope
+    const routeOffset =
+      BUNDLE_OFFSETS[bundle] *
+      tuning.bundleSpread *
+      gather *
+      middleBody *
+      endEase
+    const localSpread = offset * tuning.bundleSpread * gather * middleBody * endEase
+    const microRoleScale = role === 0 ? 0.16 : role === 1 ? 1 : 0.58
+    const microWave =
+      Math.sin(
+        along * TAU * (1.62 + tuning.waveFrequency * 0.36 + fract(seed) * 0.22) -
+          time * microSpeed +
+          seed,
+      ) *
+      (0.006 + audioEnergy * 0.006) *
+      tuning.microAmplitude *
+      microRoleScale *
+      waveEnvelope
+    const strandDrift =
+      valueNoise2(along * 2.2 + seed * 0.07, time * 0.09 + bundle) *
+      0.0045 *
+      tuning.microAmplitude *
+      microRoleScale *
+      waveEnvelope
+    const asymmetry = side < 0 ? -0.008 : 0.011
+    const x = (0.164 + along * 0.908) * side
+    const y =
+      macroWave +
+      slowerContour +
+      contourDrift +
+      routeOffset +
+      localSpread +
+      microWave +
+      strandDrift +
+      asymmetry * (0.35 + gather * 0.65)
+    points.push({ x, y })
+  }
+  return points
+}
+
+function writeVertex(
+  positions: Float32Array,
+  normals: Float32Array,
+  edges: Float32Array,
+  alongs: Float32Array,
+  metadata: Float32Array,
+  vertexIndex: number,
+  point: Point,
+  normal: Point,
+  edge: number,
+  along: number,
+  descriptor: FilamentDescriptor,
+) {
+  positions[vertexIndex * 2] = point.x
+  positions[vertexIndex * 2 + 1] = point.y
+  normals[vertexIndex * 2] = normal.x
+  normals[vertexIndex * 2 + 1] = normal.y
+  edges[vertexIndex] = edge
+  alongs[vertexIndex] = along
+  metadata[vertexIndex * 4] = descriptor.role
+  metadata[vertexIndex * 4 + 1] = descriptor.order
+  metadata[vertexIndex * 4 + 2] = descriptor.side
+  metadata[vertexIndex * 4 + 3] = descriptor.seed
+}
+
+export function createWaveFlowGeometry(gl: OGLRenderingContext): WaveFlowGeometryData {
+  const filamentDescriptors = descriptors()
+  const segmentCount = filamentDescriptors.length * (CURVE_SAMPLES - 1)
+  const vertexCount = segmentCount * VERTICES_PER_SEGMENT
+  const positions = new Float32Array(vertexCount * 2)
+  const normals = new Float32Array(vertexCount * 2)
+  const edges = new Float32Array(vertexCount)
+  const alongs = new Float32Array(vertexCount)
+  const metadata = new Float32Array(vertexCount * 4)
+
+  const geometry = new Geometry(gl, {
+    position: { size: 2, data: positions, usage: gl.DYNAMIC_DRAW },
+    normal: { size: 2, data: normals, usage: gl.DYNAMIC_DRAW },
+    edge: { size: 1, data: edges },
+    along: { size: 1, data: alongs },
+    metadata: { size: 4, data: metadata },
+  })
+  let staticAttributesUploaded = false
+
+  const update = (time: number, tuning: WaveFlowTuning, audioEnergy: number) => {
+    let vertexIndex = 0
+    filamentDescriptors.forEach((descriptor) => {
+      const points = curveForFilament(descriptor, time, tuning, audioEnergy)
+      for (let segment = 0; segment < CURVE_SAMPLES - 1; segment += 1) {
+        const current = points[segment]
+        const next = points[segment + 1]
+        const tangentX = next.x - current.x
+        const tangentY = next.y - current.y
+        const tangentLength = Math.hypot(tangentX, tangentY) || 1
+        const normal = { x: -tangentY / tangentLength, y: tangentX / tangentLength }
+        const along0 = segment / (CURVE_SAMPLES - 1)
+        const along1 = (segment + 1) / (CURVE_SAMPLES - 1)
+        const vertices = [
+          [current, -1, along0],
+          [current, 1, along0],
+          [next, -1, along1],
+          [next, -1, along1],
+          [current, 1, along0],
+          [next, 1, along1],
+        ] as const
+        vertices.forEach(([point, edge, along]) => {
+          writeVertex(
+            positions,
+            normals,
+            edges,
+            alongs,
+            metadata,
+            vertexIndex,
+            point,
+            normal,
+            edge,
+            along,
+            descriptor,
+          )
+          vertexIndex += 1
+        })
+      }
+    })
+    geometry.attributes.position.needsUpdate = true
+    geometry.attributes.normal.needsUpdate = true
+    if (!staticAttributesUploaded) {
+      geometry.attributes.edge.needsUpdate = true
+      geometry.attributes.along.needsUpdate = true
+      geometry.attributes.metadata.needsUpdate = true
+      staticAttributesUploaded = true
+    }
+  }
+
+  return { geometry, update }
+}
