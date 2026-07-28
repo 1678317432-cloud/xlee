@@ -5,7 +5,6 @@
  * Changes: removed Tailwind/cn dependency and exposed a SuperVox-specific class.
  */
 import type { CSSProperties } from "react"
-import { motion, type MotionStyle, type Transition } from "motion/react"
 
 export type BorderBeamProps = {
   size?: number
@@ -13,7 +12,7 @@ export type BorderBeamProps = {
   delay?: number
   colorFrom?: string
   colorTo?: string
-  transition?: Transition
+  transition?: unknown
   reverse?: boolean
   initialOffset?: number
   borderWidth?: number
@@ -27,7 +26,6 @@ export function BorderBeam({
   duration = 9,
   colorFrom = "var(--accent-hot)",
   colorTo = "var(--accent-soft)",
-  transition,
   reverse = false,
   initialOffset = 0,
   borderWidth = 1,
@@ -38,31 +36,22 @@ export function BorderBeam({
     <div
       aria-hidden="true"
       className={`border-beam-mask ${className}`}
-      style={{ "--border-beam-width": `${borderWidth}px` } as CSSProperties}
+      data-reverse={reverse ? "true" : "false"}
+      style={{
+        "--border-beam-width": `${borderWidth}px`,
+        "--border-beam-duration": `${duration}s`,
+        "--border-beam-delay": `${-delay}s`,
+        "--border-beam-start": `${initialOffset * 3.6}deg`,
+      } as CSSProperties}
     >
-      <motion.div
+      <div
         className="border-beam-light"
-        style={
-          {
-            width: size,
-            "--beam-from": colorFrom,
-            "--beam-to": colorTo,
-            ...style,
-          } as MotionStyle
-        }
-        initial={{ offsetDistance: `${initialOffset}%` }}
-        animate={{
-          offsetDistance: reverse
-            ? [`${100 - initialOffset}%`, `${-initialOffset}%`]
-            : [`${initialOffset}%`, `${100 + initialOffset}%`],
-        }}
-        transition={{
-          repeat: Infinity,
-          ease: "linear",
-          duration,
-          delay: -delay,
-          ...transition,
-        }}
+        style={{
+          "--beam-from": colorFrom,
+          "--beam-to": colorTo,
+          "--beam-size": `${size}px`,
+          ...style,
+        } as CSSProperties}
       />
     </div>
   )

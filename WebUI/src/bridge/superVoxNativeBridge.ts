@@ -51,6 +51,8 @@ export type NativePresetActionResult = {
   canOverwrite?: boolean
   savedName?: string
   presetId?: string
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 export type NativeUiState = {
@@ -64,6 +66,9 @@ export type NativeUiState = {
     spaceAmount: number
   }
   powerOn: boolean
+  powerSupported: boolean
+  canUndo: boolean
+  canRedo: boolean
   edition: "lite" | "standard" | "pro"
 }
 
@@ -198,7 +203,7 @@ export const superVoxNativeBridge = {
   },
 
   performAction(action: NativeAction, value?: unknown) {
-    return invokeNative<{ supported: boolean; reason?: string }>(
+    return invokeNative<NativePresetActionResult>(
       "supervoxAction",
       action,
       value,

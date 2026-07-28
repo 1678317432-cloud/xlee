@@ -41,8 +41,8 @@
       "lowLatency": { "primary": "Low Latency", "secondary": "" }
     },
     "language": {
-      "cn": "中文",
-      "en": "EN"
+      "cn": "Chinese",
+      "en": "English"
     }
   },
   "presetMenu": {

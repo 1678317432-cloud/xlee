@@ -33,3 +33,14 @@ export type Stage1State = {
   spaceValue: number
   edition: EditionName
 }
+
+export type UiLightingState = {
+  theme: ThemeName
+  orbEnergy: number
+  audioLevel: number
+  audioPeak: number
+  goAmount: number
+  interactionBoost: number
+  powerOn: boolean
+  muted: boolean
+}

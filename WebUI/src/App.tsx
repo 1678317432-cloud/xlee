@@ -32,6 +32,7 @@ import type {
   ProcessingModeName,
   Stage1State,
   ThemeName,
+  UiLightingState,
 } from "./types"
 
 const DESIGN_WIDTH = 1920
@@ -47,13 +48,13 @@ const WAVE_TUNING_CONTROLS: {
   step: number
 }[] = [
   { key: "filamentCount", min: 12, max: 18, step: 1 },
-  { key: "heroWidth", min: 2, max: 3.2, step: 0.05 },
+  { key: "heroWidth", min: 2, max: 3.6, step: 0.05 },
   { key: "secondaryWidth", min: 0.8, max: 1.8, step: 0.05 },
   { key: "bundleSpread", min: 0.65, max: 1.35, step: 0.01 },
-  { key: "macroAmplitude", min: 0.6, max: 1.55, step: 0.01 },
+  { key: "macroAmplitude", min: 0.6, max: 1.8, step: 0.01 },
   { key: "microAmplitude", min: 0.35, max: 1.2, step: 0.01 },
-  { key: "waveFrequency", min: 0.7, max: 1.35, step: 0.01 },
-  { key: "flowSpeed", min: 0.45, max: 1.45, step: 0.01 },
+  { key: "waveFrequency", min: 0.7, max: 1.45, step: 0.01 },
+  { key: "flowSpeed", min: 0.45, max: 1.55, step: 0.01 },
   { key: "haloRadius", min: 3, max: 6, step: 0.1 },
   { key: "haloOpacity", min: 0.05, max: 0.14, step: 0.002 },
   { key: "packetCount", min: 1, max: 8, step: 1 },
@@ -138,6 +139,7 @@ function initialState(theme: ThemeName): Stage1State {
 
 export function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const productPanelRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<Stage1State>(() => initialState(initialTheme()))
   const [runtimePresetOptions, setRuntimePresetOptions] =
     useState<Record<ModeName, PresetOption[]>>(emptyPresetOptions)
@@ -158,8 +160,11 @@ export function App() {
     spaceAmount: 0,
   })
   const theme = state.theme
-  const undoHistory = useRef<Stage1State[]>([])
-  const redoHistory = useRef<Stage1State[]>([])
+  const [nativeCommands, setNativeCommands] = useState({
+    powerSupported: !superVoxNativeBridge.isAvailable,
+    canUndo: false,
+    canRedo: false,
+  })
   const [scale, setScale] = useState(1)
   const search = useMemo(() => new URLSearchParams(window.location.search), [])
   const [overlayVisible, setOverlayVisible] = useState(search.get("overlay") === "1")
@@ -167,6 +172,8 @@ export function App() {
   const [signatureAudioLevel, setSignatureAudioLevel] = useState(initialSignatureAudioLevel)
   const [signatureAudioPeak, setSignatureAudioPeak] = useState(0)
   const [goInteractionState, setGoInteractionState] =
+    useState<GoMacroInteractionState>("idle")
+  const [spaceInteractionState, setSpaceInteractionState] =
     useState<GoMacroInteractionState>("idle")
   const [waveFlowVariant, setWaveFlowVariant] =
     useState<WaveFlowVariant>(initialWaveFlowVariant)
@@ -181,6 +188,7 @@ export function App() {
   const activeModeState = state.modeStates[state.mode]
   const presetOptions = runtimePresetOptions[state.mode]
   const productLearnMoreUrl = (import.meta.env.VITE_SUPERVOX_PRODUCT_LEARN_MORE_URL ?? "").trim()
+  const verificationBuildId = (import.meta.env.VITE_SUPERVOX_VERIFY_ID ?? "").trim()
   const signatureVisualState = useMemo(
     () => ({
       theme,
@@ -199,8 +207,11 @@ export function App() {
       theme,
     ],
   )
-  const interactionLightBoost =
+  const goLightBoost =
     goInteractionState === "active" ? 0.055 : goInteractionState === "hover" ? 0.026 : 0
+  const spaceLightBoost =
+    spaceInteractionState === "active" ? 0.026 : spaceInteractionState === "hover" ? 0.012 : 0
+  const interactionLightBoost = goLightBoost + spaceLightBoost
   const orbLightIntensity = state.power
     ? 0.048 + state.goValue * 0.038 + interactionLightBoost
     : 0
@@ -210,6 +221,52 @@ export function App() {
     "--orb-light-x": "50%",
     "--orb-light-y": "52%",
   } as CSSProperties
+  const lightingState = useMemo<UiLightingState>(() => ({
+    theme,
+    orbEnergy: orbLightIntensity,
+    audioLevel: signatureAudioLevel,
+    audioPeak: signatureAudioPeak,
+    goAmount: state.goValue,
+    interactionBoost: interactionLightBoost,
+    powerOn: state.power,
+    muted: state.muted,
+  }), [
+    interactionLightBoost,
+    orbLightIntensity,
+    signatureAudioLevel,
+    signatureAudioPeak,
+    state.goValue,
+    state.muted,
+    state.power,
+    theme,
+  ])
+  const lightingStateRef = useRef(lightingState)
+  lightingStateRef.current = lightingState
+
+  function applyVisualEnvelope(audioLevel: number, audioPeak: number) {
+    const panel = productPanelRef.current
+    if (!panel) return
+    const source = lightingStateRef.current
+    const mutedScale = source.muted ? 0.82 : 1
+    const next: UiLightingState = {
+      ...source,
+      audioLevel,
+      audioPeak,
+      orbEnergy: source.powerOn
+        ? (0.046
+          + source.goAmount * 0.036
+          + audioLevel * 0.084
+          + audioPeak * 0.048
+          + source.interactionBoost) * mutedScale
+        : 0,
+    }
+    lightingStateRef.current = next
+    panel.style.setProperty("--orb-light-intensity", next.orbEnergy.toFixed(4))
+    panel.style.setProperty("--audio-light-level", next.audioLevel.toFixed(4))
+    panel.style.setProperty("--audio-light-peak", next.audioPeak.toFixed(4))
+    panel.dataset.audioLightingLevel = next.audioLevel.toFixed(3)
+    panel.dataset.audioLightingPeak = next.audioPeak.toFixed(3)
+  }
 
   function applyWaveFlowVariant(variant: WaveFlowVariant) {
     setWaveFlowVariant(variant)
@@ -223,6 +280,11 @@ export function App() {
   function applyNativeState(nativeState: NativeUiState) {
     setRuntimePresetOptions(nativeState.presets)
     setParameterDefaults(nativeState.parameterDefaults)
+    setNativeCommands({
+      powerSupported: nativeState.powerSupported,
+      canUndo: nativeState.canUndo,
+      canRedo: nativeState.canRedo,
+    })
     setState((current) => {
       const mode = nativeState.mode
       const selectedPreset =
@@ -342,8 +404,6 @@ export function App() {
     setState((current) => {
       const next = { ...current, ...patch }
       if (JSON.stringify(next) === JSON.stringify(current)) return current
-      undoHistory.current = [...undoHistory.current.slice(-31), current]
-      redoHistory.current = []
       return next
     })
   }
@@ -358,6 +418,7 @@ export function App() {
 
   function onPowerToggle() {
     if (superVoxNativeBridge.isAvailable) {
+      if (!nativeCommands.powerSupported) return
       void superVoxNativeBridge.performAction("power", !state.power)
       return
     }
@@ -367,33 +428,27 @@ export function App() {
 
   function onUndo() {
     if (superVoxNativeBridge.isAvailable) {
-      void superVoxNativeBridge.performAction("undo")
+      if (!nativeCommands.canUndo) return
+      void superVoxNativeBridge.performAction("undo").then(async () => {
+        const nativeState = await superVoxNativeBridge.ready()
+        if (nativeState) applyNativeState(nativeState)
+      })
       return
     }
-    setState((current) => {
-      const previous = undoHistory.current.pop()
-      if (!previous) return current
-      redoHistory.current.push(current)
-      return previous
-    })
   }
 
   function onRedo() {
     if (superVoxNativeBridge.isAvailable) {
-      void superVoxNativeBridge.performAction("redo")
+      if (!nativeCommands.canRedo) return
+      void superVoxNativeBridge.performAction("redo").then(async () => {
+        const nativeState = await superVoxNativeBridge.ready()
+        if (nativeState) applyNativeState(nativeState)
+      })
       return
     }
-    setState((current) => {
-      const next = redoHistory.current.pop()
-      if (!next) return current
-      undoHistory.current.push(current)
-      return next
-    })
   }
 
   function changeTheme(nextTheme: ThemeName) {
-    undoHistory.current = []
-    redoHistory.current = []
     setState((current) => ({
       ...current,
       theme: nextTheme,
@@ -535,8 +590,12 @@ export function App() {
           }}
         >
           <div
+            ref={productPanelRef}
             className="product-panel"
             data-go-interaction-state={goInteractionState}
+            data-lighting-theme={lightingState.theme}
+            data-lighting-power={lightingState.powerOn ? "on" : "off"}
+            data-lighting-muted={lightingState.muted ? "true" : "false"}
             style={productPanelLightingStyle}
           >
             <BorderBeam
@@ -545,6 +604,7 @@ export function App() {
               duration={14}
               delay={0.8}
               initialOffset={7}
+              borderWidth={1.25}
             />
             <header className="brand-header">
               <div className="brand-kicker">{locale.brand.kicker}</div>
@@ -558,10 +618,21 @@ export function App() {
                 icon={Power}
                 size="power"
                 active={state.power}
+                disabled={superVoxNativeBridge.isAvailable && !nativeCommands.powerSupported}
                 onClick={onPowerToggle}
               />
-              <IconButton label={locale.aria.undo} icon={Undo2} onClick={onUndo} />
-              <IconButton label={locale.aria.redo} icon={Redo2} onClick={onRedo} />
+              <IconButton
+                label={locale.aria.undo}
+                icon={Undo2}
+                disabled={!nativeCommands.canUndo}
+                onClick={onUndo}
+              />
+              <IconButton
+                label={locale.aria.redo}
+                icon={Redo2}
+                disabled={!nativeCommands.canRedo}
+                onClick={onRedo}
+              />
             </div>
 
             <TopControlStrip
@@ -590,6 +661,7 @@ export function App() {
               defaultGoAmount={parameterDefaults.goAmount}
               onGoAmountChange={changeGoValue}
               onInteractionStateChange={setGoInteractionState}
+              onVisualEnvelopeChange={applyVisualEnvelope}
               onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
               onGoGestureEnd={() => superVoxNativeBridge.endGesture("GO_AMOUNT")}
             />
@@ -626,9 +698,15 @@ export function App() {
               onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
               onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
               onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
+              onSpaceInteractionChange={setSpaceInteractionState}
               onLearnMore={onLearnMore}
             />
 
+            {verificationBuildId && (
+              <div className="verification-build-badge" aria-label="UI verification build">
+                UI1 Verify {verificationBuildId}
+              </div>
+            )}
           </div>
           <ReferenceOverlay
             theme={theme}

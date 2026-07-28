@@ -4,9 +4,52 @@
 #include "UI/SuperVoxVisualScene.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace
 {
+class UiCommandSnapshotAction final : public juce::UndoableAction
+{
+public:
+    UiCommandSnapshotAction(SuperVoxAudioProcessor& owner,
+                            juce::MemoryBlock beforeState,
+                            juce::MemoryBlock afterState)
+        : processor(owner),
+          before(std::move(beforeState)),
+          after(std::move(afterState))
+    {
+    }
+
+    bool perform() override
+    {
+        processor.restoreUiCommandState(after);
+        return true;
+    }
+
+    bool undo() override
+    {
+        processor.restoreUiCommandState(before);
+        return true;
+    }
+
+    int getSizeInUnits() override
+    {
+        return juce::jmax(1, static_cast<int>((before.getSize() + after.getSize()) / 1024));
+    }
+
+private:
+    SuperVoxAudioProcessor& processor;
+    juce::MemoryBlock before;
+    juce::MemoryBlock after;
+};
+
+bool memoryBlocksMatch(const juce::MemoryBlock& first, const juce::MemoryBlock& second)
+{
+    return first.getSize() == second.getSize()
+        && (first.getSize() == 0
+            || std::memcmp(first.getData(), second.getData(), first.getSize()) == 0);
+}
+
 void setFloatParameter(juce::AudioProcessorValueTreeState& apvts, const char* parameterId, float plainValue)
 {
     if (auto* parameter = apvts.getParameter(parameterId))
@@ -228,6 +271,10 @@ SuperVoxAudioProcessor::SuperVoxAudioProcessor()
     : AudioProcessor(BusesProperties()
           .withInput("Input", juce::AudioChannelSet::stereo(), true)
           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      // This ID hashes to VST3's historic 'byps' parameter ID, so exposing the
+      // processor-owned bypass does not invalidate existing host bypass lanes.
+      hostBypassParameter(std::make_unique<juce::AudioParameterBool>(
+          juce::ParameterID { "MCzakz_", 1 }, "Bypass", false)),
       apvts(*this, nullptr, "PARAMETERS", supervox::params::createParameterLayout()),
       parameterHandles(supervox::params::getParameterHandles(apvts))
 {
@@ -255,12 +302,16 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     inputGainSmoothed.reset(safeSampleRate, 0.020);
     outputGainSmoothed.reset(safeSampleRate, 0.020);
     globalInputMuteSmoothed.reset(safeSampleRate, 0.006);
+    powerWetSmoothed.reset(safeSampleRate, 0.015);
     const auto inputGainDb = loadCachedParameter(parameterHandles.inputGainDb);
     const auto outputGainDb = loadCachedParameter(parameterHandles.outputGainDb);
     inputGainSmoothed.setCurrentAndTargetValue(gainFromTrimDb(inputGainDb));
     outputGainSmoothed.setCurrentAndTargetValue(gainFromTrimDb(outputGainDb));
     const auto globalMute = loadCachedParameter(parameterHandles.globalInputMute) >= 0.5f;
     globalInputMuteSmoothed.setCurrentAndTargetValue(globalMute ? 0.0f : 1.0f);
+    powerWetSmoothed.setCurrentAndTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
+    powerDryBuffer.setSize(juce::jmax(1, getTotalNumOutputChannels()), 32768,
+                           false, false, true);
     inputChannelLock = InputChannelLock::unknown;
     liveMonoSourceChannel = -1;
     trueStereoCandidateSamples = 0;
@@ -497,6 +548,20 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const auto outputChannels = getTotalNumOutputChannels();
     const auto bufferChannels = buffer.getNumChannels();
     const auto numSamples = buffer.getNumSamples();
+    const auto needsDryReference = ! isPowerEnabled()
+        || powerWetSmoothed.getCurrentValue() < 0.9999f;
+    const auto canCaptureDry = needsDryReference
+        && powerDryBuffer.getNumChannels() >= outputChannels
+        && powerDryBuffer.getNumSamples() >= numSamples;
+    if (canCaptureDry)
+    {
+        const auto sourceChannels = juce::jmax(1, juce::jmin(inputChannels, bufferChannels));
+        for (int channel = 0; channel < juce::jmin(outputChannels, bufferChannels); ++channel)
+        {
+            const auto sourceChannel = juce::jmin(channel, sourceChannels - 1);
+            powerDryBuffer.copyFrom(channel, 0, buffer, sourceChannel, 0, numSamples);
+        }
+    }
     auto state = supervox::dsp::readRealtimeState(parameterHandles);
     state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
     const auto globalInputMute = state.globalInputMute;
@@ -668,10 +733,77 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             buffer.clear(channel, 0, numSamples);
     }
 
+    if (canCaptureDry)
+        applyPowerBypassMix(buffer, outputChannels, numSamples);
+    else
+        powerWetSmoothed.setCurrentAndTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
+
+    captureOutputMeter(buffer, outputChannels);
+}
+
+juce::AudioProcessorParameter* SuperVoxAudioProcessor::getBypassParameter() const
+{
+    return hostBypassParameter.get();
+}
+
+bool SuperVoxAudioProcessor::isPowerEnabled() const noexcept
+{
+    return hostBypassParameter == nullptr || hostBypassParameter->get() < 0.5f;
+}
+
+void SuperVoxAudioProcessor::setPowerEnabled(bool enabled, bool notifyHost)
+{
+    if (hostBypassParameter == nullptr)
+        return;
+
+    const auto bypassValue = enabled ? 0.0f : 1.0f;
+    if (notifyHost)
+    {
+        hostBypassParameter->beginChangeGesture();
+        hostBypassParameter->setValueNotifyingHost(bypassValue);
+        hostBypassParameter->endChangeGesture();
+        return;
+    }
+
+    *hostBypassParameter = ! enabled;
+}
+
+void SuperVoxAudioProcessor::applyPowerBypassMix(juce::AudioBuffer<float>& buffer,
+                                                  int outputChannels,
+                                                  int numSamples) noexcept
+{
+    const auto channels = juce::jlimit(0, buffer.getNumChannels(), outputChannels);
+    powerWetSmoothed.setTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
+
+    std::array<float*, 64> outputPointers {};
+    std::array<const float*, 64> dryPointers {};
+    const auto pointerChannels = juce::jmin(channels, static_cast<int>(outputPointers.size()));
+    for (int channel = 0; channel < pointerChannels; ++channel)
+    {
+        outputPointers[static_cast<std::size_t>(channel)] = buffer.getWritePointer(channel);
+        dryPointers[static_cast<std::size_t>(channel)] = powerDryBuffer.getReadPointer(channel);
+    }
+
+    for (int sample = 0; sample < numSamples; ++sample)
+    {
+        const auto wet = powerWetSmoothed.getNextValue();
+        const auto dry = 1.0f - wet;
+        for (int channel = 0; channel < pointerChannels; ++channel)
+        {
+            auto* output = outputPointers[static_cast<std::size_t>(channel)];
+            const auto* dryInput = dryPointers[static_cast<std::size_t>(channel)];
+            output[sample] = output[sample] * wet + dryInput[sample] * dry;
+        }
+    }
+}
+
+void SuperVoxAudioProcessor::captureOutputMeter(const juce::AudioBuffer<float>& buffer,
+                                                 int outputChannels) noexcept
+{
     auto peak = 0.0f;
     auto rmsSum = 0.0;
     auto sampleCount = 0;
-    const auto meterChannels = juce::jlimit(0, bufferChannels, outputChannels);
+    const auto meterChannels = juce::jlimit(0, buffer.getNumChannels(), outputChannels);
     for (int channel = 0; channel < meterChannels; ++channel)
     {
         const auto* samples = buffer.getReadPointer(channel);
@@ -809,6 +941,52 @@ void SuperVoxAudioProcessor::setTapTempoBpm(float bpm) noexcept
     tapTempoBpm.store(safeBpm, std::memory_order_relaxed);
     if (! hostTempoAvailable.load(std::memory_order_relaxed))
         currentTempoBpm.store(safeBpm, std::memory_order_relaxed);
+}
+
+juce::MemoryBlock SuperVoxAudioProcessor::captureUiCommandState()
+{
+    juce::MemoryBlock state;
+    getStateInformation(state);
+    return state;
+}
+
+void SuperVoxAudioProcessor::commitUiCommand(const juce::String& name,
+                                             const juce::MemoryBlock& before)
+{
+    const auto after = captureUiCommandState();
+    if (memoryBlocksMatch(before, after))
+        return;
+
+    uiCommandUndoManager.beginNewTransaction(name);
+    uiCommandUndoManager.perform(
+        new UiCommandSnapshotAction(*this, before, after),
+        name);
+}
+
+bool SuperVoxAudioProcessor::undoUiCommand()
+{
+    return uiCommandUndoManager.undo();
+}
+
+bool SuperVoxAudioProcessor::redoUiCommand()
+{
+    return uiCommandUndoManager.redo();
+}
+
+bool SuperVoxAudioProcessor::canUndoUiCommand() const
+{
+    return uiCommandUndoManager.canUndo();
+}
+
+bool SuperVoxAudioProcessor::canRedoUiCommand() const
+{
+    return uiCommandUndoManager.canRedo();
+}
+
+void SuperVoxAudioProcessor::restoreUiCommandState(const juce::MemoryBlock& state)
+{
+    const juce::ScopedValueSetter<bool> restoring(isRestoringUiCommandState, true);
+    setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 }
 
 void SuperVoxAudioProcessor::applyCurrentPresetToParameters()
@@ -1027,6 +1205,7 @@ void SuperVoxAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     juce::ValueTree hostState(hostStateRootType());
     hostState.setProperty("formatVersion", 2, nullptr);
     hostState.setProperty("activeMode", activeModeIndex, nullptr);
+    hostState.setProperty("hostBypassed", ! isPowerEnabled(), nullptr);
     hostState.addChild(apvts.copyState(), -1, nullptr);
     for (int modeIndex = 0; modeIndex < static_cast<int>(modeWorkingStates.size()); ++modeIndex)
     {
@@ -1046,6 +1225,9 @@ void SuperVoxAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void SuperVoxAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
+    if (! isRestoringUiCommandState)
+        uiCommandUndoManager.clearUndoHistory();
+
     if (data == nullptr || sizeInBytes <= 0)
         return;
 
@@ -1067,6 +1249,9 @@ void SuperVoxAudioProcessor::setStateInformation(const void* data, int sizeInByt
     const auto hostState = juce::ValueTree::fromXml(*xml);
     if (! hostState.isValid())
         return;
+
+    if (hostState.hasProperty("hostBypassed"))
+        setPowerEnabled(! static_cast<bool>(hostState.getProperty("hostBypassed")), false);
 
     juce::ValueTree activeState;
     modeWorkingStateValid = { false, false };

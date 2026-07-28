@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <atomic>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -69,6 +70,7 @@ private:
     std::unique_ptr<juce::ZipFile> resourceArchive;
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::set<juce::String> activeGestures;
+    std::map<juce::String, juce::MemoryBlock> gestureUndoStates;
     juce::String lastUiStateJson;
     juce::String resourceErrorCode;
     bool resourceContractValid = false;

@@ -138,7 +138,14 @@ function curveForFilament(
       along * 1.46 + bundle * 2.17 + side * 0.31,
       time * 0.055 + seed * 0.023,
     )
-    const contourDrift = spatialNoise * macroAmplitude * 0.12 * waveEnvelope
+    const warpedNoise = valueNoise2(
+      along * 2.04 + spatialNoise * 0.42 + bundle * 1.39,
+      time * 0.072 + seed * 0.041 + spatialNoise * 0.18,
+    )
+    const contourDrift =
+      (spatialNoise * 0.12 + warpedNoise * 0.09)
+      * macroAmplitude
+      * waveEnvelope
     const routeOffset =
       BUNDLE_OFFSETS[bundle] *
       tuning.bundleSpread *
@@ -164,6 +171,12 @@ function curveForFilament(
       microRoleScale *
       waveEnvelope
     const asymmetry = side < 0 ? -0.008 : 0.011
+    const sourceGather = smoothstep(0.0, 0.23, along)
+    const sourceRelease =
+      Math.sin(along * Math.PI * 1.42 - driftPhase * 0.72 + seed * 0.14) *
+      0.0065 *
+      (1 - sourceGather) *
+      (0.65 + audioEnergy * 0.35)
     const x = (0.164 + along * 0.908) * side
     const y =
       macroWave +
@@ -173,6 +186,7 @@ function curveForFilament(
       localSpread +
       microWave +
       strandDrift +
+      sourceRelease +
       asymmetry * (0.35 + gather * 0.65)
     points.push({ x, y })
   }

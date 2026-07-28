@@ -1171,6 +1171,36 @@ target_link_libraries(SuperVoxUI1PresetValueProbe
         juce::juce_recommended_warning_flags
 )
 
+add_executable(SuperVoxPowerUndoRedoBridgeProbe
+    Tools/power_undo_redo_bridge_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxPowerUndoRedoBridgeProbe PRIVATE Source)
+target_compile_definitions(SuperVoxPowerUndoRedoBridgeProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=1
+        JUCE_USE_CURL=0
+        SUPERVOX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+target_link_libraries(SuperVoxPowerUndoRedoBridgeProbe
+    PRIVATE
+        SuperVoxWebUiData
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
 add_executable(SuperVoxZeroLagPresetProbe
     Tools/zero_lag_preset_probe.cpp
     Source/PluginProcessor.cpp

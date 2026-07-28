@@ -432,7 +432,10 @@ juce::var SuperVoxAudioProcessorEditor::buildUiState() const
         { "presets", presets },
         { "parameters", parameters },
         { "parameterDefaults", parameterDefaults },
-        { "powerOn", true },
+        { "powerOn", processorRef.isPowerEnabled() },
+        { "powerSupported", true },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
         { "edition", "lite" },
     });
 }
@@ -483,8 +486,7 @@ void SuperVoxAudioProcessorEditor::sendMeters()
 void SuperVoxAudioProcessorEditor::timerCallback()
 {
     const auto stateChanged = parameterStateDirty.exchange(false, std::memory_order_acq_rel);
-    if (forceStateSync || stateChanged)
-        sendUiState(true);
+    sendUiState(forceStateSync || stateChanged);
     forceStateSync = false;
     sendMeters();
 }
@@ -510,6 +512,8 @@ bool SuperVoxAudioProcessorEditor::beginGesture(const juce::String& parameterId)
         return parameter != nullptr;
     parameter->beginChangeGesture();
     activeGestures.insert(parameterId);
+    if (parameterId != supervox::params::LANGUAGE_CN)
+        gestureUndoStates[parameterId] = processorRef.captureUiCommandState();
     return true;
 }
 
@@ -535,12 +539,22 @@ bool SuperVoxAudioProcessorEditor::endGesture(const juce::String& parameterId)
     if (parameter == nullptr)
         return false;
     if (activeGestures.erase(parameterId) > 0)
+    {
         parameter->endChangeGesture();
+        if (const auto snapshot = gestureUndoStates.find(parameterId);
+            snapshot != gestureUndoStates.end())
+        {
+            processorRef.commitUiCommand("Change " + parameterId, snapshot->second);
+            gestureUndoStates.erase(snapshot);
+            forceStateSync = true;
+        }
+    }
     return true;
 }
 
 bool SuperVoxAudioProcessorEditor::switchMode(int modeIndex)
 {
+    const auto undoState = processorRef.captureUiCommandState();
     const auto safeMode = juce::jlimit(0, 1, modeIndex);
     auto* modeParameter = processorRef.getApvts().getParameter(supervox::params::MODE_SELECT);
     auto* languageParameter = processorRef.getApvts().getParameter(supervox::params::LANGUAGE_CN);
@@ -554,12 +568,14 @@ bool SuperVoxAudioProcessorEditor::switchMode(int modeIndex)
     if (languageParameter != nullptr
         && std::abs(languageParameter->getValue() - language) > 0.000001f)
         languageParameter->setValueNotifyingHost(language);
+    processorRef.commitUiCommand("Switch mode", undoState);
     forceStateSync = true;
     return true;
 }
 
 bool SuperVoxAudioProcessorEditor::selectPreset(const juce::String& presetId)
 {
+    const auto undoState = processorRef.captureUiCommandState();
     auto* modeValue = processorRef.getApvts().getRawParameterValue(supervox::params::MODE_SELECT);
     auto* presetParameter = processorRef.getApvts().getParameter(supervox::params::PRESET_SELECT);
     if (modeValue == nullptr || presetParameter == nullptr)
@@ -584,6 +600,7 @@ bool SuperVoxAudioProcessorEditor::selectPreset(const juce::String& presetId)
             }
             if (language != nullptr)
                 language->setValueNotifyingHost(languageValue);
+            processorRef.commitUiCommand("Load preset", undoState);
             forceStateSync = true;
             return true;
         }
@@ -601,6 +618,7 @@ bool SuperVoxAudioProcessorEditor::selectPreset(const juce::String& presetId)
             presetParameter->convertTo0to1(static_cast<float>(i)));
         processorRef.applyCurrentPresetToParameters();
         presetParameter->endChangeGesture();
+        processorRef.commitUiCommand("Load preset", undoState);
         forceStateSync = true;
         return true;
     }
@@ -682,8 +700,35 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
             { "presetId", userPresetPrefix(modeIndex) + savedName },
         });
     }
-    if (action == "power" || action == "undo" || action == "redo")
-        return object({ { "supported", false }, { "reason", "no_v2003_parameter_mapping" } });
+    if (action == "power")
+    {
+        const auto requestedPower = value.isBool()
+            ? static_cast<bool>(value)
+            : ! processorRef.isPowerEnabled();
+        processorRef.setPowerEnabled(requestedPower, true);
+        forceStateSync = true;
+        parameterStateDirty.store(true, std::memory_order_release);
+        return object({
+            { "supported", true },
+            { "success", true },
+            { "powerOn", processorRef.isPowerEnabled() },
+        });
+    }
+    if (action == "undo" || action == "redo")
+    {
+        endAllGestures();
+        const auto success = action == "undo"
+            ? processorRef.undoUiCommand()
+            : processorRef.redoUiCommand();
+        forceStateSync = true;
+        parameterStateDirty.store(true, std::memory_order_release);
+        return object({
+            { "supported", true },
+            { "success", success },
+            { "canUndo", processorRef.canUndoUiCommand() },
+            { "canRedo", processorRef.canRedoUiCommand() },
+        });
+    }
     return object({ { "supported", false }, { "reason", "unknown_action" } });
 }
 
@@ -693,4 +738,5 @@ void SuperVoxAudioProcessorEditor::endAllGestures()
         if (auto* parameter = getExposedParameter(id))
             parameter->endChangeGesture();
     activeGestures.clear();
+    gestureUndoStates.clear();
 }

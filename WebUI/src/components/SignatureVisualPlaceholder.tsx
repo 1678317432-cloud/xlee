@@ -18,6 +18,7 @@ export function SignatureVisualPlaceholder({
   defaultGoAmount,
   onGoAmountChange,
   onInteractionStateChange,
+  onVisualEnvelopeChange,
   onGoGestureStart,
   onGoGestureEnd,
 }: {
@@ -28,6 +29,7 @@ export function SignatureVisualPlaceholder({
   defaultGoAmount: number
   onGoAmountChange: (value: number) => void
   onInteractionStateChange?: (state: GoMacroInteractionState) => void
+  onVisualEnvelopeChange?: (audioLevel: number, audioPeak: number) => void
   onGoGestureStart?: () => void
   onGoGestureEnd?: () => void
 }) {
@@ -51,6 +53,7 @@ export function SignatureVisualPlaceholder({
         state={state}
         waveFlowTuning={waveFlowTuning}
         interactionAmount={interactionAmount}
+        onVisualEnvelopeChange={onVisualEnvelopeChange}
       />
       {crossSectionVisible && (
         <aside className="crystal-cross-section" data-crystal-cross-section="true">

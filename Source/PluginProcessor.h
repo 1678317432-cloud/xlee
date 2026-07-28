@@ -15,6 +15,7 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    juce::AudioProcessorParameter* getBypassParameter() const override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -66,6 +67,15 @@ public:
     float getCurrentTempoBpm() const noexcept { return currentTempoBpm.load(std::memory_order_relaxed); }
     bool hasHostTempo() const noexcept { return hostTempoAvailable.load(std::memory_order_relaxed); }
     void setTapTempoBpm(float bpm) noexcept;
+    juce::MemoryBlock captureUiCommandState();
+    void commitUiCommand(const juce::String& name, const juce::MemoryBlock& before);
+    bool undoUiCommand();
+    bool redoUiCommand();
+    bool canUndoUiCommand() const;
+    bool canRedoUiCommand() const;
+    void restoreUiCommandState(const juce::MemoryBlock& state);
+    bool isPowerEnabled() const noexcept;
+    void setPowerEnabled(bool enabled, bool notifyHost);
 
 private:
     void applyPresetToParameters(int categoryIndex, int presetIndex);
@@ -86,8 +96,15 @@ private:
                          int numChannels,
                          float threshold,
                          float ceiling) noexcept;
+    void applyPowerBypassMix(juce::AudioBuffer<float>& buffer,
+                             int outputChannels,
+                             int numSamples) noexcept;
+    void captureOutputMeter(const juce::AudioBuffer<float>& buffer,
+                            int outputChannels) noexcept;
 
+    std::unique_ptr<juce::AudioParameterBool> hostBypassParameter;
     juce::AudioProcessorValueTreeState apvts;
+    juce::UndoManager uiCommandUndoManager;
     supervox::params::ParameterHandles parameterHandles;
     supervox::dsp::SuperVoxAudioEngine audioEngine;
     supervox::dsp::SmartMicLevel smartMicLevel;
@@ -102,6 +119,8 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGainSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> globalInputMuteSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> powerWetSmoothed;
+    juce::AudioBuffer<float> powerDryBuffer;
     std::array<juce::ValueTree, 2> modeWorkingStates;
     std::array<bool, 2> modeWorkingStateValid { false, false };
     mutable std::array<juce::Array<UserPresetInfo>, 2> userPresetCache;
@@ -112,6 +131,7 @@ private:
     int liveMonoSourceChannel = -1;
     int trueStereoCandidateSamples = 0;
     bool isApplyingModeState = false;
+    bool isRestoringUiCommandState = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessor)
 };

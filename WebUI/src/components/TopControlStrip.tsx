@@ -164,7 +164,13 @@ export function TopControlStrip({
     <GlassPanel
       className="top-control-strip"
       beam
-      beamOptions={{ size: 104, duration: 10.5, delay: 2.7, initialOffset: 21 }}
+      beamOptions={{
+        size: 104,
+        duration: 10.5,
+        delay: 2.7,
+        initialOffset: 21,
+        borderWidth: 1.15,
+      }}
     >
       <div className="top-control-cell top-control-cell--mode">
         <ControlSelect

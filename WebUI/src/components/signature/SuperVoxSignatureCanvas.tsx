@@ -47,15 +47,18 @@ export function SuperVoxSignatureCanvas({
   state,
   waveFlowTuning,
   interactionAmount,
+  onVisualEnvelopeChange,
 }: {
   state: SignatureVisualState
   waveFlowTuning: WaveFlowTuning
   interactionAmount: number
+  onVisualEnvelopeChange?: (audioLevel: number, audioPeak: number) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stateRef = useRef(state)
   const waveFlowTuningRef = useRef(waveFlowTuning)
   const interactionAmountRef = useRef(interactionAmount)
+  const envelopeCallbackRef = useRef(onVisualEnvelopeChange)
   const runtimeRef = useRef<SignatureRuntime | null>(null)
   const [contextGeneration, setContextGeneration] = useState(0)
 
@@ -73,6 +76,10 @@ export function SuperVoxSignatureCanvas({
     interactionAmountRef.current = interactionAmount
     runtimeRef.current?.wake()
   }, [interactionAmount])
+
+  useEffect(() => {
+    envelopeCallbackRef.current = onVisualEnvelopeChange
+  }, [onVisualEnvelopeChange])
 
   useEffect(() => {
     const container = containerRef.current
@@ -94,6 +101,7 @@ export function SuperVoxSignatureCanvas({
     let smoothedPower = stateRef.current.powerOn ? 1 : 0
     let smoothedInteraction = interactionAmountRef.current
     let smoothedTuning = { ...waveFlowTuningRef.current }
+    let lastEnvelopeReport = 0
 
     let renderer: Renderer
     try {
@@ -291,6 +299,10 @@ export function SuperVoxSignatureCanvas({
         deltaSeconds,
         targetPeak > smoothedPeak ? 0.022 : 0.38,
       )
+      if (now - lastEnvelopeReport >= 33) {
+        lastEnvelopeReport = now
+        envelopeCallbackRef.current?.(smoothedAudio, smoothedPeak)
+      }
       smoothedPower = envelopeStep(
         smoothedPower,
         targetPower,
@@ -348,7 +360,7 @@ export function SuperVoxSignatureCanvas({
 
       orbUniforms.uTime.value = elapsedTime
       orbUniforms.uAudioLevel.value = smoothedAudio
-      orbUniforms.uOrbRotation.value = (0.21 + smoothedGo * 0.1 + smoothedAudio * 0.16) * motionScale
+      orbUniforms.uOrbRotation.value = (0.21 + smoothedGo * 0.1 + smoothedAudio * 0.11) * motionScale
       orbUniforms.uOrbFlow.value = (0.16 + smoothedGo * 0.12 + smoothedAudio * 0.28) * motionScale
       orbUniforms.uGlow.value =
         theme.idleGlow

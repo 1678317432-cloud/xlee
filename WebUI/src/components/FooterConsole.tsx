@@ -15,6 +15,7 @@ import type {
 } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { EditionName, Stage1State } from "../types"
+import { BorderBeam } from "./BorderBeam"
 import { GlassPanel } from "./GlassPanel"
 
 type FooterConsoleProps = {
@@ -37,6 +38,7 @@ type FooterConsoleProps = {
   onMuteGestureEnd?: () => void
   onSpaceGestureStart?: () => void
   onSpaceGestureEnd?: () => void
+  onSpaceInteractionChange?: (state: "idle" | "hover" | "active") => void
   onLearnMore: () => void
 }
 
@@ -148,7 +150,7 @@ const METER_FLOOR_DB = -90
 const METER_CLIP_THRESHOLD_DB = -1
 const METER_CLIP_HOLD_MS = 900
 const METER_ATTACK_SECONDS = 0.035
-const METER_RELEASE_SECONDS = 0.24
+const METER_RELEASE_SECONDS = 0.32
 
 function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
   const targetRef = useRef(METER_FLOOR_DB)
@@ -230,7 +232,7 @@ function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
       title={`${display}${display === "CLIP" ? "" : " dBFS"}`}
     >
       <strong>{display}</strong>
-      <small>dBFS</small>
+      {display !== "CLIP" && <small>dBFS</small>}
     </output>
   )
 }
@@ -262,7 +264,7 @@ function spaceGeometry(value: number) {
 
 const SPACE_DRAG_RANGE_PX = 320
 const SPACE_DRAG_THRESHOLD_PX = 4
-const SPACE_DISPLAY_TIME_CONSTANT_SECONDS = 0.014
+const SPACE_DISPLAY_TIME_CONSTANT_SECONDS = 0.085
 
 type SpaceDragState = {
   pointerId: number
@@ -284,6 +286,7 @@ function SpaceKnob({
   onChange,
   onGestureStart,
   onGestureEnd,
+  onInteractionChange,
 }: {
   value: number
   defaultValue: number
@@ -292,6 +295,7 @@ function SpaceKnob({
   onChange: (value: number) => void
   onGestureStart?: () => void
   onGestureEnd?: () => void
+  onInteractionChange?: (state: "idle" | "hover" | "active") => void
 }) {
   const knobRef = useRef<HTMLButtonElement>(null)
   const dragRef = useRef<SpaceDragState | null>(null)
@@ -333,6 +337,9 @@ function SpaceKnob({
       window.clearTimeout(wheelGestureTimerRef.current)
     wheelGestureTimerRef.current = window.setTimeout(() => {
       wheelGestureTimerRef.current = null
+      onInteractionChange?.(
+        knobRef.current?.matches(":hover") ? "hover" : "idle",
+      )
       endGesture()
     }, 220)
   }
@@ -392,7 +399,12 @@ function SpaceKnob({
       event.preventDefault()
       knob.focus({ preventScroll: true })
       beginGesture()
-      const step = event.shiftKey || shiftHeldRef.current ? 0.001 : 0.01
+      onInteractionChange?.("active")
+      const step = event.altKey
+        ? 0.0008
+        : event.shiftKey || shiftHeldRef.current
+          ? 0.001
+          : 0.01
       sendInteractiveValue(valueRef.current - Math.sign(delta) * step)
       scheduleWheelGestureEnd()
     }
@@ -429,6 +441,7 @@ function SpaceKnob({
     event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     beginGesture()
+    onInteractionChange?.("active")
     const bounds = event.currentTarget.getBoundingClientRect()
     const renderedScale = Math.max(0.01, bounds.height / event.currentTarget.offsetHeight)
     dragRef.current = {
@@ -470,6 +483,9 @@ function SpaceKnob({
 
     dragRef.current = null
     setIsDragging(false)
+    onInteractionChange?.(
+      event.currentTarget.matches(":hover") ? "hover" : "idle",
+    )
     endGesture()
   }
 
@@ -508,6 +524,7 @@ function SpaceKnob({
 
     event.preventDefault()
     beginGesture()
+    onInteractionChange?.("active")
     sendInteractiveValue(next)
   }
 
@@ -533,6 +550,12 @@ function SpaceKnob({
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
+      onPointerEnter={() => {
+        if (!isDragging) onInteractionChange?.("hover")
+      }}
+      onPointerLeave={() => {
+        if (!isDragging) onInteractionChange?.("idle")
+      }}
       onKeyDown={changeFromKeyboard}
       onKeyUp={(event) => {
         if (event.key === "Shift") shiftHeldRef.current = false
@@ -542,9 +565,11 @@ function SpaceKnob({
             || event.key === "PageUp"
             || event.key === "PageDown")
           endGesture()
+        onInteractionChange?.("hover")
       }}
       onBlur={() => {
         shiftHeldRef.current = false
+        onInteractionChange?.("idle")
         endGesture()
       }}
       onDoubleClick={(event) => {
@@ -665,6 +690,13 @@ function EditionModule({
           role="dialog"
           aria-label={locale.aria.edition}
         >
+          <BorderBeam
+            className="edition-panel-border-beam"
+            duration={10.6}
+            delay={2.7}
+            initialOffset={22}
+            size={86}
+          />
           <div className="edition-popover-kicker">{locale.edition.currentTitle}</div>
           <strong>{locale.edition.productNames[edition]}</strong>
           <p>{locale.edition.description}</p>
@@ -708,6 +740,7 @@ export function FooterConsole({
   onMuteGestureEnd,
   onSpaceGestureStart,
   onSpaceGestureEnd,
+  onSpaceInteractionChange,
   onLearnMore,
 }: FooterConsoleProps) {
   const spacePercent = Math.round(state.spaceValue * 100)
@@ -722,6 +755,7 @@ export function FooterConsole({
         delay: 5.1,
         reverse: true,
         initialOffset: 38,
+        borderWidth: 1.15,
       }}
     >
       <LevelModule
@@ -787,6 +821,7 @@ export function FooterConsole({
               onChange={onSpaceChange}
               onGestureStart={onSpaceGestureStart}
               onGestureEnd={onSpaceGestureEnd}
+              onInteractionChange={onSpaceInteractionChange}
             />
             <span className="space-value">{spacePercent}%</span>
           </div>

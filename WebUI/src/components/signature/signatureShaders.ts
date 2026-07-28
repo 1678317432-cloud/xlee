@@ -94,24 +94,45 @@ export const signatureFragmentShader = /* glsl */ `
       vec2(cos(angle), sin(angle)) * 1.7,
       time * 0.035
     ));
-    float arcBreakup = smoothstep(
-      0.2,
-      0.82,
-      0.52 + 0.3 * sin(angle * 2.0 - time * 0.08) + ringNoise * 0.34
+    float arcMaskA = smoothstep(
+      0.22,
+      0.72,
+      sin(angle * 1.35 - time * 0.055 + ringNoise * 0.28)
     );
-    float energyArc = softLine(
-      abs(radial - (1.205 + ringNoise * 0.018 + uAudioPeak * 0.012)),
+    float arcMaskB = smoothstep(
+      0.35,
+      0.83,
+      sin(angle * 2.15 + time * 0.041 + 1.8 - ringNoise * 0.22)
+    );
+    float arcMaskC = smoothstep(
+      0.47,
+      0.9,
+      sin(angle * 2.8 - time * 0.032 - 0.75 + ringNoise * 0.18)
+    );
+    float shellWarp = ringNoise * 0.026
+      + sin(angle * 1.7 + time * 0.028) * 0.008;
+    float refractedShell = exp(
+      -pow((radial - (1.18 + shellWarp)) / 0.095, 2.0)
+    ) * (0.025 + uGlow * 0.018);
+    float innerArc = softLine(
+      abs(radial - (1.16 + shellWarp * 0.52 + uAudioPeak * 0.008)),
       0.021
-    ) * arcBreakup;
-    float outerHaze = softLine(
-      abs(radial - (1.43 + ringNoise * 0.025)),
-      0.075
-    ) * smoothstep(0.36, 0.86, ringNoise + 0.46);
+    ) * arcMaskA;
+    float middleArc = softLine(
+      abs(radial - (1.25 - shellWarp * 0.68)),
+      0.03
+    ) * arcMaskB;
+    float outerArc = softLine(
+      abs(radial - (1.37 + shellWarp * 0.86)),
+      0.047
+    ) * arcMaskC;
     float rings = (
-      energyArc * 0.105 +
-      outerHaze * 0.026
-    ) * (0.38 + uGoAmount * 0.5) * uPower;
-    vec3 ringColor = mix(uThemeColor, uHighlightColor, 0.31) * rings;
+      innerArc * 0.068 +
+      middleArc * 0.032 +
+      outerArc * 0.014
+    ) * (0.36 + uGoAmount * 0.46) * uPower;
+    vec3 ringColor = mix(uThemeColor, uHighlightColor, 0.28)
+      * (rings + refractedShell * uPower);
 
     vec3 body = (deepColor + flowColor + edgeColor + shellHighlight + causticColor)
       * inside
