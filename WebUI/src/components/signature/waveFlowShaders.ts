@@ -23,7 +23,7 @@ export const waveFlowVertexShader = /* glsl */ `
       mix(uSecondaryWidth, uSecondaryWidth * 0.58, step(1.5, role)),
       step(0.5, role)
     );
-    float widthScale = uPass < 0.5 ? 1.0 : (uPass < 1.5 ? uHaloRadius * 1.22 : 1.62);
+    float widthScale = uPass < 0.5 ? 1.0 : (uPass < 1.5 ? uHaloRadius * 1.04 : 1.62);
     vec2 pixelToClip = vec2(2.0 / max(uCssResolution.x, 1.0), 2.0 / max(uCssResolution.y, 1.0));
     vec2 expanded = position + normal * edge * coreWidth * widthScale * pixelToClip;
     vEdge = edge;
@@ -52,6 +52,7 @@ const waveFlowSharedFragment = /* glsl */ `
   uniform float uPacketCount;
   uniform float uPacketSpeed;
   uniform float uCoreHaloRatio;
+  uniform float uTextureDebugMode;
 
   varying float vEdge;
   varying float vAlong;
@@ -61,8 +62,20 @@ const waveFlowSharedFragment = /* glsl */ `
     return fract(sin(value * 127.1) * 43758.5453123);
   }
 
+  float smoothNoise1(float coordinate) {
+    float cell = floor(coordinate);
+    float fraction = fract(coordinate);
+    float interpolation = fraction * fraction * fraction
+      * (fraction * (fraction * 6.0 - 15.0) + 10.0);
+    return mix(hash11(cell), hash11(cell + 1.0), interpolation);
+  }
+
+  float wrappedDistance(float a, float b) {
+    return abs(fract(a - b + 0.5) - 0.5);
+  }
+
   float aaCore(float edgeDistance) {
-    float antialiasWidth = max(fwidth(edgeDistance) * 1.35, 0.008);
+    float antialiasWidth = max(fwidth(edgeDistance) * 1.1, 0.006);
     return 1.0 - smoothstep(1.0 - antialiasWidth, 1.0, edgeDistance);
   }
 
@@ -79,11 +92,9 @@ const waveFlowSharedFragment = /* glsl */ `
 
   float sourceTransfer(float along) {
     float source = 1.0 - smoothstep(0.015, 0.24, along);
-    float leakPulse = 0.74 + 0.26 * smoothstep(
-      -0.42,
-      0.86,
-      sin(along * 25.0 - uTime * (0.72 + uFlowSpeed * 0.84) + vMetadata.w)
-    );
+    float transportCoordinate =
+      along * 5.2 - uTime * (0.38 + uFlowSpeed * 0.46) + vMetadata.w;
+    float leakPulse = 0.9 + 0.1 * smoothNoise1(transportCoordinate);
     return source * leakPulse;
   }
 
@@ -110,30 +121,30 @@ export const waveCoreFragmentShader = /* glsl */ `
   ${waveFlowSharedFragment}
 
   void main() {
+    if (uTextureDebugMode > 1.5) discard;
     float role = vMetadata.x;
     float order = vMetadata.y;
     float seed = vMetadata.w;
     float active = activeLineMask(order);
     float edgeAlpha = aaCore(abs(vEdge));
-    float roleStrength = role < 0.5 ? 1.0 : role < 1.5 ? 0.67 : 0.14;
+    float roleStrength = role < 0.5 ? 1.0 : role < 1.5 ? 0.74 : 0.12;
     float idleFloor = role < 0.5 ? 0.3 : role < 1.5 ? 0.08 : 0.02;
     float energy = idleFloor + uReactiveEnergy * (1.0 - idleFloor);
-    float flowA = smoothstep(
-      -0.58,
-      0.9,
-      sin(vAlong * 38.0 - uTime * (1.7 + uFlowSpeed * 2.45) + seed)
+    float transportCoordinate =
+      vAlong * (7.2 + hash11(seed) * 1.4)
+      - uTime * (0.72 + uFlowSpeed * 0.9)
+      + seed;
+    float domainWarp = smoothNoise1(transportCoordinate * 0.47 + seed * 0.31);
+    float flowA = smoothNoise1(transportCoordinate + domainWarp * 0.42);
+    float flowB = smoothNoise1(
+      transportCoordinate * 1.83
+      - uTime * (0.19 + uFlowSpeed * 0.14)
+      + seed * 1.37
     );
-    float flowB = smoothstep(
-      0.1,
-      0.94,
-      sin(vAlong * 67.0 - uTime * (2.1 + uFlowSpeed * 2.9) + seed * 1.37)
+    float causticThread = 0.5 + 0.5 * sin(
+      transportCoordinate * 0.72 + domainWarp * 0.58
     );
-    float causticThread = smoothstep(
-      0.18,
-      0.94,
-      sin(vAlong * 24.0 - uTime * (0.82 + uFlowSpeed * 1.24) + seed * 0.63)
-    );
-    float outwardFlow = 0.69 + flowA * 0.17 + flowB * 0.08 + causticThread * 0.06;
+    float outwardFlow = 0.84 + flowA * 0.09 + flowB * 0.045 + causticThread * 0.025;
     float localPeakCenter = fract(uTime * (0.13 + uFlowSpeed * 0.095) + hash11(seed) * 0.82);
     float localPeak = uAudioPeak * exp(-pow((vAlong - localPeakCenter) * 23.0, 2.0));
     float transfer = sourceTransfer(vAlong);
@@ -159,27 +170,23 @@ export const waveHaloFragmentShader = /* glsl */ `
   ${waveFlowSharedFragment}
 
   void main() {
+    if (uTextureDebugMode > 0.5 && uTextureDebugMode < 1.5) discard;
     float role = vMetadata.x;
     float order = vMetadata.y;
     if (role > 0.5) discard;
     float radial = abs(vEdge);
-    float lightCore = exp(-radial * radial * 4.2);
+    float lightCore = exp(-radial * radial * 5.1);
     float volumetricScatter =
-      exp(-radial * radial * 1.84) * 0.68
-      + exp(-radial * radial * 0.58) * 0.32;
-    float volumetricFold = 0.72 + 0.28 * smoothstep(
-      -0.4,
-      0.82,
-      sin(vAlong * 17.0 - uTime * (0.48 + uFlowSpeed * 0.72) + vMetadata.w)
-    );
-    float atmosphericVariation = 0.78 + 0.22 * smoothstep(
-      -0.5,
-      0.76,
-      sin(vAlong * 9.0 + uTime * 0.19 + vMetadata.w * 0.73)
-    );
+      exp(-radial * radial * 2.35) * 0.76
+      + exp(-radial * radial * 0.88) * 0.24;
+    float haloCoordinate =
+      vAlong * 5.4 - uTime * (0.24 + uFlowSpeed * 0.31) + vMetadata.w;
+    float volumetricFold = 0.89 + 0.11 * smoothNoise1(haloCoordinate);
+    float atmosphericVariation =
+      0.91 + 0.09 * smoothNoise1(haloCoordinate * 0.53 + 11.7);
     float transfer = sourceTransfer(vAlong);
-    float scatterShape = lightCore * 0.22
-      + volumetricScatter * atmosphericVariation * 0.78;
+    float scatterShape = lightCore * 0.18
+      + volumetricScatter * atmosphericVariation * 0.82;
     float energy = 0.13 + uReactiveEnergy * 0.87;
     float alpha = scatterShape
       * endpointFade(vAlong)
@@ -191,7 +198,7 @@ export const waveHaloFragmentShader = /* glsl */ `
       * (1.0 + transfer * (0.62 + uReactiveEnergy * 0.32))
       * (0.72 + uGoAmount * 0.28)
       * uPower;
-    alpha = min(alpha * 1.42, 0.46);
+    alpha = min(alpha * 1.12, 0.32);
     alpha *= mix(1.0, 0.84, uMuted);
     vec3 color = linearColor(role, vAlong, 0.2 + transfer * 0.34) * 0.7;
     color = mix(color, uHighlightColor, transfer * 0.075);
@@ -203,6 +210,7 @@ export const wavePacketFragmentShader = /* glsl */ `
   ${waveFlowSharedFragment}
 
   void main() {
+    if (uTextureDebugMode > 1.5) discard;
     float role = vMetadata.x;
     float order = vMetadata.y;
     float seed = vMetadata.w;
@@ -210,42 +218,35 @@ export const wavePacketFragmentShader = /* glsl */ `
     float effectiveCount = mix(min(uPacketCount, 1.0), uPacketCount, uReactiveEnergy);
     effectiveCount += uAudioPeak * 1.15;
     float speed = (0.05 + uPacketSpeed * 0.09) * (0.62 + uReactiveEnergy * 0.84);
-    float packetField = 0.0;
-    float sparkField = 0.0;
+    float transportSheen = 0.0;
     for (int packetIndex = 0; packetIndex < 8; packetIndex++) {
       float index = float(packetIndex);
-      float enabled = 1.0 - step(effectiveCount, index);
+      float enabled = 1.0 - smoothstep(effectiveCount - 0.7, effectiveCount + 0.1, index);
       float owner = 1.0 - step(0.2, abs(mod(index, 3.0) - order));
       float center = fract(
         uTime * speed * mix(0.86, 1.18, hash11(index + 3.7))
         + hash11(seed * 1.91 + index * 7.13) * 0.88
       );
-      float appearance = 0.35 + 0.65 * smoothstep(
-        -0.45,
-        0.72,
-        sin(uTime * 0.31 + seed * 0.17 + index * 1.43)
-      );
-      packetField += enabled
+      float appearance =
+        0.62 + 0.38 * smoothNoise1(uTime * 0.16 + seed * 0.17 + index * 1.43);
+      float distanceToCenter = wrappedDistance(vAlong, center);
+      transportSheen += enabled
         * owner
         * appearance
-        * exp(-pow((vAlong - center) * 30.0, 2.0));
-      sparkField += enabled
-        * owner
-        * appearance
-        * pow(max(0.0, cos((vAlong - center) * 92.0)), 18.0);
+        * exp(-pow(distanceToCenter * 6.2, 2.0));
     }
     float across = exp(-pow(abs(vEdge) * 2.3, 2.0));
     float energy = 0.1 + uReactiveEnergy * 0.9 + uAudioPeak * 0.34;
     float transfer = sourceTransfer(vAlong);
-    float alpha = (packetField * 0.78 + sparkField * 0.22)
+    float alpha = transportSheen
       * across
       * endpointFade(vAlong)
       * spatialProfile(vAlong)
       * energy
       * (1.0 + transfer * 0.16)
-      * (0.22 + uGoAmount * 0.32)
+      * (0.055 + uGoAmount * 0.075)
       * uPower;
-    alpha = min(alpha, 0.82);
+    alpha = min(alpha, 0.24);
     vec3 color = linearColor(role, vAlong, 1.0);
     gl_FragColor = vec4(color * alpha, alpha);
   }

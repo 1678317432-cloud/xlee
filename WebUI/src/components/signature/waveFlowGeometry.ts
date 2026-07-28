@@ -2,7 +2,7 @@ import { Geometry, type OGLRenderingContext } from "ogl"
 import type { WaveFlowTuning } from "./signatureState"
 
 export const WAVE_FLOW_FILAMENTS_PER_SIDE = 18
-const CURVE_SAMPLES = 48
+const CURVE_SAMPLES = 96
 const VERTICES_PER_SEGMENT = 6
 const TAU = Math.PI * 2
 
@@ -241,24 +241,30 @@ export function createWaveFlowGeometry(gl: OGLRenderingContext): WaveFlowGeometr
     let vertexIndex = 0
     filamentDescriptors.forEach((descriptor) => {
       const points = curveForFilament(descriptor, time, tuning, audioEnergy)
+      const pointNormals = points.map((_, pointIndex) => {
+        const previous = points[Math.max(0, pointIndex - 1)]
+        const next = points[Math.min(points.length - 1, pointIndex + 1)]
+        const tangentX = next.x - previous.x
+        const tangentY = next.y - previous.y
+        const tangentLength = Math.hypot(tangentX, tangentY) || 1
+        return { x: -tangentY / tangentLength, y: tangentX / tangentLength }
+      })
       for (let segment = 0; segment < CURVE_SAMPLES - 1; segment += 1) {
         const current = points[segment]
         const next = points[segment + 1]
-        const tangentX = next.x - current.x
-        const tangentY = next.y - current.y
-        const tangentLength = Math.hypot(tangentX, tangentY) || 1
-        const normal = { x: -tangentY / tangentLength, y: tangentX / tangentLength }
+        const currentNormal = pointNormals[segment]
+        const nextNormal = pointNormals[segment + 1]
         const along0 = segment / (CURVE_SAMPLES - 1)
         const along1 = (segment + 1) / (CURVE_SAMPLES - 1)
         const vertices = [
-          [current, -1, along0],
-          [current, 1, along0],
-          [next, -1, along1],
-          [next, -1, along1],
-          [current, 1, along0],
-          [next, 1, along1],
+          [current, currentNormal, -1, along0],
+          [current, currentNormal, 1, along0],
+          [next, nextNormal, -1, along1],
+          [next, nextNormal, -1, along1],
+          [current, currentNormal, 1, along0],
+          [next, nextNormal, 1, along1],
         ] as const
-        vertices.forEach(([point, edge, along]) => {
+        vertices.forEach(([point, normal, edge, along]) => {
           writeVertex(
             positions,
             normals,

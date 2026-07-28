@@ -11,6 +11,7 @@ export type SignatureVisualState = {
 
 export type SignatureDemoName = "idle" | "soft" | "normal" | "loud"
 export type WaveFlowVariant = "wave-silk" | "wave-energy" | "wave-hybrid"
+export type TextureDebugMode = "final" | "sharp-core" | "halo"
 
 export type WaveFlowTuning = {
   filamentCount: number
@@ -53,11 +54,11 @@ export const waveFlowPresets: Record<WaveFlowVariant, WaveFlowTuning> = {
     microAmplitude: 1.06,
     waveFrequency: 1.29,
     flowSpeed: 1.41,
-    haloRadius: 5.35,
-    haloOpacity: 0.098,
+    haloRadius: 4.2,
+    haloOpacity: 0.069,
     packetCount: 5,
     packetSpeed: 1.38,
-    coreHaloRatio: 4.08,
+    coreHaloRatio: 5.4,
   },
   "wave-hybrid": {
     filamentCount: 15,

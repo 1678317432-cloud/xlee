@@ -13,6 +13,7 @@ export const signatureVertexShader = /* glsl */ `
 `
 
 export const signatureFragmentShader = /* glsl */ `
+  #extension GL_OES_standard_derivatives : enable
   precision highp float;
 
   uniform float uTime;
@@ -28,6 +29,7 @@ export const signatureFragmentShader = /* glsl */ `
   uniform float uGlow;
   uniform float uPower;
   uniform float uReducedMotion;
+  uniform float uTextureDebugMode;
   varying vec2 vUv;
 
   ${reactBitsNoisePrimitives}
@@ -52,17 +54,45 @@ export const signatureFragmentShader = /* glsl */ `
     float flowTime = uOrbFlowPhase;
     float flowA = signatureFbm3(vec3(rotatedUv * 2.05, sphereZ * 1.7 + flowTime));
     float flowB = signatureFbm3(vec3(rotatedUv.yx * 3.15 + vec2(2.7, -1.4), sphereZ - flowTime * 0.72));
+    float flowC = signatureFbm3(vec3(
+      rotatedUv * 5.15 + vec2(-1.7, 3.2),
+      sphereZ * 2.35 + flowTime * 0.46
+    ));
+    float detailFrequency = 8.4;
+    float detailFootprint = length(fwidth(rotatedUv)) * detailFrequency;
+    float detailFilter = 1.0 - smoothstep(0.12, 0.34, detailFootprint);
+    float fineFlow = signatureSimplex3(vec3(
+      rotatedUv * detailFrequency + vec2(flowA, flowB) * 0.34,
+      sphereZ * 3.1 + flowTime * 0.31
+    )) * detailFilter;
     float angle = atan(rotatedUv.y, rotatedUv.x);
     float liquidBand = sin(angle * 3.0 + flowA * 3.8 - flowTime * 2.1 + radial * 7.0);
     float filament = pow(smoothstep(0.48, 0.96, liquidBand * 0.5 + 0.5), 4.1);
-    float cells = smoothstep(0.12, 0.88, flowA * 0.56 + flowB * 0.44 + 0.5);
-    float vein = softLine(abs(flowA * 0.72 - flowB * 0.56), 0.115);
+    float cells = smoothstep(0.18, 0.82, flowA * 0.56 + flowB * 0.44 + 0.5);
+    float vein = softLine(abs(flowA * 0.72 - flowB * 0.56), 0.095);
+    float directionalRidge = softLine(
+      abs(flowC * 0.7 + flowB * 0.2 - flowA * 0.32),
+      0.078
+    );
+    float microFlow = pow(smoothstep(
+      0.55,
+      0.94,
+      sin(angle * 6.0 + radial * 10.0 + flowC * 3.1 - flowTime * 1.16) * 0.5 + 0.5
+    ), 3.4);
+    float fineRidge = softLine(
+      abs(fineFlow * 0.62 + flowC * 0.31 - flowB * 0.17),
+      0.068
+    ) * detailFilter;
 
-    float inside = smoothstep(1.015, 0.965, radial);
+    float radialAa = max(fwidth(radial) * 1.45, 0.0022);
+    float inside = 1.0 - smoothstep(1.0 - radialAa, 1.0 + radialAa, radial);
     float shellWeight = mix(0.18, 1.0, smoothstep(0.12, 0.98, radial));
     float centerDepth = mix(0.022, 0.17, smoothstep(0.18, 0.96, radial));
-    float rim = pow(smoothstep(0.58, 1.0, radial), 3.1) * inside;
-    float edgeNeedle = softLine(abs(radial - 0.965), 0.022) * inside;
+    float rim = pow(smoothstep(0.66, 0.995, radial), 3.35) * inside;
+    float edgeNeedle = softLine(
+      abs(radial - 0.982),
+      max(radialAa * 2.2, 0.0075)
+    ) * inside;
     float localSpark = softLine(length(orbUv - vec2(0.34, -0.42)), 0.12);
     float bottomMask = smoothstep(0.08, 0.94, -orbUv.y);
     float bottomCaustic = softLine(abs(radial - 0.79), 0.105)
@@ -71,10 +101,19 @@ export const signatureFragmentShader = /* glsl */ `
     float internalEnergy = (filament * 0.22 + cells * 0.085 + vein * 0.11)
       * shellWeight
       * (0.3 + uGoAmount * 0.45 + uAudioLevel * 0.58);
+    internalEnergy += (directionalRidge * 0.055 + microFlow * 0.034 + fineRidge * 0.026)
+      * shellWeight
+      * (0.28 + uGoAmount * 0.38 + uAudioLevel * 0.32);
     float peakEnergy = uAudioPeak * (rim * 0.48 + localSpark * 0.22);
 
     vec3 deepColor = uThemeColor * centerDepth * (0.13 + uGoAmount * 0.12);
     vec3 flowColor = mix(uThemeColor, uSecondaryColor, cells) * internalEnergy;
+    flowColor *= 0.96 + (fineFlow * 0.5 + 0.5) * 0.08 * detailFilter;
+    flowColor = mix(
+      flowColor,
+      mix(uSecondaryColor, uHighlightColor, 0.34) * internalEnergy,
+      clamp((directionalRidge + microFlow * 0.62) * 0.16, 0.0, 0.18)
+    );
     vec3 edgeColor = mix(uSecondaryColor, uHighlightColor, 0.58)
       * (rim * (0.39 + uGlow * 0.48) + edgeNeedle * 0.33 + peakEnergy);
     vec3 shellHighlight = uHighlightColor * localSpark
@@ -96,21 +135,21 @@ export const signatureFragmentShader = /* glsl */ `
     float shellWarp = ringNoise * 0.024
       + sin(angle * 1.62 + time * 0.024) * 0.007;
     float exteriorDistance = max(radial - 0.99, 0.0);
-    float atmosphericWindow = 0.3
+    float atmosphericWindow = 0.18
       + arcMaskA * 0.38
       + arcMaskB * 0.21
-      + smoothstep(-0.2, 0.82, ringNoise) * 0.11;
+      + smoothstep(-0.2, 0.82, ringNoise) * 0.07;
     float atmosphericGlow = exp(-pow(exteriorDistance / 0.24, 2.0))
       * (1.0 - smoothstep(1.0, 1.58, radial))
       * atmosphericWindow
-      * (0.045 + uGlow * 0.1);
+      * (0.034 + uGlow * 0.074);
     float fresnelNeedle = softLine(
       abs(radial - (1.012 + shellWarp * 0.14)),
-      0.012
+      max(radialAa * 2.4, 0.0065)
     ) * (arcMaskA * 0.62 + arcMaskC * 0.22);
     float refractedVolume = exp(
       -pow((radial - (1.14 + shellWarp)) / 0.12, 2.0)
-    ) * (0.018 + uGlow * 0.015) * (arcMaskB * 0.72 + arcMaskA * 0.24);
+    ) * (0.011 + uGlow * 0.01) * (arcMaskB * 0.72 + arcMaskA * 0.24);
     float innerArc = softLine(
       abs(radial - (1.105 + shellWarp * 0.46 + uAudioPeak * 0.006)),
       0.017
@@ -132,18 +171,35 @@ export const signatureFragmentShader = /* glsl */ `
     vec3 atmosphereColor = mix(uThemeColor, uSecondaryColor, 0.28)
       * atmosphericGlow
       * uPower;
-    vec3 refractionColor = mix(uSecondaryColor, uHighlightColor, 0.38)
-      * (localArcs + refractedVolume * uPower);
+    vec3 sharpRefractionColor = mix(uSecondaryColor, uHighlightColor, 0.38)
+      * localArcs;
+    vec3 haloColor = atmosphereColor
+      + mix(uSecondaryColor, uHighlightColor, 0.28) * refractedVolume * uPower;
 
     vec3 body = (deepColor + flowColor + edgeColor + shellHighlight + causticColor)
       * inside
       * uPower;
-    orbAlpha = clamp(
-      max(inside * (0.24 + rim * 0.62), atmosphericGlow + localArcs),
+    vec3 sharpCore = body + sharpRefractionColor;
+    float sharpAlpha = clamp(
+      max(inside * (0.24 + rim * 0.62), localArcs),
       0.0,
       0.94
     ) * uPower;
-    return body + atmosphereColor + refractionColor;
+    float haloAlpha = clamp(
+      max(atmosphericGlow, refractedVolume),
+      0.0,
+      0.32
+    ) * uPower;
+    if (uTextureDebugMode > 1.5) {
+      orbAlpha = haloAlpha;
+      return haloColor;
+    }
+    if (uTextureDebugMode > 0.5) {
+      orbAlpha = sharpAlpha;
+      return sharpCore;
+    }
+    orbAlpha = clamp(max(sharpAlpha, haloAlpha), 0.0, 0.94);
+    return sharpCore + haloColor;
   }
 
   void main() {

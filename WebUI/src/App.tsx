@@ -13,6 +13,7 @@ import {
   signatureDemoLevels,
   waveFlowPresets,
   type SignatureDemoName,
+  type TextureDebugMode,
   type WaveFlowTuning,
   type WaveFlowVariant,
 } from "./components/signature/signatureState"
@@ -102,6 +103,13 @@ function initialWaveFlowVariant(): WaveFlowVariant {
   return "wave-energy"
 }
 
+function initialTextureDebugMode(): TextureDebugMode {
+  if (!import.meta.env.DEV) return "final"
+  const requested = new URLSearchParams(window.location.search).get("textureDebug")
+  if (requested === "sharp-core" || requested === "halo") return requested
+  return "final"
+}
+
 function initialBooleanState(name: string, fallback: boolean): boolean {
   const requested = new URLSearchParams(window.location.search).get(name)
   if (requested === "1") return true
@@ -180,6 +188,8 @@ export function App() {
   const [waveFlowTuning, setWaveFlowTuning] = useState<WaveFlowTuning>(
     () => ({ ...waveFlowPresets[initialWaveFlowVariant()] }),
   )
+  const [textureDebugMode, setTextureDebugMode] =
+    useState<TextureDebugMode>(initialTextureDebugMode)
   const [crossSectionVisible, setCrossSectionVisible] = useState(search.get("crossSection") === "1")
   const signaturePeakTimerRef = useRef<number | null>(null)
   const [learnMoreUnavailable, setLearnMoreUnavailable] = useState(false)
@@ -388,6 +398,7 @@ export function App() {
         audioLevel?: number
         peak?: number
         variant?: WaveFlowVariant
+        textureDebug?: TextureDebugMode
       }>).detail
       if (typeof detail.audioLevel === "number")
         setSignatureAudioLevel(clampSignatureValue(detail.audioLevel))
@@ -395,6 +406,12 @@ export function App() {
         setSignatureAudioPeak(clampSignatureValue(detail.peak))
       if (detail.variant && waveFlowPresets[detail.variant])
         applyWaveFlowVariant(detail.variant)
+      if (
+        detail.textureDebug === "final"
+        || detail.textureDebug === "sharp-core"
+        || detail.textureDebug === "halo"
+      )
+        setTextureDebugMode(detail.textureDebug)
     }
     window.addEventListener("supervox-signature-demo", handleSignatureDemo)
     return () => window.removeEventListener("supervox-signature-demo", handleSignatureDemo)
@@ -656,6 +673,7 @@ export function App() {
             <SignatureVisualPlaceholder
               state={signatureVisualState}
               waveFlowTuning={waveFlowTuning}
+              textureDebugMode={textureDebugMode}
               crossSectionVisible={crossSectionVisible}
               locale={locale}
               defaultGoAmount={parameterDefaults.goAmount}
@@ -777,6 +795,22 @@ export function App() {
                   onClick={() => applyWaveFlowVariant(variant)}
                 >
                   {locale.development.signature.variants[variant]}
+                </button>
+              ))}
+            </div>
+            <div className="development-band-variants" role="group" aria-label="Texture Debug">
+              {([
+                ["sharp-core", "Sharp Core Only"],
+                ["halo", "Halo Only"],
+                ["final", "Final Composite"],
+              ] as const).map(([mode, label]) => (
+                <button
+                  type="button"
+                  key={mode}
+                  className={textureDebugMode === mode ? "is-selected" : ""}
+                  onClick={() => setTextureDebugMode(mode)}
+                >
+                  {label}
                 </button>
               ))}
             </div>

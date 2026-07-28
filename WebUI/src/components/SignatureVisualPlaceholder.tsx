@@ -7,12 +7,14 @@ import {
 import { SuperVoxSignatureCanvas } from "./signature/SuperVoxSignatureCanvas"
 import type {
   SignatureVisualState,
+  TextureDebugMode,
   WaveFlowTuning,
 } from "./signature/signatureState"
 
 export function SignatureVisualPlaceholder({
   state,
   waveFlowTuning,
+  textureDebugMode,
   crossSectionVisible,
   locale,
   defaultGoAmount,
@@ -24,6 +26,7 @@ export function SignatureVisualPlaceholder({
 }: {
   state: SignatureVisualState
   waveFlowTuning: WaveFlowTuning
+  textureDebugMode: TextureDebugMode
   crossSectionVisible: boolean
   locale: LocaleDictionary
   defaultGoAmount: number
@@ -52,6 +55,7 @@ export function SignatureVisualPlaceholder({
       <SuperVoxSignatureCanvas
         state={state}
         waveFlowTuning={waveFlowTuning}
+        textureDebugMode={textureDebugMode}
         interactionAmount={interactionAmount}
         onVisualEnvelopeChange={onVisualEnvelopeChange}
       />

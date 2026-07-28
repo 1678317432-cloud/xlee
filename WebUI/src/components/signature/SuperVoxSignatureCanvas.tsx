@@ -13,6 +13,7 @@ import {
   clampSignatureValue,
   envelopeStep,
   type SignatureVisualState,
+  type TextureDebugMode,
   type WaveFlowTuning,
 } from "./signatureState"
 import { signatureThemes } from "./signatureTheme"
@@ -46,17 +47,20 @@ function smoothstep(edge0: number, edge1: number, value: number) {
 export function SuperVoxSignatureCanvas({
   state,
   waveFlowTuning,
+  textureDebugMode,
   interactionAmount,
   onVisualEnvelopeChange,
 }: {
   state: SignatureVisualState
   waveFlowTuning: WaveFlowTuning
+  textureDebugMode: TextureDebugMode
   interactionAmount: number
   onVisualEnvelopeChange?: (audioLevel: number, audioPeak: number) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stateRef = useRef(state)
   const waveFlowTuningRef = useRef(waveFlowTuning)
+  const textureDebugModeRef = useRef(textureDebugMode)
   const interactionAmountRef = useRef(interactionAmount)
   const envelopeCallbackRef = useRef(onVisualEnvelopeChange)
   const runtimeRef = useRef<SignatureRuntime | null>(null)
@@ -71,6 +75,11 @@ export function SuperVoxSignatureCanvas({
     waveFlowTuningRef.current = waveFlowTuning
     runtimeRef.current?.wake()
   }, [waveFlowTuning])
+
+  useEffect(() => {
+    textureDebugModeRef.current = textureDebugMode
+    runtimeRef.current?.wake()
+  }, [textureDebugMode])
 
   useEffect(() => {
     interactionAmountRef.current = interactionAmount
@@ -116,7 +125,7 @@ export function SuperVoxSignatureCanvas({
         antialias: true,
         depth: false,
         webgl: 1,
-        dpr: Math.min(window.devicePixelRatio || 1, 1.5),
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
         premultipliedAlpha: true,
       })
     } catch (error) {
@@ -148,6 +157,7 @@ export function SuperVoxSignatureCanvas({
       uHighlightColor: { value: new Color(...initialTheme.highlight) },
       uTime: { value: 0 },
       uReactiveEnergy: { value: 0 },
+      uTextureDebugMode: { value: 0 },
       uGoAmount: { value: smoothedGo },
       uAudioPeak: { value: 0 },
       uPower: { value: smoothedPower },
@@ -224,6 +234,7 @@ export function SuperVoxSignatureCanvas({
       uGlow: { value: initialTheme.idleGlow },
       uPower: sharedFlowUniforms.uPower,
       uReducedMotion: { value: reducedMotion ? 1 : 0 },
+      uTextureDebugMode: sharedFlowUniforms.uTextureDebugMode,
     }
     const orbProgram = new Program(gl, {
       vertex: signatureVertexShader,
@@ -256,9 +267,9 @@ export function SuperVoxSignatureCanvas({
     function resize() {
       const width = Math.max(1, host.clientWidth)
       const height = Math.max(1, host.clientHeight)
-      const requestedDpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      const requestedDpr = Math.min(window.devicePixelRatio || 1, 2)
       const longestSide = Math.max(width, height) * requestedDpr
-      const dpr = longestSide > 2880 ? (requestedDpr * 2880) / longestSide : requestedDpr
+      const dpr = longestSide > 3840 ? (requestedDpr * 3840) / longestSide : requestedDpr
       renderer.dpr = dpr
       renderer.setSize(width, height)
       canvas.style.width = `${width}px`
@@ -370,6 +381,9 @@ export function SuperVoxSignatureCanvas({
       sharedFlowUniforms.uHighlightColor.value.set(...theme.highlight)
       sharedFlowUniforms.uTime.value = flowElapsedTime
       sharedFlowUniforms.uReactiveEnergy.value = reactiveEnergy
+      const textureMode = textureDebugModeRef.current
+      sharedFlowUniforms.uTextureDebugMode.value =
+        textureMode === "sharp-core" ? 1 : textureMode === "halo" ? 2 : 0
       sharedFlowUniforms.uGoAmount.value = clampSignatureValue(
         smoothedGo + smoothedInteraction * 0.025,
       )
@@ -404,6 +418,7 @@ export function SuperVoxSignatureCanvas({
       ).toString()
       canvas.dataset.coreHaloRatio = smoothedTuning.coreHaloRatio.toFixed(2)
       canvas.dataset.orbRotationSpeed = smoothedRotationSpeed.toFixed(4)
+      canvas.dataset.textureDebugMode = textureMode
       canvas.dataset.ambientIdle = reactiveEnergy < 0.01 && target.powerOn ? "true" : "false"
       renderer.render({ scene: root })
 
