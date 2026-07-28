@@ -2,6 +2,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <atomic>
 #include <memory>
 #include <set>
 
@@ -23,6 +24,7 @@ private:
 };
 
 class SuperVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
+                                           private juce::AudioProcessorValueTreeState::Listener,
                                            private juce::Timer
 {
 public:
@@ -47,11 +49,12 @@ private:
 
     juce::var buildUiState() const;
     juce::var buildMeterState() const;
-    juce::var buildPresetList(int modeIndex) const;
+    juce::var getPresetList(int modeIndex, const juce::String& selectedPresetId) const;
     juce::String currentPresetId(int modeIndex) const;
     void sendUiState(bool force);
     void sendMeters();
     void timerCallback() override;
+    void parameterChanged(const juce::String& parameterId, float newValue) override;
 
     bool beginGesture(const juce::String& parameterId);
     bool setParameter(const juce::String& parameterId, float normalisedValue);
@@ -73,6 +76,7 @@ private:
     bool browserReady = false;
     bool shuttingDown = false;
     bool forceStateSync = true;
+    std::atomic<bool> parameterStateDirty { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessorEditor)
 };

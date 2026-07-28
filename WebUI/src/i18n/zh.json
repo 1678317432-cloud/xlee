@@ -1,0 +1,139 @@
+{
+  "metadata": {
+    "documentTitle": "Super Vox",
+    "htmlLanguage": "zh-CN"
+  },
+  "brand": {
+    "kicker": "SUPER AUDIO",
+    "name": "Super Vox",
+    "tagline": "一键获得更专业的主播声音"
+  },
+  "aria": {
+    "power": "电源",
+    "undo": "撤销",
+    "redo": "重做",
+    "next": "下一项",
+    "mode": "模式",
+    "preset": "预制",
+    "processingMode": "处理模式",
+    "aiEnhance": "AI增强",
+    "lowLatency": "低延迟",
+    "language": "语言",
+    "input": "输入",
+    "output": "输出",
+    "inputSettings": "输入设置",
+    "outputSettings": "输出设置",
+    "mute": "静音",
+    "space": "空间感",
+    "spaceReset": "双击恢复默认值",
+    "edition": "当前版本"
+  },
+  "top": {
+    "mode": {
+      "music": { "primary": "音乐模式", "secondary": "" },
+      "streamer": { "primary": "主播模式", "secondary": "" }
+    },
+    "preset": "预制",
+    "processingMode": {
+      "aiEnhance": { "primary": "AI增强", "secondary": "" },
+      "lowLatency": { "primary": "低延迟", "secondary": "" }
+    },
+    "language": {
+      "cn": "中文",
+      "en": "EN"
+    }
+  },
+  "modeCard": {
+    "blue": {
+      "letter": "A",
+      "title": "主播模式",
+      "titleSecondary": "",
+      "description": "清晰 · 稳定 · 权威",
+      "descriptionSecondary": ""
+    },
+    "gold": {
+      "letter": "B",
+      "title": "音乐模式",
+      "titleSecondary": "",
+      "description": "丝滑 · 通透 · 高级",
+      "descriptionSecondary": ""
+    }
+  },
+  "signature": {
+    "title": "GO !!!",
+    "subtitle": "Super Vox 宏控",
+    "ariaLabel": "Super Vox 宏控",
+    "crossSectionTitle": "核心与光晕截面",
+    "crossSectionAria": "能量细丝核心与光晕截面",
+    "crossSectionCaption": "黑色间隙 · 克制光晕 · 清晰核心"
+  },
+  "footer": {
+    "input": { "primary": "输入", "secondary": "" },
+    "output": { "primary": "输出", "secondary": "" },
+    "mute": { "primary": "静音", "secondary": "" },
+    "space": { "primary": "空间感", "secondary": "" },
+    "edition": { "primary": "版本", "secondary": "" },
+    "on": "开",
+    "off": "关"
+  },
+  "edition": {
+    "badges": {
+      "lite": "精简版",
+      "standard": "标准版",
+      "pro": "专业版"
+    },
+    "productNames": {
+      "lite": "SuperVox 精简版",
+      "standard": "SuperVox 标准版",
+      "pro": "SuperVox 专业版"
+    },
+    "currentTitle": "当前版本",
+    "description": "查看当前版本权益，以及其他可用版本。",
+    "learnMore": "了解更多",
+    "unavailable": "产品页面地址尚未配置"
+  },
+  "development": {
+    "title": "第三阶段开发工具",
+    "blue": "蓝色",
+    "gold": "金色",
+    "referenceOverlay": "参考图叠加",
+    "opacity": "透明度",
+    "edition": "版本测试",
+    "signature": {
+      "title": "GO视觉模拟",
+      "variant": "光带风格",
+      "variants": {
+        "wave-silk": "波浪丝绸",
+        "wave-energy": "波浪能量",
+        "wave-hybrid": "波浪混合"
+      },
+      "crossSection": "显示核心与光晕截面",
+      "tuning": {
+        "filamentCount": "细丝数量",
+        "heroWidth": "主细丝宽度",
+        "secondaryWidth": "次细丝宽度",
+        "bundleSpread": "光束扩散",
+        "macroAmplitude": "主波振幅",
+        "microAmplitude": "细丝振幅",
+        "waveFrequency": "波浪频率",
+        "flowSpeed": "流动速度",
+        "haloRadius": "光晕半径",
+        "haloOpacity": "光晕透明度",
+        "packetCount": "焦散包数量",
+        "packetSpeed": "焦散包速度",
+        "coreHaloRatio": "核心与光晕比例"
+      },
+      "go": "GO",
+      "audio": "模拟音量",
+      "peak": "峰值",
+      "power": "电源",
+      "mute": "静音",
+      "demos": {
+        "idle": "待机",
+        "soft": "轻声",
+        "normal": "正常人声",
+        "loud": "大声"
+      }
+    }
+  }
+}

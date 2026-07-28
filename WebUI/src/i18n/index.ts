@@ -1,6 +1,6 @@
 import type { LanguageName } from "../types"
-import { enUS } from "./en-US"
-import { zhCN } from "./zh-CN"
+import enUS from "./en.json"
+import zhCN from "./zh.json"
 
 export type LocaleDictionary = typeof zhCN
 

@@ -44,7 +44,7 @@ export function SignatureVisualPlaceholder({
   return (
     <section
       className="signature-zone"
-      aria-label="GO signature visual placeholder"
+      aria-label={locale.signature.ariaLabel}
       data-go-interaction-state={interactionState}
     >
       <SuperVoxSignatureCanvas
@@ -54,8 +54,12 @@ export function SignatureVisualPlaceholder({
       />
       {crossSectionVisible && (
         <aside className="crystal-cross-section" data-crystal-cross-section="true">
-          <span>CORE / HALO CROSS-SECTION</span>
-          <svg viewBox="0 0 420 154" role="img" aria-label="Filament core and halo cross-section">
+          <span>{locale.signature.crossSectionTitle}</span>
+          <svg
+            viewBox="0 0 420 154"
+            role="img"
+            aria-label={locale.signature.crossSectionAria}
+          >
             <line x1="24" y1="126" x2="396" y2="126" className="cross-section-axis" />
             <path
               d="M24 126 C102 126 136 116 166 86 C187 65 194 42 210 42 C226 42 233 65 254 86 C284 116 318 126 396 126"
@@ -65,7 +69,9 @@ export function SignatureVisualPlaceholder({
               d="M24 126 C168 126 191 124 204 58 C207 41 208 20 210 10 C212 20 213 41 216 58 C229 124 252 126 396 126"
               className="cross-section-core"
             />
-            <text x="210" y="148" textAnchor="middle">black gap · controlled halo · crisp core</text>
+            <text x="210" y="148" textAnchor="middle">
+              {locale.signature.crossSectionCaption}
+            </text>
           </svg>
         </aside>
       )}

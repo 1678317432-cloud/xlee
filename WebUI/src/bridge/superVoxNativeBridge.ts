@@ -1,9 +1,9 @@
 import type {
   LanguageName,
   ModeName,
+  PresetOption,
   ProcessingModeName,
 } from "../types"
-import type { PresetOption } from "../data/v2003Presets"
 
 type JuceBackend = {
   addEventListener: (eventId: string, listener: (payload: unknown) => void) => number
@@ -45,6 +45,11 @@ export type NativeUiState = {
   selectedPresetId: string
   presets: Record<ModeName, PresetOption[]>
   parameters: NativeParameterState
+  parameterDefaults: {
+    goAmount: number
+    spaceAmount: number
+  }
+  powerOn: boolean
   edition: "lite" | "standard" | "pro"
 }
 
@@ -130,12 +135,19 @@ export const superVoxNativeBridge = {
     return subscribe("supervox-meters", listener)
   },
 
+  getPresetList(mode: ModeName) {
+    return invokeNative<PresetOption[]>(
+      "supervoxGetPresetList",
+      mode === "music" ? 1 : 0,
+    )
+  },
+
   beginGesture(parameterId: string) {
-    void invokeNative("supervoxBeginGesture", parameterId)
+    return invokeNative<boolean>("supervoxBeginGesture", parameterId)
   },
 
   setParameter(parameterId: string, normalizedValue: number) {
-    void invokeNative(
+    return invokeNative<boolean>(
       "supervoxSetParameter",
       parameterId,
       Math.max(0, Math.min(1, normalizedValue)),
@@ -143,15 +155,15 @@ export const superVoxNativeBridge = {
   },
 
   endGesture(parameterId: string) {
-    void invokeNative("supervoxEndGesture", parameterId)
+    return invokeNative<boolean>("supervoxEndGesture", parameterId)
   },
 
   switchMode(mode: ModeName) {
-    void invokeNative("supervoxSwitchMode", mode === "music" ? 1 : 0)
+    return invokeNative<boolean>("supervoxSwitchMode", mode === "music" ? 1 : 0)
   },
 
   selectPreset(presetId: string) {
-    void invokeNative("supervoxSelectPreset", presetId)
+    return invokeNative<boolean>("supervoxSelectPreset", presetId)
   },
 
   performAction(action: NativeAction, value?: unknown) {

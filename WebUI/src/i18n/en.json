@@ -1,0 +1,139 @@
+{
+  "metadata": {
+    "documentTitle": "Super Vox",
+    "htmlLanguage": "en"
+  },
+  "brand": {
+    "kicker": "SUPER AUDIO",
+    "name": "Super Vox",
+    "tagline": "One Click. Better Voice."
+  },
+  "aria": {
+    "power": "Power",
+    "undo": "Undo",
+    "redo": "Redo",
+    "next": "Next",
+    "mode": "Mode",
+    "preset": "Preset",
+    "processingMode": "Processing Mode",
+    "aiEnhance": "AI Enhance",
+    "lowLatency": "Low Latency",
+    "language": "Language",
+    "input": "Input",
+    "output": "Output",
+    "inputSettings": "Input Settings",
+    "outputSettings": "Output Settings",
+    "mute": "Mute",
+    "space": "Space",
+    "spaceReset": "Double-click to restore the default",
+    "edition": "Current Edition"
+  },
+  "top": {
+    "mode": {
+      "music": { "primary": "Music Mode", "secondary": "" },
+      "streamer": { "primary": "Streamer Mode", "secondary": "" }
+    },
+    "preset": "Preset",
+    "processingMode": {
+      "aiEnhance": { "primary": "AI Enhance", "secondary": "" },
+      "lowLatency": { "primary": "Low Latency", "secondary": "" }
+    },
+    "language": {
+      "cn": "中文",
+      "en": "EN"
+    }
+  },
+  "modeCard": {
+    "blue": {
+      "letter": "A",
+      "title": "Streamer Mode",
+      "titleSecondary": "",
+      "description": "Clear · Stable · Authoritative",
+      "descriptionSecondary": ""
+    },
+    "gold": {
+      "letter": "B",
+      "title": "Music Mode",
+      "titleSecondary": "",
+      "description": "Smooth · Transparent · Premium",
+      "descriptionSecondary": ""
+    }
+  },
+  "signature": {
+    "title": "GO !!!",
+    "subtitle": "Super Vox Macro",
+    "ariaLabel": "Super Vox Macro",
+    "crossSectionTitle": "CORE / HALO CROSS-SECTION",
+    "crossSectionAria": "Filament core and halo cross-section",
+    "crossSectionCaption": "black gap · controlled halo · crisp core"
+  },
+  "footer": {
+    "input": { "primary": "INPUT", "secondary": "" },
+    "output": { "primary": "OUTPUT", "secondary": "" },
+    "mute": { "primary": "MUTE", "secondary": "" },
+    "space": { "primary": "SPACE", "secondary": "" },
+    "edition": { "primary": "EDITION", "secondary": "" },
+    "on": "ON",
+    "off": "OFF"
+  },
+  "edition": {
+    "badges": {
+      "lite": "LITE",
+      "standard": "STANDARD",
+      "pro": "PRO"
+    },
+    "productNames": {
+      "lite": "SuperVox Lite",
+      "standard": "SuperVox Standard",
+      "pro": "SuperVox Pro"
+    },
+    "currentTitle": "Current Edition",
+    "description": "View your current benefits and explore other editions.",
+    "learnMore": "Learn More",
+    "unavailable": "Product page URL is not configured"
+  },
+  "development": {
+    "title": "Stage 3 Development Tools",
+    "blue": "Blue",
+    "gold": "Gold",
+    "referenceOverlay": "Reference Overlay",
+    "opacity": "Opacity",
+    "edition": "Edition Preview",
+    "signature": {
+      "title": "GO Visual Simulator",
+      "variant": "Light Band Variant",
+      "variants": {
+        "wave-silk": "Wave Silk",
+        "wave-energy": "Wave Energy",
+        "wave-hybrid": "Wave Hybrid"
+      },
+      "crossSection": "Show Core/Halo Cross-Section",
+      "tuning": {
+        "filamentCount": "Filament Count",
+        "heroWidth": "Hero Width",
+        "secondaryWidth": "Secondary Width",
+        "bundleSpread": "Bundle Spread",
+        "macroAmplitude": "Macro Amplitude",
+        "microAmplitude": "Filament Amplitude",
+        "waveFrequency": "Wave Frequency",
+        "flowSpeed": "Flow Speed",
+        "haloRadius": "Halo Radius",
+        "haloOpacity": "Halo Opacity",
+        "packetCount": "Packet Count",
+        "packetSpeed": "Packet Speed",
+        "coreHaloRatio": "Core/Halo Ratio"
+      },
+      "go": "GO",
+      "audio": "Audio Level",
+      "peak": "Peak",
+      "power": "Power",
+      "mute": "Mute",
+      "demos": {
+        "idle": "Idle",
+        "soft": "Soft Voice",
+        "normal": "Normal Voice",
+        "loud": "Loud Voice"
+      }
+    }
+  }
+}

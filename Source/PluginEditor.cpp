@@ -24,6 +24,18 @@ const std::array<juce::String, 7> exposedParameterIds {{
     supervox::params::SPACE_AMOUNT
 }};
 
+const std::array<const char*, 9> synchronisedParameterIds {{
+    supervox::params::MODE_SELECT,
+    supervox::params::PRESET_SELECT,
+    supervox::params::GO_AMOUNT,
+    supervox::params::BEAST_MODE,
+    supervox::params::LANGUAGE_CN,
+    supervox::params::INPUT_GAIN_DB,
+    supervox::params::OUTPUT_GAIN_DB,
+    supervox::params::GLOBAL_INPUT_MUTE,
+    supervox::params::SPACE_AMOUNT
+}};
+
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> properties)
 {
     auto result = std::make_unique<juce::DynamicObject>();
@@ -119,11 +131,16 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
         resourceErrorCode = "SV-WEB-RESOURCE-001";
         juce::Logger::writeToLog("Super Vox WebUI resource contract failed: " + resourceErrorCode);
     }
+
+    for (const auto* parameterId : synchronisedParameterIds)
+        processorRef.getApvts().addParameterListener(parameterId, this);
 }
 
 SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
 {
     shuttingDown = true;
+    for (const auto* parameterId : synchronisedParameterIds)
+        processorRef.getApvts().removeParameterListener(parameterId, this);
     stopTimer();
     endAllGestures();
     browserReady = false;
@@ -232,6 +249,22 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                             {
                                 complete(args.size() == 1 && selectPreset(args[0].toString()));
                             })
+        .withNativeFunction("supervoxGetPresetList",
+                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            {
+                                const auto modeIndex = args.size() == 1
+                                    ? juce::jlimit(0, 1, static_cast<int>(args[0]))
+                                    : 0;
+                                const auto activeMode = processorRef.getApvts()
+                                    .getRawParameterValue(supervox::params::MODE_SELECT);
+                                const auto isActiveMode = activeMode != nullptr
+                                    && (activeMode->load(std::memory_order_relaxed) >= 0.5f
+                                        ? 1 : 0) == modeIndex;
+                                complete(getPresetList(modeIndex,
+                                                       isActiveMode
+                                                           ? currentPresetId(modeIndex)
+                                                           : juce::String {}));
+                            })
         .withNativeFunction("supervoxAction",
                             [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
                             {
@@ -293,10 +326,13 @@ void SuperVoxAudioProcessorEditor::handleBrowserError(const juce::String& errorI
     repaint();
 }
 
-juce::var SuperVoxAudioProcessorEditor::buildPresetList(int modeIndex) const
+juce::var SuperVoxAudioProcessorEditor::getPresetList(
+    int modeIndex,
+    const juce::String& selectedPresetId) const
 {
     juce::Array<juce::var> presets;
     const auto safeMode = juce::jlimit(0, 1, modeIndex);
+    const auto modeName = safeMode == 1 ? juce::String("music") : juce::String("streamer");
     const auto& folder = supervox::core::getFolderByIndex(safeMode);
     for (std::size_t i = 0; i < folder.presetCount; ++i)
     {
@@ -307,7 +343,10 @@ juce::var SuperVoxAudioProcessorEditor::buildPresetList(int modeIndex) const
             { "id", preset.id },
             { "displayNameCn", juce::String(juce::CharPointer_UTF8(preset.displayNameCn)) },
             { "displayNameEn", preset.displayNameEn },
-            { "processingMode", preset.parameters.beastMode ? "low-latency" : "ai-enhance" },
+            { "mode", modeName },
+            { "category", preset.presetCategory == supervox::core::PresetCategory::specialFx
+                                ? "special" : "normal" },
+            { "currentSelected", selectedPresetId == preset.id },
             { "source", "factory" },
         }));
     }
@@ -318,7 +357,9 @@ juce::var SuperVoxAudioProcessorEditor::buildPresetList(int modeIndex) const
             { "id", userPresetPrefix(safeMode) + preset.name },
             { "displayNameCn", preset.name },
             { "displayNameEn", preset.name },
-            { "processingMode", "ai-enhance" },
+            { "mode", modeName },
+            { "category", "user" },
+            { "currentSelected", selectedPresetId == userPresetPrefix(safeMode) + preset.name },
             { "source", "user" },
         }));
     }
@@ -348,27 +389,46 @@ juce::var SuperVoxAudioProcessorEditor::buildUiState() const
             return parameter->getValue();
         return 0.0f;
     };
+    auto plainValue = [this] (const char* id)
+    {
+        if (auto* parameter = processorRef.getApvts().getRawParameterValue(id))
+            return parameter->load(std::memory_order_relaxed);
+        return 0.0f;
+    };
+    auto defaultValue = [this] (const char* id)
+    {
+        if (auto* parameter = processorRef.getApvts().getParameter(id))
+            return parameter->convertFrom0to1(parameter->getDefaultValue());
+        return 0.0f;
+    };
     const auto modeIndex = value(supervox::params::MODE_SELECT) >= 0.5f ? 1 : 0;
+    const auto selectedPresetId = currentPresetId(modeIndex);
     const auto presets = object({
-        { "streamer", buildPresetList(0) },
-        { "music", buildPresetList(1) },
+        { "streamer", getPresetList(0, modeIndex == 0 ? selectedPresetId : juce::String {}) },
+        { "music", getPresetList(1, modeIndex == 1 ? selectedPresetId : juce::String {}) },
     });
     const auto parameters = object({
-        { "goAmount", value(supervox::params::GO_AMOUNT) },
+        { "goAmount", plainValue(supervox::params::GO_AMOUNT) },
         { "inputTrim", value(supervox::params::INPUT_GAIN_DB) },
         { "outputTrim", value(supervox::params::OUTPUT_GAIN_DB) },
-        { "spaceAmount", value(supervox::params::SPACE_AMOUNT) },
+        { "spaceAmount", plainValue(supervox::params::SPACE_AMOUNT) },
         { "muted", value(supervox::params::GLOBAL_INPUT_MUTE) >= 0.5f },
         { "language", value(supervox::params::LANGUAGE_CN) >= 0.5f ? "cn" : "en" },
         { "processingMode", value(supervox::params::BEAST_MODE) >= 0.5f
                                 ? "low-latency" : "ai-enhance" },
     });
+    const auto parameterDefaults = object({
+        { "goAmount", defaultValue(supervox::params::GO_AMOUNT) },
+        { "spaceAmount", defaultValue(supervox::params::SPACE_AMOUNT) },
+    });
     return object({
         { "mode", modeIndex == 1 ? "music" : "streamer" },
         { "theme", modeIndex == 1 ? "gold" : "blue" },
-        { "selectedPresetId", currentPresetId(modeIndex) },
+        { "selectedPresetId", selectedPresetId },
         { "presets", presets },
         { "parameters", parameters },
+        { "parameterDefaults", parameterDefaults },
+        { "powerOn", true },
         { "edition", "lite" },
     });
 }
@@ -410,9 +470,16 @@ void SuperVoxAudioProcessorEditor::sendMeters()
 
 void SuperVoxAudioProcessorEditor::timerCallback()
 {
-    sendUiState(forceStateSync);
+    const auto stateChanged = parameterStateDirty.exchange(false, std::memory_order_acq_rel);
+    if (forceStateSync || stateChanged)
+        sendUiState(true);
     forceStateSync = false;
     sendMeters();
+}
+
+void SuperVoxAudioProcessorEditor::parameterChanged(const juce::String&, float)
+{
+    parameterStateDirty.store(true, std::memory_order_release);
 }
 
 juce::RangedAudioParameter*
@@ -441,8 +508,11 @@ bool SuperVoxAudioProcessorEditor::setParameter(const juce::String& parameterId,
     if (parameter == nullptr || ! std::isfinite(normalisedValue))
         return false;
     const auto safeValue = juce::jlimit(0.0f, 1.0f, normalisedValue);
-    if (std::abs(parameter->getValue() - safeValue) > 0.000001f)
-        parameter->setValueNotifyingHost(safeValue);
+    const auto isPlainAmount = parameterId == supervox::params::GO_AMOUNT
+                            || parameterId == supervox::params::SPACE_AMOUNT;
+    const auto hostValue = isPlainAmount ? parameter->convertTo0to1(safeValue) : safeValue;
+    if (std::abs(parameter->getValue() - hostValue) > 0.000001f)
+        parameter->setValueNotifyingHost(hostValue);
     forceStateSync = true;
     return true;
 }

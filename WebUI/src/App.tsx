@@ -22,13 +22,12 @@ import {
   type NativeMeterState,
   type NativeUiState,
 } from "./bridge/superVoxNativeBridge"
-import { findPreset, v2003PresetOptions } from "./data/v2003Presets"
-import { v2003ParameterDefaults } from "./data/v2003Parameters"
 import { getLocale } from "./i18n"
 import type {
   EditionName,
   LanguageName,
   ModeName,
+  PresetOption,
   ProcessingModeName,
   Stage1State,
   ThemeName,
@@ -36,7 +35,10 @@ import type {
 
 const DESIGN_WIDTH = 1920
 const DESIGN_HEIGHT = 1080
-const LANGUAGE_STORAGE_KEY = "supervox-ui1-language"
+const emptyPresetOptions: Record<ModeName, PresetOption[]> = {
+  streamer: [],
+  music: [],
+}
 const WAVE_TUNING_CONTROLS: {
   key: keyof WaveFlowTuning
   min: number
@@ -65,21 +67,7 @@ function initialTheme(): ThemeName {
 function initialLanguage(): LanguageName {
   const queryLanguage = new URLSearchParams(window.location.search).get("lang")
   if (queryLanguage === "en" || queryLanguage === "cn") return queryLanguage
-
-  try {
-    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "cn"
-  } catch {
-    return "cn"
-  }
-}
-
-function initialSpaceValue(): number {
-  const queryValue = new URLSearchParams(window.location.search).get("space")
-  if (queryValue === null) return v2003ParameterDefaults.spaceAmount
-  const requested = Number(queryValue)
-  return Number.isFinite(requested)
-    ? Math.max(0, Math.min(1, requested))
-    : v2003ParameterDefaults.spaceAmount
+  return "cn"
 }
 
 function initialEdition(): EditionName {
@@ -93,27 +81,11 @@ function initialMode(theme: ThemeName): ModeName {
   return theme === "gold" ? "music" : "streamer"
 }
 
-function initialPresetId(mode: ModeName): string {
-  const requested = new URLSearchParams(window.location.search).get("preset")
-  return requested && findPreset(mode, requested)
-    ? requested
-    : v2003PresetOptions[mode][0].id
-}
-
-function initialProcessingMode(mode: ModeName, presetId: string): ProcessingModeName {
-  const search = new URLSearchParams(window.location.search)
-  const requested = search.get("processing")
-  if (requested === "ai-enhance" || requested === "low-latency") return requested
-  if (search.get("ai") === "latency") return "low-latency"
-  if (search.get("ai") === "enhance") return "ai-enhance"
-  return findPreset(mode, presetId)?.processingMode ?? "ai-enhance"
-}
-
 function initialGoValue(): number {
   const queryValue = new URLSearchParams(window.location.search).get("go")
-  if (queryValue === null) return v2003ParameterDefaults.goAmount
+  if (queryValue === null) return 0
   const requested = Number(queryValue)
-  return Number.isFinite(requested) ? Math.max(0, Math.min(1, requested)) : 0.7
+  return Number.isFinite(requested) ? Math.max(0, Math.min(1, requested)) : 0
 }
 
 function initialSignatureAudioLevel(): number {
@@ -137,22 +109,16 @@ function initialBooleanState(name: string, fallback: boolean): boolean {
 
 function initialState(theme: ThemeName): Stage1State {
   const mode = initialMode(theme)
-  const selectedPresetId = initialPresetId(mode)
   const modeStates = {
     streamer: {
-      selectedPresetId: v2003PresetOptions.streamer[0].id,
-      processingMode: v2003PresetOptions.streamer[0].processingMode,
+      selectedPresetId: "",
+      processingMode: "ai-enhance",
     },
     music: {
-      selectedPresetId: v2003PresetOptions.music[0].id,
-      processingMode: v2003PresetOptions.music[0].processingMode,
+      selectedPresetId: "",
+      processingMode: "ai-enhance",
     },
   } satisfies Stage1State["modeStates"]
-
-  modeStates[mode] = {
-    selectedPresetId,
-    processingMode: initialProcessingMode(mode, selectedPresetId),
-  }
 
   return {
     theme: mode === "music" ? "gold" : "blue",
@@ -160,11 +126,11 @@ function initialState(theme: ThemeName): Stage1State {
     modeStates,
     language: initialLanguage(),
     power: initialBooleanState("power", true),
-    muted: initialBooleanState("muted", true),
-    input: 82,
-    output: 84,
+    muted: false,
+    input: 0,
+    output: 0,
     goValue: initialGoValue(),
-    spaceValue: initialSpaceValue(),
+    spaceValue: 0,
     edition: initialEdition(),
   }
 }
@@ -172,7 +138,12 @@ function initialState(theme: ThemeName): Stage1State {
 export function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<Stage1State>(() => initialState(initialTheme()))
-  const [runtimePresetOptions, setRuntimePresetOptions] = useState(v2003PresetOptions)
+  const [runtimePresetOptions, setRuntimePresetOptions] =
+    useState<Record<ModeName, PresetOption[]>>(emptyPresetOptions)
+  const [parameterDefaults, setParameterDefaults] = useState({
+    goAmount: 0,
+    spaceAmount: 0,
+  })
   const theme = state.theme
   const undoHistory = useRef<Stage1State[]>([])
   const redoHistory = useRef<Stage1State[]>([])
@@ -255,6 +226,7 @@ export function App() {
 
     const applyNativeState = (nativeState: NativeUiState) => {
       setRuntimePresetOptions(nativeState.presets)
+      setParameterDefaults(nativeState.parameterDefaults)
       setState((current) => {
         const mode = nativeState.mode
         const selectedPreset =
@@ -275,6 +247,7 @@ export function App() {
           theme: nativeState.theme,
           modeStates,
           language: nativeState.parameters.language,
+          power: nativeState.powerOn,
           muted: nativeState.parameters.muted,
           input: nativeState.parameters.inputTrim * 100,
           output: nativeState.parameters.outputTrim * 100,
@@ -300,14 +273,6 @@ export function App() {
       unsubscribeMeters()
     }
   }, [])
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, state.language)
-    } catch {
-      // Storage can be unavailable in hardened host shells.
-    }
-  }, [state.language])
 
   useEffect(() => {
     document.title = locale.metadata.documentTitle
@@ -359,9 +324,12 @@ export function App() {
   }
 
   function onPowerToggle() {
+    if (superVoxNativeBridge.isAvailable) {
+      void superVoxNativeBridge.performAction("power", !state.power)
+      return
+    }
     const nextPower = !state.power
     updateState({ power: nextPower })
-    void superVoxNativeBridge.performAction("power", nextPower)
   }
 
   function onUndo() {
@@ -414,8 +382,8 @@ export function App() {
       modeStates: {
         ...state.modeStates,
         [state.mode]: {
+          ...activeModeState,
           selectedPresetId,
-          processingMode: preset.processingMode,
         },
       },
     })
@@ -547,7 +515,7 @@ export function App() {
               waveFlowTuning={waveFlowTuning}
               crossSectionVisible={crossSectionVisible}
               locale={locale}
-              defaultGoAmount={v2003ParameterDefaults.goAmount}
+              defaultGoAmount={parameterDefaults.goAmount}
               onGoAmountChange={changeGoValue}
               onInteractionStateChange={setGoInteractionState}
               onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
@@ -556,7 +524,7 @@ export function App() {
             <ModeCard theme={theme} locale={locale} language={state.language} />
             <FooterConsole
               state={state}
-              defaultSpaceValue={v2003ParameterDefaults.spaceAmount}
+              defaultSpaceValue={parameterDefaults.spaceAmount}
               locale={locale}
               learnMoreUnavailable={learnMoreUnavailable}
               productLearnMoreUrl={productLearnMoreUrl}
@@ -689,22 +657,6 @@ export function App() {
                 </label>
               ))}
             </div>
-            <label>
-              {locale.development.signature.go}{" "}
-              {Number.isInteger(Math.round(state.goValue * 1000) / 10)
-                ? (Math.round(state.goValue * 1000) / 10).toFixed(0)
-                : (Math.round(state.goValue * 1000) / 10).toFixed(1)}
-              %
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="0.1"
-                value={state.goValue * 100}
-                data-go-development-slider="true"
-                onChange={(event) => changeGoValue(Number(event.target.value) / 100)}
-              />
-            </label>
             <label>
               {locale.development.signature.audio} {Math.round(signatureAudioLevel * 100)}%
               <input

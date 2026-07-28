@@ -47,7 +47,7 @@ function LocalizedTitle({ copy }: { copy: LocalizedCopy }) {
   return (
     <span className="localized-title" key={copy.primary}>
       <span>{copy.primary}</span>
-      <small>/ {copy.secondary}</small>
+      {copy.secondary && <small>/ {copy.secondary}</small>}
     </span>
   )
 }

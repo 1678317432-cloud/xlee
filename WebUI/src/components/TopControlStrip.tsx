@@ -2,11 +2,11 @@ import * as Select from "@radix-ui/react-select"
 import * as ToggleGroup from "@radix-ui/react-toggle-group"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { motion } from "motion/react"
-import type { PresetOption } from "../data/v2003Presets"
 import type { LocaleDictionary } from "../i18n"
 import type {
   LanguageName,
   ModeName,
+  PresetOption,
   ProcessingModeName,
   Stage1State,
   ThemeName,
@@ -49,23 +49,26 @@ function ControlSelect({
   contentClassName = "",
 }: ControlSelectProps) {
   const selected = options.find((option) => option.value === value) ?? options[0]
+  const selectedCopy = selected ?? { value: "", primary: label, secondary: "" }
 
   return (
-    <Select.Root value={value} onValueChange={onChange}>
+    <Select.Root value={selected?.value ?? ""} onValueChange={onChange}>
       <Select.Trigger
         className={`control-select control-select--${variant}`}
         data-variant={variant}
         aria-label={label}
       >
         <motion.span
-          key={`${selected.value}-${selected.primary}`}
+          key={`${selectedCopy.value}-${selectedCopy.primary}`}
           className="control-copy"
           initial={{ opacity: 0.5, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
-          <span className="control-primary">{selected.primary}</span>
-          <span className="control-secondary">{selectedSecondary ?? selected.secondary}</span>
+          <span className="control-primary">{selectedCopy.primary}</span>
+          <span className="control-secondary">
+            {selectedSecondary ?? selectedCopy.secondary}
+          </span>
         </motion.span>
         {variant === "plain" && (
           <Select.Icon className="control-chevron">
@@ -87,7 +90,7 @@ function ControlSelect({
               <Select.Item className="select-item" value={option.value} key={option.value}>
                 <Select.ItemText>
                   <span>{option.primary}</span>
-                  <small>{option.secondary}</small>
+                  {option.secondary && <small>{option.secondary}</small>}
                 </Select.ItemText>
               </Select.Item>
             ))}
@@ -154,7 +157,7 @@ export function TopControlStrip({
   const localizedPresetOptions = presetOptions.map((preset) => ({
     value: preset.id,
     primary: state.language === "cn" ? preset.displayNameCn : preset.displayNameEn,
-    secondary: state.language === "cn" ? preset.displayNameEn : preset.displayNameCn,
+    secondary: "",
   }))
 
   return (
