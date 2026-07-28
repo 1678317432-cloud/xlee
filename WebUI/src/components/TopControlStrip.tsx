@@ -11,7 +11,9 @@ import type {
   Stage1State,
   ThemeName,
 } from "../types"
+import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
 import { GlassPanel } from "./GlassPanel"
+import { PresetMenu } from "./PresetMenu"
 
 type TopControlStripProps = {
   state: Stage1State
@@ -22,6 +24,8 @@ type TopControlStripProps = {
   processingMode: ProcessingModeName
   onModeChange: (value: ModeName) => void
   onPresetChange: (presetId: string) => void
+  onSavePreset: (name: string, allowOverwrite: boolean) => Promise<NativePresetActionResult>
+  onOpenPresetFolder: () => Promise<NativePresetActionResult>
   onProcessingModeChange: (value: ProcessingModeName) => void
   onLanguageChange: (value: LanguageName) => void
   onNavigateNext: () => void
@@ -146,6 +150,8 @@ export function TopControlStrip({
   processingMode,
   onModeChange,
   onPresetChange,
+  onSavePreset,
+  onOpenPresetFolder,
   onProcessingModeChange,
   onLanguageChange,
   onNavigateNext,
@@ -154,12 +160,6 @@ export function TopControlStrip({
     { value: "streamer", ...locale.top.mode.streamer },
     { value: "music", ...locale.top.mode.music },
   ]
-  const localizedPresetOptions = presetOptions.map((preset) => ({
-    value: preset.id,
-    primary: state.language === "cn" ? preset.displayNameCn : preset.displayNameEn,
-    secondary: "",
-  }))
-
   return (
     <GlassPanel
       className="top-control-strip"
@@ -176,14 +176,15 @@ export function TopControlStrip({
         />
       </div>
       <div className="top-control-cell top-control-cell--preset">
-        <ControlSelect
+        <PresetMenu
           value={selectedPresetId}
-          options={localizedPresetOptions}
-          onChange={onPresetChange}
-          label={locale.aria.preset}
+          options={presetOptions}
+          language={state.language}
+          locale={locale}
           theme={theme}
-          selectedSecondary={locale.top.preset}
-          contentClassName="select-content--preset"
+          onPresetChange={onPresetChange}
+          onSavePreset={onSavePreset}
+          onOpenPresetFolder={onOpenPresetFolder}
         />
       </div>
       <div className="top-control-cell top-control-cell--latency">

@@ -1137,6 +1137,40 @@ target_link_libraries(SuperVoxUserPresetProbe
         juce::juce_recommended_warning_flags
 )
 
+add_executable(SuperVoxUI1PresetValueProbe
+    Tools/ui1_preset_value_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxUI1PresetValueProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxUI1PresetValueProbe
+    PRIVATE
+        JUCE_WEB_BROWSER=1
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxUI1PresetValueProbe
+    PRIVATE
+        SuperVoxWebUiData
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
 add_executable(SuperVoxZeroLagPresetProbe
     Tools/zero_lag_preset_probe.cpp
     Source/PluginProcessor.cpp

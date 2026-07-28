@@ -90,18 +90,28 @@ export const signatureFragmentShader = /* glsl */ `
       * (0.12 + uGlow * 0.25);
     vec3 haloColor = uThemeColor * halo * uPower;
 
-    float ring1 = softLine(abs(radial - (1.17 + uAudioPeak * 0.015)), 0.009);
-    float ring2 = softLine(abs(radial - (1.34 + uAudioPeak * 0.025)), 0.006);
-    float ring3 = softLine(abs(radial - (1.53 + uAudioPeak * 0.035)), 0.0045);
-    float ringTexture1 = 0.45 + 0.55 * sin(angle * 3.0 - time * 0.18);
-    float ringTexture2 = 0.5 + 0.5 * sin(angle * 4.0 + time * 0.12 + 1.4);
-    float ringTexture3 = 0.5 + 0.5 * sin(angle * 2.0 - time * 0.09 + 2.1);
+    float ringNoise = signatureFbm3(vec3(
+      vec2(cos(angle), sin(angle)) * 1.7,
+      time * 0.035
+    ));
+    float arcBreakup = smoothstep(
+      0.2,
+      0.82,
+      0.52 + 0.3 * sin(angle * 2.0 - time * 0.08) + ringNoise * 0.34
+    );
+    float energyArc = softLine(
+      abs(radial - (1.205 + ringNoise * 0.018 + uAudioPeak * 0.012)),
+      0.021
+    ) * arcBreakup;
+    float outerHaze = softLine(
+      abs(radial - (1.43 + ringNoise * 0.025)),
+      0.075
+    ) * smoothstep(0.36, 0.86, ringNoise + 0.46);
     float rings = (
-      ring1 * (0.12 + ringTexture1 * 0.12) +
-      ring2 * (0.07 + ringTexture2 * 0.09) +
-      ring3 * (0.035 + ringTexture3 * 0.055)
-    ) * (0.42 + uGoAmount * 0.58) * uPower;
-    vec3 ringColor = mix(uThemeColor, uHighlightColor, 0.38) * rings;
+      energyArc * 0.105 +
+      outerHaze * 0.026
+    ) * (0.38 + uGoAmount * 0.5) * uPower;
+    vec3 ringColor = mix(uThemeColor, uHighlightColor, 0.31) * rings;
 
     vec3 body = (deepColor + flowColor + edgeColor + shellHighlight + causticColor)
       * inside

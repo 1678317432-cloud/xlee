@@ -20,6 +20,7 @@ import { TopControlStrip } from "./components/TopControlStrip"
 import {
   superVoxNativeBridge,
   type NativeMeterState,
+  type NativePresetActionResult,
   type NativeUiState,
 } from "./bridge/superVoxNativeBridge"
 import { getLocale } from "./i18n"
@@ -140,6 +141,18 @@ export function App() {
   const [state, setState] = useState<Stage1State>(() => initialState(initialTheme()))
   const [runtimePresetOptions, setRuntimePresetOptions] =
     useState<Record<ModeName, PresetOption[]>>(emptyPresetOptions)
+  const [meterState, setMeterState] = useState<NativeMeterState>({
+    inputRms: 0,
+    inputPeak: 0,
+    outputRms: 0,
+    outputPeak: 0,
+    inputRmsDb: -90,
+    inputPeakDb: -90,
+    outputRmsDb: -90,
+    outputPeakDb: -90,
+    audioLevel: 0,
+    audioPeak: 0,
+  })
   const [parameterDefaults, setParameterDefaults] = useState({
     goAmount: 0,
     spaceAmount: 0,
@@ -207,6 +220,40 @@ export function App() {
     setWaveFlowTuning((current) => ({ ...current, [key]: value }))
   }
 
+  function applyNativeState(nativeState: NativeUiState) {
+    setRuntimePresetOptions(nativeState.presets)
+    setParameterDefaults(nativeState.parameterDefaults)
+    setState((current) => {
+      const mode = nativeState.mode
+      const selectedPreset =
+        nativeState.presets[mode].find(
+          (preset) => preset.id === nativeState.selectedPresetId,
+        ) ?? nativeState.presets[mode][0]
+      const modeStates = {
+        ...current.modeStates,
+        [mode]: {
+          selectedPresetId: selectedPreset?.id ?? current.modeStates[mode].selectedPresetId,
+          processingMode: nativeState.parameters.processingMode,
+        },
+      }
+
+      return {
+        ...current,
+        mode,
+        theme: nativeState.theme,
+        modeStates,
+        language: nativeState.parameters.language,
+        power: nativeState.powerOn,
+        muted: nativeState.parameters.muted,
+        input: nativeState.parameters.inputTrim * 100,
+        output: nativeState.parameters.outputTrim * 100,
+        goValue: nativeState.parameters.goAmount,
+        spaceValue: nativeState.parameters.spaceAmount,
+        edition: nativeState.edition,
+      }
+    })
+  }
+
   useEffect(() => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -224,40 +271,8 @@ export function App() {
   useEffect(() => {
     if (!superVoxNativeBridge.isAvailable) return
 
-    const applyNativeState = (nativeState: NativeUiState) => {
-      setRuntimePresetOptions(nativeState.presets)
-      setParameterDefaults(nativeState.parameterDefaults)
-      setState((current) => {
-        const mode = nativeState.mode
-        const selectedPreset =
-          nativeState.presets[mode].find(
-            (preset) => preset.id === nativeState.selectedPresetId,
-          ) ?? nativeState.presets[mode][0]
-        const modeStates = {
-          ...current.modeStates,
-          [mode]: {
-            selectedPresetId: selectedPreset?.id ?? current.modeStates[mode].selectedPresetId,
-            processingMode: nativeState.parameters.processingMode,
-          },
-        }
-
-        return {
-          ...current,
-          mode,
-          theme: nativeState.theme,
-          modeStates,
-          language: nativeState.parameters.language,
-          power: nativeState.powerOn,
-          muted: nativeState.parameters.muted,
-          input: nativeState.parameters.inputTrim * 100,
-          output: nativeState.parameters.outputTrim * 100,
-          goValue: nativeState.parameters.goAmount,
-          spaceValue: nativeState.parameters.spaceAmount,
-          edition: nativeState.edition,
-        }
-      })
-    }
     const applyMeters = (meters: NativeMeterState) => {
+      setMeterState(meters)
       setSignatureAudioLevel(clampSignatureValue(meters.audioLevel))
       setSignatureAudioPeak(clampSignatureValue(meters.audioPeak))
     }
@@ -271,6 +286,24 @@ export function App() {
     return () => {
       unsubscribeState()
       unsubscribeMeters()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const handleMeterDemo = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<NativeMeterState>>).detail
+      setMeterState((current) => ({ ...current, ...detail }))
+    }
+    const handleNativeStateDemo = (event: Event) => {
+      const detail = (event as CustomEvent<NativeUiState>).detail
+      applyNativeState(detail)
+    }
+    window.addEventListener("supervox-meter-demo", handleMeterDemo)
+    window.addEventListener("supervox-native-state-demo", handleNativeStateDemo)
+    return () => {
+      window.removeEventListener("supervox-meter-demo", handleMeterDemo)
+      window.removeEventListener("supervox-native-state-demo", handleNativeStateDemo)
     }
   }, [])
 
@@ -369,25 +402,62 @@ export function App() {
   }
 
   function changeMode(mode: ModeName) {
-    const nextTheme = mode === "music" ? "gold" : "blue"
-    updateState({ mode, theme: nextTheme })
-    superVoxNativeBridge.switchMode(mode)
+    if (!superVoxNativeBridge.isAvailable) {
+      const nextTheme = mode === "music" ? "gold" : "blue"
+      updateState({ mode, theme: nextTheme })
+      return
+    }
+    void superVoxNativeBridge.switchMode(mode).then(async (success) => {
+      if (!success) return
+      const nativeState = await superVoxNativeBridge.ready()
+      if (nativeState) applyNativeState(nativeState)
+    })
   }
 
   function changePreset(selectedPresetId: string) {
     const preset = presetOptions.find((option) => option.id === selectedPresetId)
     if (!preset) return
 
-    updateState({
-      modeStates: {
-        ...state.modeStates,
-        [state.mode]: {
-          ...activeModeState,
-          selectedPresetId,
+    if (!superVoxNativeBridge.isAvailable) {
+      updateState({
+        modeStates: {
+          ...state.modeStates,
+          [state.mode]: {
+            ...activeModeState,
+            selectedPresetId,
+          },
         },
-      },
+      })
+      return
+    }
+    void superVoxNativeBridge.selectPreset(selectedPresetId).then(async (success) => {
+      if (!success) return
+      const nativeState = await superVoxNativeBridge.ready()
+      if (nativeState) applyNativeState(nativeState)
     })
-    superVoxNativeBridge.selectPreset(selectedPresetId)
+  }
+
+  async function saveUserPreset(
+    name: string,
+    allowOverwrite: boolean,
+  ): Promise<NativePresetActionResult> {
+    if (!superVoxNativeBridge.isAvailable)
+      return { supported: false, success: false, reason: "bridge_unavailable" }
+    const result = await superVoxNativeBridge.saveUserPreset(name, allowOverwrite)
+    if (!result)
+      return { supported: false, success: false, reason: "bridge_unavailable" }
+    if (result.success) {
+      const nativeState = await superVoxNativeBridge.ready()
+      if (nativeState) applyNativeState(nativeState)
+    }
+    return result
+  }
+
+  async function openPresetFolder(): Promise<NativePresetActionResult> {
+    if (!superVoxNativeBridge.isAvailable)
+      return { supported: false, success: false, reason: "bridge_unavailable" }
+    return await superVoxNativeBridge.openPresetFolder()
+      ?? { supported: false, success: false, reason: "bridge_unavailable" }
   }
 
   function changeProcessingMode(processingMode: ProcessingModeName) {
@@ -503,6 +573,8 @@ export function App() {
               processingMode={activeModeState.processingMode}
               onModeChange={changeMode}
               onPresetChange={changePreset}
+              onSavePreset={saveUserPreset}
+              onOpenPresetFolder={openPresetFolder}
               onProcessingModeChange={changeProcessingMode}
               onLanguageChange={changeLanguage}
               onNavigateNext={() => {
@@ -528,6 +600,8 @@ export function App() {
               locale={locale}
               learnMoreUnavailable={learnMoreUnavailable}
               productLearnMoreUrl={productLearnMoreUrl}
+              inputMeterDb={meterState.inputPeakDb}
+              outputMeterDb={meterState.outputPeakDb}
               onInputChange={(input) => {
                 updateState({ input })
                 superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)

@@ -23,6 +23,8 @@
     "output": "Output",
     "inputSettings": "Input Settings",
     "outputSettings": "Output Settings",
+    "inputMeter": "Input Peak",
+    "outputMeter": "Output Peak",
     "mute": "Mute",
     "space": "Space",
     "spaceReset": "Double-click to restore the default",
@@ -41,6 +43,30 @@
     "language": {
       "cn": "中文",
       "en": "EN"
+    }
+  },
+  "presetMenu": {
+    "saveCurrent": "Save Current as My Preset…",
+    "openFolder": "Open Preset Folder…",
+    "factory": "Factory Presets",
+    "user": "My Presets",
+    "emptyUser": "No personal presets yet",
+    "saveDialog": {
+      "title": "Save My Preset",
+      "description": "Save the current Super Vox settings for direct recall from My Presets.",
+      "nameLabel": "Preset Name",
+      "placeholder": "Enter a preset name",
+      "save": "Save",
+      "saving": "Saving",
+      "replace": "Replace Existing Preset",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "emptyName": "Enter a preset name.",
+      "alreadyExists": "A preset with this name already exists. Confirm to replace it.",
+      "saveFailed": "The current preset could not be saved.",
+      "folderUnavailable": "The preset folder could not be opened.",
+      "unavailable": "This action is not available in the current environment."
     }
   },
   "modeCard": {

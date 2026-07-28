@@ -4,12 +4,12 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ExternalLink,
-  Settings,
   Volume2,
   VolumeX,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type {
+  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react"
@@ -23,6 +23,8 @@ type FooterConsoleProps = {
   locale: LocaleDictionary
   learnMoreUnavailable: boolean
   productLearnMoreUrl: string
+  inputMeterDb: number
+  outputMeterDb: number
   onInputChange: (value: number) => void
   onOutputChange: (value: number) => void
   onMutedChange: (value: boolean) => void
@@ -55,7 +57,8 @@ function LocalizedTitle({ copy }: { copy: LocalizedCopy }) {
 function LevelModule({
   copy,
   ariaLabel,
-  settingsLabel,
+  meterLabel,
+  meterDb,
   value,
   onChange,
   onGestureStart,
@@ -63,7 +66,8 @@ function LevelModule({
 }: {
   copy: LocalizedCopy
   ariaLabel: string
-  settingsLabel: string
+  meterLabel: string
+  meterDb: number
   value: number
   onChange: (value: number) => void
   onGestureStart?: () => void
@@ -92,9 +96,7 @@ function LevelModule({
       <div className="level-content">
         <div className="module-title">
           <LocalizedTitle copy={copy} />
-          <button type="button" className="settings-button" aria-label={settingsLabel}>
-            <Settings size={27} strokeWidth={1.5} />
-          </button>
+          <MiniDbfsBadge value={meterDb} label={meterLabel} />
         </div>
         <Slider.Root
           className="level-slider"
@@ -142,6 +144,97 @@ function LevelModule({
   )
 }
 
+const METER_FLOOR_DB = -90
+const METER_CLIP_THRESHOLD_DB = -1
+const METER_CLIP_HOLD_MS = 900
+const METER_ATTACK_SECONDS = 0.035
+const METER_RELEASE_SECONDS = 0.24
+
+function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
+  const targetRef = useRef(METER_FLOOR_DB)
+  const displayRef = useRef(METER_FLOOR_DB)
+  const frameRef = useRef<number | null>(null)
+  const lastFrameRef = useRef(0)
+  const clipUntilRef = useRef(0)
+  const [displayDb, setDisplayDb] = useState(METER_FLOOR_DB)
+  const [clipHeld, setClipHeld] = useState(false)
+
+  useEffect(() => {
+    const target = Number.isFinite(value)
+      ? Math.max(METER_FLOOR_DB, Math.min(12, value))
+      : METER_FLOOR_DB
+    targetRef.current = target
+    if (target >= METER_CLIP_THRESHOLD_DB)
+      clipUntilRef.current = performance.now() + METER_CLIP_HOLD_MS
+
+    if (frameRef.current !== null) return
+
+    const updateDisplay = (now: number) => {
+      const previousTime = lastFrameRef.current || now
+      const deltaSeconds = Math.min(0.05, Math.max(0, (now - previousTime) / 1000))
+      lastFrameRef.current = now
+      const current = displayRef.current
+      const nextTarget = targetRef.current
+      const timeConstant = nextTarget > current
+        ? METER_ATTACK_SECONDS
+        : METER_RELEASE_SECONDS
+      const alpha = 1 - Math.exp(-deltaSeconds / timeConstant)
+      const next = current + (nextTarget - current) * alpha
+      const held = now < clipUntilRef.current
+
+      displayRef.current = Math.abs(nextTarget - next) < 0.025 ? nextTarget : next
+      setDisplayDb((previous) =>
+        Math.abs(previous - displayRef.current) >= 0.05 ? displayRef.current : previous)
+      setClipHeld((previous) => previous === held ? previous : held)
+
+      const settled = Math.abs(nextTarget - displayRef.current) < 0.025
+      if (settled && !held) {
+        frameRef.current = null
+        lastFrameRef.current = 0
+        return
+      }
+      frameRef.current = requestAnimationFrame(updateDisplay)
+    }
+
+    frameRef.current = requestAnimationFrame(updateDisplay)
+  }, [value])
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      lastFrameRef.current = 0
+    }
+  }, [])
+
+  const level = clipHeld || displayDb >= METER_CLIP_THRESHOLD_DB
+    ? "overload"
+    : displayDb >= -6
+      ? "hot"
+      : displayDb >= -12
+        ? "active"
+        : "safe"
+  const display = clipHeld
+    ? "CLIP"
+    : displayDb <= -89.5
+      ? "−∞"
+      : `${displayDb > 0 ? "+" : ""}${displayDb.toFixed(1)}`
+
+  return (
+    <output
+      className="dbfs-badge"
+      data-meter-level={level}
+      aria-label={`${label}: ${display}${display === "CLIP" ? "" : " dBFS"}`}
+      title={`${display}${display === "CLIP" ? "" : " dBFS"}`}
+    >
+      <strong>{display}</strong>
+      <small>dBFS</small>
+    </output>
+  )
+}
+
 const SPACE_START_ANGLE = -135
 const SPACE_END_ANGLE = 135
 const SPACE_SWEEP_ANGLE = SPACE_END_ANGLE - SPACE_START_ANGLE
@@ -167,9 +260,9 @@ function spaceGeometry(value: number) {
   return { baseAngle, displayAngle, displayStartAngle }
 }
 
-const SPACE_DRAG_RANGE_PX = 300
+const SPACE_DRAG_RANGE_PX = 320
 const SPACE_DRAG_THRESHOLD_PX = 4
-const SPACE_DISPLAY_TIME_CONSTANT_SECONDS = 0.045
+const SPACE_DISPLAY_TIME_CONSTANT_SECONDS = 0.014
 
 type SpaceDragState = {
   pointerId: number
@@ -204,8 +297,6 @@ function SpaceKnob({
   const dragRef = useRef<SpaceDragState | null>(null)
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
-  const pointerRef = useRef<{ x: number; y: number } | null>(null)
-  const highlightFrameRef = useRef<number | null>(null)
   const displayFrameRef = useRef<number | null>(null)
   const displayValueRef = useRef(clampSpaceValue(value))
   const lastDisplayFrameRef = useRef(0)
@@ -215,12 +306,13 @@ function SpaceKnob({
   const [isDragging, setIsDragging] = useState(false)
   const [displaySpaceValue, setDisplaySpaceValue] = useState(displayValueRef.current)
   const targetSpaceValue = clampSpaceValue(value)
+  const visualSpaceValue = isDragging ? targetSpaceValue : displaySpaceValue
   const percent = Math.round(targetSpaceValue * 100)
-  const { baseAngle, displayAngle, displayStartAngle } = spaceGeometry(displaySpaceValue)
+  const { baseAngle, displayAngle, displayStartAngle } = spaceGeometry(visualSpaceValue)
   const pointerInner = polarPoint(displayAngle, SPACE_POINTER_INNER_RADIUS)
   const pointerOuter = polarPoint(displayAngle, SPACE_POINTER_OUTER_RADIUS)
   const hotspot = polarPoint(displayAngle, SPACE_RING_RADIUS)
-  const progressLength = SPACE_ARC_PATH_PERCENT * displaySpaceValue
+  const progressLength = SPACE_ARC_PATH_PERCENT * visualSpaceValue
   valueRef.current = targetSpaceValue
   onChangeRef.current = onChange
 
@@ -243,6 +335,13 @@ function SpaceKnob({
       wheelGestureTimerRef.current = null
       endGesture()
     }, 220)
+  }
+
+  function sendInteractiveValue(value: number) {
+    const next = clampSpaceValue(value)
+    displayValueRef.current = next
+    setDisplaySpaceValue(next)
+    onChangeRef.current(next)
   }
 
   useEffect(() => {
@@ -294,7 +393,7 @@ function SpaceKnob({
       knob.focus({ preventScroll: true })
       beginGesture()
       const step = event.shiftKey || shiftHeldRef.current ? 0.001 : 0.01
-      onChangeRef.current(clampSpaceValue(valueRef.current - Math.sign(delta) * step))
+      sendInteractiveValue(valueRef.current - Math.sign(delta) * step)
       scheduleWheelGestureEnd()
     }
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -316,31 +415,12 @@ function SpaceKnob({
       window.removeEventListener("keydown", handleWindowKeyDown)
       window.removeEventListener("keyup", handleWindowKeyUp)
       window.removeEventListener("blur", handleWindowBlur)
-      if (highlightFrameRef.current !== null) cancelAnimationFrame(highlightFrameRef.current)
       if (displayFrameRef.current !== null) cancelAnimationFrame(displayFrameRef.current)
       if (wheelGestureTimerRef.current !== null)
         window.clearTimeout(wheelGestureTimerRef.current)
       endGesture()
     }
   }, [])
-
-  function schedulePointer(event: ReactPointerEvent<HTMLButtonElement>) {
-    pointerRef.current = { x: event.clientX, y: event.clientY }
-    if (highlightFrameRef.current !== null) return
-
-    highlightFrameRef.current = requestAnimationFrame(() => {
-      const element = knobRef.current
-      const pointer = pointerRef.current
-      if (element && pointer) {
-        const bounds = element.getBoundingClientRect()
-        const x = Math.max(12, Math.min(88, ((pointer.x - bounds.left) / bounds.width) * 100))
-        const y = Math.max(12, Math.min(88, ((pointer.y - bounds.top) / bounds.height) * 100))
-        element.style.setProperty("--knob-light-x", `${x}%`)
-        element.style.setProperty("--knob-light-y", `${y}%`)
-      }
-      highlightFrameRef.current = null
-    })
-  }
 
   function start(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.pointerType === "mouse" && event.button !== 0) return
@@ -358,11 +438,9 @@ function SpaceKnob({
       renderedScale,
       dragging: false,
     }
-    schedulePointer(event)
   }
 
   function move(event: ReactPointerEvent<HTMLButtonElement>) {
-    schedulePointer(event)
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
 
@@ -380,7 +458,7 @@ function SpaceKnob({
 
     const sensitivity = event.altKey ? 0.08 : event.shiftKey ? 0.2 : 1
     const dragRange = SPACE_DRAG_RANGE_PX * drag.renderedScale
-    onChange(clampSpaceValue(drag.startValue + (deltaY / dragRange) * sensitivity))
+    sendInteractiveValue(drag.startValue + (deltaY / dragRange) * sensitivity)
   }
 
   function end(event: ReactPointerEvent<HTMLButtonElement>) {
@@ -393,12 +471,6 @@ function SpaceKnob({
     dragRef.current = null
     setIsDragging(false)
     endGesture()
-  }
-
-  function resetHighlight() {
-    if (dragRef.current || !knobRef.current) return
-    knobRef.current.style.setProperty("--knob-light-x", "35%")
-    knobRef.current.style.setProperty("--knob-light-y", "28%")
   }
 
   function changeFromKeyboard(event: ReactKeyboardEvent<HTMLButtonElement>) {
@@ -436,7 +508,7 @@ function SpaceKnob({
 
     event.preventDefault()
     beginGesture()
-    onChange(clampSpaceValue(next))
+    sendInteractiveValue(next)
   }
 
   return (
@@ -448,7 +520,7 @@ function SpaceKnob({
       data-dragging={isDragging ? "true" : "false"}
       data-space-value={targetSpaceValue.toFixed(3)}
       data-space-target-value={targetSpaceValue.toFixed(3)}
-      data-space-display-value={displaySpaceValue.toFixed(4)}
+      data-space-display-value={visualSpaceValue.toFixed(4)}
       data-space-base-angle={baseAngle.toFixed(3)}
       data-space-display-angle={displayAngle.toFixed(3)}
       data-space-visual-offset={SPACE_VISUAL_ROTATION_OFFSET_DEG}
@@ -461,7 +533,6 @@ function SpaceKnob({
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
-      onPointerLeave={resetHighlight}
       onKeyDown={changeFromKeyboard}
       onKeyUp={(event) => {
         if (event.key === "Shift") shiftHeldRef.current = false
@@ -479,10 +550,14 @@ function SpaceKnob({
       onDoubleClick={(event) => {
         event.preventDefault()
         beginGesture()
-        onChange(clampSpaceValue(defaultValue))
+        sendInteractiveValue(defaultValue)
         endGesture()
       }}
       title={resetTitle}
+      style={{
+        "--knob-light-x": `${(hotspot.x / 124) * 100}%`,
+        "--knob-light-y": `${(hotspot.y / 124) * 100}%`,
+      } as CSSProperties}
     >
       <span className="space-knob-face" />
       <svg className="space-knob-ring" viewBox="0 0 124 124" aria-hidden="true">
@@ -619,6 +694,8 @@ export function FooterConsole({
   locale,
   learnMoreUnavailable,
   productLearnMoreUrl,
+  inputMeterDb,
+  outputMeterDb,
   onInputChange,
   onOutputChange,
   onMutedChange,
@@ -650,7 +727,8 @@ export function FooterConsole({
       <LevelModule
         copy={locale.footer.input}
         ariaLabel={locale.aria.input}
-        settingsLabel={locale.aria.inputSettings}
+        meterLabel={locale.aria.inputMeter}
+        meterDb={inputMeterDb}
         value={state.input}
         onChange={onInputChange}
         onGestureStart={onInputGestureStart}
@@ -659,7 +737,8 @@ export function FooterConsole({
       <LevelModule
         copy={locale.footer.output}
         ariaLabel={locale.aria.output}
-        settingsLabel={locale.aria.outputSettings}
+        meterLabel={locale.aria.outputMeter}
+        meterDb={outputMeterDb}
         value={state.output}
         onChange={onOutputChange}
         onGestureStart={onOutputGestureStart}

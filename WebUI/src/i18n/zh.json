@@ -23,6 +23,8 @@
     "output": "输出",
     "inputSettings": "输入设置",
     "outputSettings": "输出设置",
+    "inputMeter": "输入峰值",
+    "outputMeter": "输出峰值",
     "mute": "静音",
     "space": "空间感",
     "spaceReset": "双击恢复默认值",
@@ -41,6 +43,30 @@
     "language": {
       "cn": "中文",
       "en": "EN"
+    }
+  },
+  "presetMenu": {
+    "saveCurrent": "保存当前为我的预制…",
+    "openFolder": "打开预设文件夹…",
+    "factory": "官方预制",
+    "user": "我的预制",
+    "emptyUser": "还没有我的预制",
+    "saveDialog": {
+      "title": "保存我的预制",
+      "description": "保存当前Super Vox设置，之后可在我的预制中直接调用。",
+      "nameLabel": "预制名称",
+      "placeholder": "输入预制名称",
+      "save": "保存",
+      "saving": "正在保存",
+      "replace": "替换现有预制",
+      "cancel": "取消"
+    },
+    "errors": {
+      "emptyName": "请输入预制名称。",
+      "alreadyExists": "已有同名预制。确认后可替换现有预制。",
+      "saveFailed": "无法保存当前预制。",
+      "folderUnavailable": "无法打开预设文件夹。",
+      "unavailable": "当前环境不支持这项操作。"
     }
   },
   "modeCard": {

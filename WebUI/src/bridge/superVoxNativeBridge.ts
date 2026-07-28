@@ -35,8 +35,22 @@ export type NativeMeterState = {
   inputPeak: number
   outputRms: number
   outputPeak: number
+  inputRmsDb: number
+  inputPeakDb: number
+  outputRmsDb: number
+  outputPeakDb: number
   audioLevel: number
   audioPeak: number
+}
+
+export type NativePresetActionResult = {
+  supported: boolean
+  success: boolean
+  reason?: string
+  message?: string
+  canOverwrite?: boolean
+  savedName?: string
+  presetId?: string
 }
 
 export type NativeUiState = {
@@ -59,6 +73,8 @@ type NativeAction =
   | "redo"
   | "navigate-next"
   | "learn-more"
+  | "save-user-preset"
+  | "open-preset-folder"
   | "diagnostic"
 
 const nativeWindow = window as JuceWindow
@@ -164,6 +180,21 @@ export const superVoxNativeBridge = {
 
   selectPreset(presetId: string) {
     return invokeNative<boolean>("supervoxSelectPreset", presetId)
+  },
+
+  saveUserPreset(name: string, allowOverwrite = false) {
+    return invokeNative<NativePresetActionResult>(
+      "supervoxAction",
+      "save-user-preset",
+      { name, allowOverwrite },
+    )
+  },
+
+  openPresetFolder() {
+    return invokeNative<NativePresetActionResult>(
+      "supervoxAction",
+      "open-preset-folder",
+    )
   },
 
   performAction(action: NativeAction, value?: unknown) {

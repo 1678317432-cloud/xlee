@@ -7,6 +7,8 @@ export type PresetOption = {
   id: string
   displayNameCn: string
   displayNameEn: string
+  descriptionCn: string
+  descriptionEn: string
   mode: ModeName
   category: "normal" | "special" | "user"
   currentSelected: boolean

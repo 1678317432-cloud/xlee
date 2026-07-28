@@ -343,6 +343,8 @@ juce::var SuperVoxAudioProcessorEditor::getPresetList(
             { "id", preset.id },
             { "displayNameCn", juce::String(juce::CharPointer_UTF8(preset.displayNameCn)) },
             { "displayNameEn", preset.displayNameEn },
+            { "descriptionCn", juce::String(juce::CharPointer_UTF8(preset.descriptionCn)) },
+            { "descriptionEn", preset.descriptionEn },
             { "mode", modeName },
             { "category", preset.presetCategory == supervox::core::PresetCategory::specialFx
                                 ? "special" : "normal" },
@@ -357,6 +359,8 @@ juce::var SuperVoxAudioProcessorEditor::getPresetList(
             { "id", userPresetPrefix(safeMode) + preset.name },
             { "displayNameCn", preset.name },
             { "displayNameEn", preset.name },
+            { "descriptionCn", "" },
+            { "descriptionEn", "" },
             { "mode", modeName },
             { "category", "user" },
             { "currentSelected", selectedPresetId == userPresetPrefix(safeMode) + preset.name },
@@ -435,15 +439,23 @@ juce::var SuperVoxAudioProcessorEditor::buildUiState() const
 
 juce::var SuperVoxAudioProcessorEditor::buildMeterState() const
 {
-    const auto inputRms = normalisedMeter(processorRef.getInputMeterDb());
-    const auto inputPeak = normalisedMeter(processorRef.getInputPeakDb());
-    const auto outputRms = normalisedMeter(processorRef.getOutputMeterDb());
-    const auto outputPeak = normalisedMeter(processorRef.getOutputPeakDb());
+    const auto inputRmsDb = processorRef.getInputMeterDb();
+    const auto inputPeakDb = processorRef.getInputPeakDb();
+    const auto outputRmsDb = processorRef.getOutputMeterDb();
+    const auto outputPeakDb = processorRef.getOutputPeakDb();
+    const auto inputRms = normalisedMeter(inputRmsDb);
+    const auto inputPeak = normalisedMeter(inputPeakDb);
+    const auto outputRms = normalisedMeter(outputRmsDb);
+    const auto outputPeak = normalisedMeter(outputPeakDb);
     return object({
         { "inputRms", inputRms },
         { "inputPeak", inputPeak },
         { "outputRms", outputRms },
         { "outputPeak", outputPeak },
+        { "inputRmsDb", inputRmsDb },
+        { "inputPeakDb", inputPeakDb },
+        { "outputRmsDb", outputRmsDb },
+        { "outputPeakDb", outputPeakDb },
         { "audioLevel", juce::jmax(inputRms, outputRms * 0.82f) },
         { "audioPeak", juce::jmax(inputPeak, outputPeak * 0.82f) },
     });
@@ -607,6 +619,69 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
         return object({ { "supported", false }, { "reason", "ui2_locked" } });
     if (action == "learn-more")
         return object({ { "supported", false }, { "reason", "url_not_configured" } });
+    if (action == "open-preset-folder")
+    {
+        const auto* modeValue = processorRef.getApvts()
+            .getRawParameterValue(supervox::params::MODE_SELECT);
+        const auto modeIndex = modeValue != nullptr
+            && modeValue->load(std::memory_order_relaxed) >= 0.5f ? 1 : 0;
+        juce::String error;
+        if (! processorRef.ensureUserPresetFolderForMode(modeIndex, error))
+            return object({
+                { "supported", true },
+                { "success", false },
+                { "reason", "folder_unavailable" },
+                { "message", error },
+            });
+
+        processorRef.getUserPresetDirectoryForMode(modeIndex).revealToUser();
+        return object({ { "supported", true }, { "success", true } });
+    }
+    if (action == "save-user-preset")
+    {
+        const auto name = value.getProperty("name", {}).toString().trim();
+        const auto allowOverwrite = static_cast<bool>(
+            value.getProperty("allowOverwrite", false));
+        const auto* modeValue = processorRef.getApvts()
+            .getRawParameterValue(supervox::params::MODE_SELECT);
+        const auto modeIndex = modeValue != nullptr
+            && modeValue->load(std::memory_order_relaxed) >= 0.5f ? 1 : 0;
+
+        if (name.isEmpty())
+            return object({
+                { "supported", true },
+                { "success", false },
+                { "reason", "empty_name" },
+            });
+        if (! allowOverwrite && processorRef.userPresetNameExists(name, modeIndex))
+            return object({
+                { "supported", true },
+                { "success", false },
+                { "reason", "already_exists" },
+                { "canOverwrite", true },
+            });
+
+        juce::String savedName;
+        juce::String error;
+        if (! processorRef.saveCurrentUserPreset(
+                name, modeIndex, savedName, error, allowOverwrite))
+            return object({
+                { "supported", true },
+                { "success", false },
+                { "reason", "save_failed" },
+                { "message", error },
+            });
+
+        processorRef.markCurrentUserPresetSelection(modeIndex, savedName);
+        forceStateSync = true;
+        parameterStateDirty.store(true, std::memory_order_release);
+        return object({
+            { "supported", true },
+            { "success", true },
+            { "savedName", savedName },
+            { "presetId", userPresetPrefix(modeIndex) + savedName },
+        });
+    }
     if (action == "power" || action == "undo" || action == "redo")
         return object({ { "supported", false }, { "reason", "no_v2003_parameter_mapping" } });
     return object({ { "supported", false }, { "reason", "unknown_action" } });
