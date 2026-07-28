@@ -600,11 +600,11 @@ export function App() {
           >
             <BorderBeam
               className="window-border-beam"
-              size={132}
+              size={170}
               duration={14}
               delay={0.8}
               initialOffset={7}
-              borderWidth={1.25}
+              borderWidth={1.56}
             />
             <header className="brand-header">
               <div className="brand-kicker">{locale.brand.kicker}</div>

@@ -444,60 +444,101 @@ button {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: 0.46;
+  opacity: 0.52;
   transition: opacity var(--motion-base) var(--ease-premium);
 }
 
 .product-panel > .window-border-beam {
-  opacity: 0.9;
+  opacity: 0.93;
 }
 
 .top-control-strip > .border-beam-mask {
-  opacity: 0.82;
+  opacity: 0.9;
 }
 
 .footer-console > .border-beam-mask {
-  opacity: 0.78;
+  opacity: 0.64;
 }
 
 .product-panel:hover > .window-border-beam,
 .top-control-strip:hover > .border-beam-mask,
 .footer-console:hover > .border-beam-mask {
-  opacity: 0.94;
+  opacity: 0.98;
 }
 
 .border-beam-light {
   position: absolute;
   inset: -66%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 118deg,
-    color-mix(in srgb, var(--beam-from) 7%, transparent) 126deg,
-    color-mix(in srgb, var(--beam-from) 34%, transparent) 136deg,
-    var(--beam-from) 143deg,
-    color-mix(in srgb, #fff 88%, var(--beam-to)) 147deg,
-    var(--beam-to) 151deg,
-    color-mix(in srgb, var(--beam-to) 30%, transparent) 159deg,
-    transparent 174deg 360deg
-  );
-  filter:
-    blur(0.24px)
-    drop-shadow(0 0 4px color-mix(in srgb, var(--beam-from) 54%, transparent))
-    drop-shadow(0 0 10px color-mix(in srgb, var(--beam-to) 22%, transparent));
+  --beam-layer-offset: 0deg;
+  --beam-layer-delay: 0s;
   mix-blend-mode: screen;
-  transform: rotate(var(--border-beam-start));
+  transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset)));
   transform-origin: center;
   animation: border-beam-orbit var(--border-beam-duration) linear infinite;
-  animation-delay: var(--border-beam-delay);
+  animation-delay: calc(var(--border-beam-delay) + var(--beam-layer-delay));
 }
 
-.border-beam-mask[data-reverse="true"] .border-beam-light {
+.border-beam-light--core {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 120deg,
+    color-mix(in srgb, var(--beam-from) 8%, transparent) 127deg,
+    color-mix(in srgb, var(--beam-from) 42%, transparent) 137deg,
+    var(--beam-from) 144deg,
+    color-mix(in srgb, #fff 92%, var(--beam-to)) 148deg,
+    var(--beam-to) 153deg,
+    color-mix(in srgb, var(--beam-to) 34%, transparent) 161deg,
+    transparent 176deg 360deg
+  );
+  filter:
+    blur(0.18px)
+    drop-shadow(0 0 5px color-mix(in srgb, var(--beam-from) 62%, transparent))
+    drop-shadow(0 0 14px color-mix(in srgb, var(--beam-to) 28%, transparent));
+}
+
+.border-beam-light--diffuse {
+  --beam-layer-offset: -10deg;
+  --beam-layer-delay: -0.42s;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 108deg,
+    color-mix(in srgb, var(--beam-from) 4%, transparent) 116deg,
+    color-mix(in srgb, var(--beam-from) 18%, transparent) 130deg,
+    color-mix(in srgb, var(--beam-to) 34%, transparent) 148deg,
+    color-mix(in srgb, var(--beam-to) 15%, transparent) 167deg,
+    transparent 190deg 360deg
+  );
+  filter:
+    blur(1.65px)
+    drop-shadow(0 0 9px color-mix(in srgb, var(--beam-from) 34%, transparent))
+    drop-shadow(0 0 20px color-mix(in srgb, var(--beam-to) 18%, transparent));
+  opacity: 0.72;
+}
+
+.border-beam-light--reflection {
+  --beam-layer-offset: 8deg;
+  --beam-layer-delay: -0.18s;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 135deg,
+    color-mix(in srgb, #fff 5%, transparent) 139deg,
+    color-mix(in srgb, #fff 68%, var(--beam-to)) 145deg,
+    color-mix(in srgb, var(--beam-from) 22%, transparent) 151deg,
+    transparent 161deg 360deg
+  );
+  filter:
+    blur(0.45px)
+    drop-shadow(0 0 4px color-mix(in srgb, #fff 28%, transparent));
+  opacity: 0.54;
+}
+
+.border-beam-mask[data-reverse="true"] > .border-beam-light {
   animation-direction: reverse;
 }
 
 @keyframes border-beam-orbit {
   to {
-    transform: rotate(calc(var(--border-beam-start) + 360deg));
+    transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset) + 360deg));
   }
 }
 
@@ -814,7 +855,7 @@ button {
 }
 
 .select-content--preset > .preset-panel-border-beam {
-  opacity: 0.5;
+  opacity: 0.58;
 }
 
 .preset-select-viewport {
@@ -2094,11 +2135,28 @@ button {
   box-shadow:
     inset 0 1px 0 var(--glass-inner-line),
     inset 0 -12px 20px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+  isolation: isolate;
   transition:
     transform 100ms var(--ease-premium),
     color var(--motion-fast) var(--ease-premium),
     border-color var(--motion-fast) var(--ease-premium),
     box-shadow var(--motion-fast) var(--ease-premium);
+}
+
+.edition-trigger > *:not(.border-beam-mask) {
+  position: relative;
+  z-index: 2;
+}
+
+.edition-trigger > .edition-trigger-border-beam {
+  opacity: 0.38;
+}
+
+.edition-trigger:hover > .edition-trigger-border-beam,
+.edition-trigger:focus-visible > .edition-trigger-border-beam,
+.edition-trigger[data-open="true"] > .edition-trigger-border-beam {
+  opacity: 0.54;
 }
 
 .edition-trigger:hover,
@@ -2208,7 +2266,7 @@ button {
 }
 
 .edition-popover > .edition-panel-border-beam {
-  opacity: 0.48;
+  opacity: 0.56;
 }
 
 .edition-popover-kicker {
@@ -2482,7 +2540,7 @@ button {
     display: block;
     opacity: 0.52;
     animation: none !important;
-    transform: rotate(calc(var(--border-beam-start) + 92deg));
+    transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset) + 92deg));
   }
 
   .space-knob:hover,

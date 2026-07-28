@@ -674,6 +674,15 @@ function EditionModule({
         aria-controls="edition-popover"
         onClick={() => setOpen((current) => !current)}
       >
+        <BorderBeam
+          className="edition-trigger-border-beam"
+          duration={12.4}
+          delay={4.6}
+          initialOffset={31}
+          size={104}
+          borderWidth={1.2}
+          reverse
+        />
         <span className="edition-trigger-copy">
           <span className="module-title">
             <LocalizedTitle copy={locale.footer.edition} />
@@ -695,7 +704,8 @@ function EditionModule({
             duration={10.6}
             delay={2.7}
             initialOffset={22}
-            size={86}
+            size={112}
+            borderWidth={1.28}
           />
           <div className="edition-popover-kicker">{locale.edition.currentTitle}</div>
           <strong>{locale.edition.productNames[edition]}</strong>
@@ -750,12 +760,12 @@ export function FooterConsole({
       className="footer-console"
       beam
       beamOptions={{
-        size: 116,
+        size: 148,
         duration: 12.8,
         delay: 5.1,
         reverse: true,
         initialOffset: 38,
-        borderWidth: 1.15,
+        borderWidth: 1.44,
       }}
     >
       <LevelModule

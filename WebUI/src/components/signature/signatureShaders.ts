@@ -23,8 +23,8 @@ export const signatureFragmentShader = /* glsl */ `
   uniform float uGoAmount;
   uniform float uAudioLevel;
   uniform float uAudioPeak;
-  uniform float uOrbRotation;
-  uniform float uOrbFlow;
+  uniform float uOrbRotationPhase;
+  uniform float uOrbFlowPhase;
   uniform float uGlow;
   uniform float uPower;
   uniform float uReducedMotion;
@@ -48,9 +48,8 @@ export const signatureFragmentShader = /* glsl */ `
     vec2 orbUv = p / radius;
     float radial = length(orbUv);
     float sphereZ = sqrt(max(0.0, 1.0 - radial * radial));
-    float rotation = uOrbRotation * time * mix(0.52, 1.0, 1.0 - uReducedMotion);
-    vec2 rotatedUv = rotate2d(rotation) * orbUv;
-    float flowTime = time * uOrbFlow * mix(0.52, 1.0, 1.0 - uReducedMotion);
+    vec2 rotatedUv = rotate2d(uOrbRotationPhase) * orbUv;
+    float flowTime = uOrbFlowPhase;
     float flowA = signatureFbm3(vec3(rotatedUv * 2.05, sphereZ * 1.7 + flowTime));
     float flowB = signatureFbm3(vec3(rotatedUv.yx * 3.15 + vec2(2.7, -1.4), sphereZ - flowTime * 0.72));
     float angle = atan(rotatedUv.y, rotatedUv.x);
@@ -84,61 +83,67 @@ export const signatureFragmentShader = /* glsl */ `
       * bottomCaustic
       * (0.16 + uGoAmount * 0.24 + uAudioLevel * 0.22);
 
-    float haloDistance = max(radial - 1.0, 0.0);
-    float halo = exp(-haloDistance * haloDistance * 19.0)
-      * (1.0 - smoothstep(1.0, 1.62, radial))
-      * (0.12 + uGlow * 0.25);
-    vec3 haloColor = uThemeColor * halo * uPower;
-
     float ringNoise = signatureFbm3(vec3(
       vec2(cos(angle), sin(angle)) * 1.7,
       time * 0.035
     ));
-    float arcMaskA = smoothstep(
-      0.22,
-      0.72,
-      sin(angle * 1.35 - time * 0.055 + ringNoise * 0.28)
-    );
-    float arcMaskB = smoothstep(
-      0.35,
-      0.83,
-      sin(angle * 2.15 + time * 0.041 + 1.8 - ringNoise * 0.22)
-    );
-    float arcMaskC = smoothstep(
-      0.47,
-      0.9,
-      sin(angle * 2.8 - time * 0.032 - 0.75 + ringNoise * 0.18)
-    );
-    float shellWarp = ringNoise * 0.026
-      + sin(angle * 1.7 + time * 0.028) * 0.008;
-    float refractedShell = exp(
-      -pow((radial - (1.18 + shellWarp)) / 0.095, 2.0)
-    ) * (0.025 + uGlow * 0.018);
+    float arcMaskA = smoothstep(0.56, 0.9,
+      sin(angle * 1.45 - time * 0.048 + ringNoise * 0.36));
+    float arcMaskB = smoothstep(0.6, 0.92,
+      sin(angle * 2.08 + time * 0.036 + 1.82 - ringNoise * 0.25));
+    float arcMaskC = smoothstep(0.68, 0.95,
+      sin(angle * 2.72 - time * 0.029 - 0.64 + ringNoise * 0.21));
+    float shellWarp = ringNoise * 0.024
+      + sin(angle * 1.62 + time * 0.024) * 0.007;
+    float exteriorDistance = max(radial - 0.99, 0.0);
+    float atmosphericWindow = 0.3
+      + arcMaskA * 0.38
+      + arcMaskB * 0.21
+      + smoothstep(-0.2, 0.82, ringNoise) * 0.11;
+    float atmosphericGlow = exp(-pow(exteriorDistance / 0.24, 2.0))
+      * (1.0 - smoothstep(1.0, 1.58, radial))
+      * atmosphericWindow
+      * (0.045 + uGlow * 0.1);
+    float fresnelNeedle = softLine(
+      abs(radial - (1.012 + shellWarp * 0.14)),
+      0.012
+    ) * (arcMaskA * 0.62 + arcMaskC * 0.22);
+    float refractedVolume = exp(
+      -pow((radial - (1.14 + shellWarp)) / 0.12, 2.0)
+    ) * (0.018 + uGlow * 0.015) * (arcMaskB * 0.72 + arcMaskA * 0.24);
     float innerArc = softLine(
-      abs(radial - (1.16 + shellWarp * 0.52 + uAudioPeak * 0.008)),
-      0.021
+      abs(radial - (1.105 + shellWarp * 0.46 + uAudioPeak * 0.006)),
+      0.017
     ) * arcMaskA;
     float middleArc = softLine(
-      abs(radial - (1.25 - shellWarp * 0.68)),
-      0.03
+      abs(radial - (1.235 - shellWarp * 0.62)),
+      0.026
     ) * arcMaskB;
     float outerArc = softLine(
-      abs(radial - (1.37 + shellWarp * 0.86)),
-      0.047
+      abs(radial - (1.355 + shellWarp * 0.78)),
+      0.041
     ) * arcMaskC;
-    float rings = (
-      innerArc * 0.068 +
-      middleArc * 0.032 +
-      outerArc * 0.014
-    ) * (0.36 + uGoAmount * 0.46) * uPower;
-    vec3 ringColor = mix(uThemeColor, uHighlightColor, 0.28)
-      * (rings + refractedShell * uPower);
+    float localArcs = (
+      innerArc * 0.078 +
+      middleArc * 0.034 +
+      outerArc * 0.013 +
+      fresnelNeedle * (0.055 + uAudioPeak * 0.025)
+    ) * (0.34 + uGoAmount * 0.44) * uPower;
+    vec3 atmosphereColor = mix(uThemeColor, uSecondaryColor, 0.28)
+      * atmosphericGlow
+      * uPower;
+    vec3 refractionColor = mix(uSecondaryColor, uHighlightColor, 0.38)
+      * (localArcs + refractedVolume * uPower);
 
     vec3 body = (deepColor + flowColor + edgeColor + shellHighlight + causticColor)
       * inside
       * uPower;
-    orbAlpha = clamp(max(inside * (0.24 + rim * 0.62), halo + rings), 0.0, 0.94) * uPower;
-    return body + haloColor + ringColor;
+    orbAlpha = clamp(
+      max(inside * (0.24 + rim * 0.62), atmosphericGlow + localArcs),
+      0.0,
+      0.94
+    ) * uPower;
+    return body + atmosphereColor + refractionColor;
   }
 
   void main() {

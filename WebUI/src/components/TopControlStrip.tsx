@@ -165,11 +165,11 @@ export function TopControlStrip({
       className="top-control-strip"
       beam
       beamOptions={{
-        size: 104,
+        size: 136,
         duration: 10.5,
         delay: 2.7,
         initialOffset: 21,
-        borderWidth: 1.15,
+        borderWidth: 1.45,
       }}
     >
       <div className="top-control-cell top-control-cell--mode">

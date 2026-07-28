@@ -42,17 +42,15 @@ export function BorderBeam({
         "--border-beam-duration": `${duration}s`,
         "--border-beam-delay": `${-delay}s`,
         "--border-beam-start": `${initialOffset * 3.6}deg`,
+        "--beam-from": colorFrom,
+        "--beam-to": colorTo,
+        "--beam-size": `${size}px`,
+        ...style,
       } as CSSProperties}
     >
-      <div
-        className="border-beam-light"
-        style={{
-          "--beam-from": colorFrom,
-          "--beam-to": colorTo,
-          "--beam-size": `${size}px`,
-          ...style,
-        } as CSSProperties}
-      />
+      <div className="border-beam-light border-beam-light--diffuse" />
+      <div className="border-beam-light border-beam-light--core" />
+      <div className="border-beam-light border-beam-light--reflection" />
     </div>
   )
 }

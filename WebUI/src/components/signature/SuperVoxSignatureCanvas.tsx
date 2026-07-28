@@ -95,12 +95,18 @@ export function SuperVoxSignatureCanvas({
     let lastFrameTime = performance.now()
     let elapsedTime = 0
     let flowElapsedTime = 0
+    let orbRotationPhase = 0
+    let orbFlowPhase = 0
     let smoothedGo = clampSignatureValue(stateRef.current.goAmount)
     let smoothedAudio = 0
     let smoothedPeak = 0
     let smoothedPower = stateRef.current.powerOn ? 1 : 0
     let smoothedInteraction = interactionAmountRef.current
     let smoothedTuning = { ...waveFlowTuningRef.current }
+    let smoothedRotationSpeed =
+      (0.21 + smoothedGo * 0.1) * (0.58 + smoothedGo * 0.18) * 1.07
+    let smoothedOrbFlowSpeed =
+      (0.16 + smoothedGo * 0.12) * (0.58 + smoothedGo * 0.18)
     let lastEnvelopeReport = 0
 
     let renderer: Renderer
@@ -213,8 +219,8 @@ export function SuperVoxSignatureCanvas({
       uGoAmount: sharedFlowUniforms.uGoAmount,
       uAudioLevel: { value: 0 },
       uAudioPeak: sharedFlowUniforms.uAudioPeak,
-      uOrbRotation: { value: 0.28 },
-      uOrbFlow: { value: 0.2 },
+      uOrbRotationPhase: { value: 0 },
+      uOrbFlowPhase: { value: 0 },
       uGlow: { value: initialTheme.idleGlow },
       uPower: sharedFlowUniforms.uPower,
       uReducedMotion: { value: reducedMotion ? 1 : 0 },
@@ -327,11 +333,34 @@ export function SuperVoxSignatureCanvas({
       })
 
       const motionScale = reducedMotion ? 0.48 : 1
-      const orbFlowSpeed = (0.24 + smoothedGo * 0.18 + smoothedAudio * 0.5) * motionScale
       const reactiveEnergy = smoothstep(0.035, 0.22, smoothedAudio)
       const idleFlow = 0.11 + smoothedTuning.flowSpeed * 0.05
       const reactiveFlow = reactiveEnergy * (0.21 + smoothedTuning.flowSpeed * 0.16)
-      elapsedTime += deltaSeconds * (0.34 + orbFlowSpeed)
+      const phaseTimeScale = 0.58 + smoothedGo * 0.18 + smoothedAudio * 0.5
+      const targetRotationSpeed =
+        (0.21 + smoothedGo * 0.1 + smoothedAudio * 0.11)
+        * phaseTimeScale
+        * 1.07
+        * motionScale
+      const targetOrbFlowSpeed =
+        (0.16 + smoothedGo * 0.12 + smoothedAudio * 0.28)
+        * phaseTimeScale
+        * motionScale
+      smoothedRotationSpeed = envelopeStep(
+        smoothedRotationSpeed,
+        targetRotationSpeed,
+        deltaSeconds,
+        targetRotationSpeed > smoothedRotationSpeed ? 0.24 : 0.38,
+      )
+      smoothedOrbFlowSpeed = envelopeStep(
+        smoothedOrbFlowSpeed,
+        targetOrbFlowSpeed,
+        deltaSeconds,
+        targetOrbFlowSpeed > smoothedOrbFlowSpeed ? 0.2 : 0.34,
+      )
+      elapsedTime += deltaSeconds * motionScale
+      orbRotationPhase = (orbRotationPhase + deltaSeconds * smoothedRotationSpeed) % (Math.PI * 2)
+      orbFlowPhase = (orbFlowPhase + deltaSeconds * smoothedOrbFlowSpeed) % 4096
       flowElapsedTime += deltaSeconds * (idleFlow + reactiveFlow) * motionScale
       const idleBreath = ambientIdleNoise(elapsedTime)
       const theme = signatureThemes[target.theme]
@@ -360,8 +389,8 @@ export function SuperVoxSignatureCanvas({
 
       orbUniforms.uTime.value = elapsedTime
       orbUniforms.uAudioLevel.value = smoothedAudio
-      orbUniforms.uOrbRotation.value = (0.21 + smoothedGo * 0.1 + smoothedAudio * 0.11) * motionScale
-      orbUniforms.uOrbFlow.value = (0.16 + smoothedGo * 0.12 + smoothedAudio * 0.28) * motionScale
+      orbUniforms.uOrbRotationPhase.value = orbRotationPhase
+      orbUniforms.uOrbFlowPhase.value = orbFlowPhase
       orbUniforms.uGlow.value =
         theme.idleGlow
         + smoothedGo * 0.24
@@ -374,6 +403,7 @@ export function SuperVoxSignatureCanvas({
         3 + reactiveEnergy * (smoothedTuning.filamentCount - 3),
       ).toString()
       canvas.dataset.coreHaloRatio = smoothedTuning.coreHaloRatio.toFixed(2)
+      canvas.dataset.orbRotationSpeed = smoothedRotationSpeed.toFixed(4)
       canvas.dataset.ambientIdle = reactiveEnergy < 0.01 && target.powerOn ? "true" : "false"
       renderer.render({ scene: root })
 
