@@ -1,17 +1,4 @@
-import type { ThemeName } from "../../types"
-
-export type SignatureVisualState = {
-  theme: ThemeName
-  goAmount: number
-  audioLevel: number
-  audioPeak: number
-  muted: boolean
-  powerOn: boolean
-}
-
-export type SignatureDemoName = "idle" | "soft" | "normal" | "loud"
 export type WaveFlowVariant = "wave-silk" | "wave-energy" | "wave-hybrid"
-export type TextureDebugMode = "final" | "sharp-core" | "halo"
 
 export type WaveFlowTuning = {
   filamentCount: number
@@ -75,21 +62,4 @@ export const waveFlowPresets: Record<WaveFlowVariant, WaveFlowTuning> = {
     packetSpeed: 1,
     coreHaloRatio: 4.35,
   },
-}
-
-export const signatureDemoLevels: Record<SignatureDemoName, number> = {
-  idle: 0,
-  soft: 0.24,
-  normal: 0.56,
-  loud: 0.88,
-}
-
-export function clampSignatureValue(value: number) {
-  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
-}
-
-export function envelopeStep(current: number, target: number, deltaSeconds: number, timeSeconds: number) {
-  const safeTime = Math.max(0.001, timeSeconds)
-  const coefficient = 1 - Math.exp(-Math.max(0, deltaSeconds) / safeTime)
-  return current + (target - current) * coefficient
 }

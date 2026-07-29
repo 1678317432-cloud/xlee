@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName, ThemeName } from "../types"
-import { GlassPanel } from "./GlassPanel"
+import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 
 export function ModeCard({
   theme,

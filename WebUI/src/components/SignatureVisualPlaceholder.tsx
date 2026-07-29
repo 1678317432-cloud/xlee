@@ -4,15 +4,12 @@ import {
   GoMacroInteractionLayer,
   type GoMacroInteractionState,
 } from "./GoMacroInteractionLayer"
-import { SuperVoxSignatureCanvas } from "./signature/SuperVoxSignatureCanvas"
-import type {
-  SignatureVisualState,
-  TextureDebugMode,
-  WaveFlowTuning,
-} from "./signature/signatureState"
+import { SignatureScene } from "../visual-engine/SignatureScene/SignatureScene"
+import type { WaveFlowTuning } from "../visual-engine/EnergyWave/WaveTypes"
+import { useVisualState } from "../visual-engine/Theme/ThemeProvider"
+import type { TextureDebugMode } from "../visual-engine/types"
 
 export function SignatureVisualPlaceholder({
-  state,
   waveFlowTuning,
   textureDebugMode,
   crossSectionVisible,
@@ -24,7 +21,6 @@ export function SignatureVisualPlaceholder({
   onGoGestureStart,
   onGoGestureEnd,
 }: {
-  state: SignatureVisualState
   waveFlowTuning: WaveFlowTuning
   textureDebugMode: TextureDebugMode
   crossSectionVisible: boolean
@@ -36,6 +32,7 @@ export function SignatureVisualPlaceholder({
   onGoGestureStart?: () => void
   onGoGestureEnd?: () => void
 }) {
+  const state = useVisualState()
   const [interactionState, setInteractionState] =
     useState<GoMacroInteractionState>("idle")
   const normalizedGo = Math.max(0, Math.min(1, state.goAmount))
@@ -52,8 +49,7 @@ export function SignatureVisualPlaceholder({
       aria-label={locale.signature.ariaLabel}
       data-go-interaction-state={interactionState}
     >
-      <SuperVoxSignatureCanvas
-        state={state}
+      <SignatureScene
         waveFlowTuning={waveFlowTuning}
         textureDebugMode={textureDebugMode}
         interactionAmount={interactionAmount}

@@ -1,5 +1,5 @@
 import { Geometry, type OGLRenderingContext } from "ogl"
-import type { WaveFlowTuning } from "./signatureState"
+import type { WaveFlowTuning } from "./WaveTypes"
 
 export const WAVE_FLOW_FILAMENTS_PER_SIDE = 18
 const CURVE_SAMPLES = 96

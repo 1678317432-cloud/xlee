@@ -12,7 +12,7 @@ import type {
   ThemeName,
 } from "../types"
 import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
-import { GlassPanel } from "./GlassPanel"
+import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 import { PresetMenu } from "./PresetMenu"
 
 type TopControlStripProps = {

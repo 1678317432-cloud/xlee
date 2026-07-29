@@ -19,8 +19,8 @@ import {
 } from "../bridge/superVoxNativeBridge"
 import type { LocaleDictionary } from "../i18n"
 import type { EditionName, Stage1State } from "../types"
-import { BorderBeam } from "./BorderBeam"
-import { GlassPanel } from "./GlassPanel"
+import { BorderBeam } from "../visual-engine/BorderBeam/BorderBeam"
+import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 
 type FooterConsoleProps = {
   state: Stage1State

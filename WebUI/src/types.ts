@@ -1,4 +1,6 @@
-export type ThemeName = "blue" | "gold"
+import type { VisualThemeName } from "./visual-engine/types"
+
+export type ThemeName = VisualThemeName
 export type LanguageName = "cn" | "en"
 export type EditionName = "lite" | "standard" | "pro"
 export type ModeName = "streamer" | "music"

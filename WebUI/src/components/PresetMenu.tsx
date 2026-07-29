@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName, PresetOption, ThemeName } from "../types"
 import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
-import { BorderBeam } from "./BorderBeam"
+import { BorderBeam } from "../visual-engine/BorderBeam/BorderBeam"
 
 const SAVE_COMMAND = "__save_user_preset__"
 const OPEN_FOLDER_COMMAND = "__open_preset_folder__"

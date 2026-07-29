@@ -5,6 +5,8 @@
  * Changes: removed Tailwind/cn dependency and exposed a SuperVox-specific class.
  */
 import { useEffect, useRef, type CSSProperties } from "react"
+import { sharedMotionClock } from "../Motion/MotionClock"
+import { useVisualState } from "../Theme/ThemeProvider"
 
 export type BorderBeamProps = {
   size?: number
@@ -34,6 +36,7 @@ export function BorderBeam({
   className = "",
   style,
 }: BorderBeamProps) {
+  const { reducedMotion } = useVisualState()
   const footerPathRef = useRef<SVGSVGElement>(null)
   const beamStyle = {
     "--border-beam-width": `${borderWidth}px`,
@@ -55,7 +58,6 @@ export function BorderBeam({
     const layers = Array.from(
       root.querySelectorAll<SVGRectElement>(".footer-border-flow__layer"),
     )
-    const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const direction = reverse ? -1 : 1
     const safeDuration = Math.max(1, duration)
     let phase = (
@@ -63,8 +65,8 @@ export function BorderBeam({
       + direction * delay / safeDuration
       + 10
     ) % 1
-    let previousTime = performance.now()
-    let frameId = 0
+    let previousTime = sharedMotionClock.now()
+    let unsubscribeFrame: (() => void) | null = null
 
     const applyPhase = () => {
       const dashOffset = -phase * 1000
@@ -78,27 +80,24 @@ export function BorderBeam({
       previousTime = now
       phase = (phase + direction * deltaSeconds / safeDuration + 1) % 1
       applyPhase()
-      frameId = requestAnimationFrame(animate)
     }
 
     const syncMotionPreference = () => {
-      if (frameId) cancelAnimationFrame(frameId)
-      frameId = 0
-      previousTime = performance.now()
-      root.dataset.flowClock = reducedMotionQuery.matches ? "static" : "raf"
+      unsubscribeFrame?.()
+      unsubscribeFrame = null
+      previousTime = sharedMotionClock.now()
+      root.dataset.flowClock = reducedMotion ? "static" : "shared-raf"
       applyPhase()
-      if (!reducedMotionQuery.matches)
-        frameId = requestAnimationFrame(animate)
+      if (!reducedMotion)
+        unsubscribeFrame = sharedMotionClock.subscribe(animate)
     }
 
-    reducedMotionQuery.addEventListener("change", syncMotionPreference)
     syncMotionPreference()
 
     return () => {
-      if (frameId) cancelAnimationFrame(frameId)
-      reducedMotionQuery.removeEventListener("change", syncMotionPreference)
+      unsubscribeFrame?.()
     }
-  }, [delay, duration, initialOffset, reverse, variant])
+  }, [delay, duration, initialOffset, reducedMotion, reverse, variant])
 
   if (variant === "footer-path") {
     return (

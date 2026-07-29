@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react"
-import { BorderBeam, type BorderBeamProps } from "./BorderBeam"
+import { BorderBeam, type BorderBeamProps } from "../BorderBeam/BorderBeam"
 
-type GlassPanelProps = HTMLAttributes<HTMLDivElement> & {
+export type GlassPanelProps = HTMLAttributes<HTMLDivElement> & {
   children: ReactNode
   beam?: boolean
   beamOptions?: BorderBeamProps

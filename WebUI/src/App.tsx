@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type SetStateAction,
 } from "react"
-import { BorderBeam } from "./components/BorderBeam"
 import { FooterConsole } from "./components/FooterConsole"
 import type { GoMacroInteractionState } from "./components/GoMacroInteractionLayer"
 import { IconButton } from "./components/IconButton"
@@ -16,14 +15,19 @@ import { ModeCard } from "./components/ModeCard"
 import { ReferenceOverlay } from "./components/ReferenceOverlay"
 import { SignatureVisualPlaceholder } from "./components/SignatureVisualPlaceholder"
 import {
-  clampSignatureValue,
+  clampVisualValue,
   signatureDemoLevels,
-  waveFlowPresets,
   type SignatureDemoName,
   type TextureDebugMode,
+} from "./visual-engine/types"
+import {
+  waveFlowPresets,
   type WaveFlowTuning,
   type WaveFlowVariant,
-} from "./components/signature/signatureState"
+} from "./visual-engine/EnergyWave/WaveTypes"
+import { BorderBeam } from "./visual-engine/BorderBeam/BorderBeam"
+import { useReducedMotionPreference } from "./visual-engine/Motion/MotionClock"
+import { ThemeProvider } from "./visual-engine/Theme/ThemeProvider"
 import { TopControlStrip } from "./components/TopControlStrip"
 import {
   superVoxNativeBridge,
@@ -143,7 +147,7 @@ function initialGoValue(): number {
 function initialSignatureAudioLevel(): number {
   const queryValue = new URLSearchParams(window.location.search).get("audio")
   if (queryValue === null) return 0
-  return clampSignatureValue(Number(queryValue))
+  return clampVisualValue(Number(queryValue))
 }
 
 function initialWaveFlowVariant(): WaveFlowVariant {
@@ -237,6 +241,7 @@ export function App() {
     })
   }
   const theme = state.theme
+  const reducedMotion = useReducedMotionPreference()
   const [scale, setScale] = useState(1)
   const search = useMemo(() => new URLSearchParams(window.location.search), [])
   const [overlayVisible, setOverlayVisible] = useState(search.get("overlay") === "1")
@@ -271,10 +276,12 @@ export function App() {
       audioPeak: signatureAudioPeak,
       muted: state.muted,
       powerOn: state.power,
+      reducedMotion,
     }),
     [
       signatureAudioLevel,
       signatureAudioPeak,
+      reducedMotion,
       state.goValue,
       state.muted,
       state.power,
@@ -592,9 +599,9 @@ export function App() {
     const handleMeterDemo = (event: Event) => {
       const detail = (event as CustomEvent<Partial<NativeMeterState>>).detail
       if (typeof detail.audioLevel === "number")
-        setSignatureAudioLevel(clampSignatureValue(detail.audioLevel))
+        setSignatureAudioLevel(clampVisualValue(detail.audioLevel))
       if (typeof detail.audioPeak === "number")
-        setSignatureAudioPeak(clampSignatureValue(detail.audioPeak))
+        setSignatureAudioPeak(clampVisualValue(detail.audioPeak))
     }
     const handleNativeStateDemo = (event: Event) => {
       const detail = (event as CustomEvent<NativeUiState>).detail
@@ -644,9 +651,9 @@ export function App() {
         textureDebug?: TextureDebugMode
       }>).detail
       if (typeof detail.audioLevel === "number")
-        setSignatureAudioLevel(clampSignatureValue(detail.audioLevel))
+        setSignatureAudioLevel(clampVisualValue(detail.audioLevel))
       if (typeof detail.peak === "number")
-        setSignatureAudioPeak(clampSignatureValue(detail.peak))
+        setSignatureAudioPeak(clampVisualValue(detail.peak))
       if (detail.variant && waveFlowPresets[detail.variant])
         applyWaveFlowVariant(detail.variant)
       if (
@@ -669,7 +676,7 @@ export function App() {
   }
 
   function changeGoValue(goValue: number) {
-    const normalized = clampSignatureValue(goValue)
+    const normalized = clampVisualValue(goValue)
     setState((current) =>
       current.goValue === normalized ? current : { ...current, goValue: normalized },
     )
@@ -847,6 +854,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <ThemeProvider state={signatureVisualState}>
       <main
         className="app-shell"
         data-theme={theme}
@@ -927,7 +935,6 @@ export function App() {
             />
 
             <SignatureVisualPlaceholder
-              state={signatureVisualState}
               waveFlowTuning={waveFlowTuning}
               textureDebugMode={textureDebugMode}
               crossSectionVisible={crossSectionVisible}
@@ -1137,6 +1144,7 @@ export function App() {
         </aside>
       )}
       </main>
+      </ThemeProvider>
     </MotionConfig>
   )
 }
