@@ -3,6 +3,7 @@ import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
+import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 
 export function TubeWidthUtilityModule({
   locale,
@@ -14,27 +15,13 @@ export function TubeWidthUtilityModule({
   const { snapshot } = useUI2ReadOnly()
   const mic = snapshot.tube.mic.value >= 0.5
   const crush = snapshot.tube.crush.value >= 0.5
-  const tubeState = mic && crush
-    ? locale.ui2.tube.invalid
-    : mic
-      ? locale.ui2.tube.mic
-      : crush
-        ? locale.ui2.tube.crush
-        : locale.ui2.tube.none
   return (
     <ModuleCapsule
       className="ui2-module--utility"
       title={locale.ui2.modules.widthTube}
-      eyebrow={locale.ui2.moduleGroups.utility}
       scale="medium"
     >
       <div className="ui2-utility-knobs">
-        <PremiumGlassKnob
-          parameterId="WIDENER_AMOUNT"
-          reading={snapshot.parallel.width}
-          language={language}
-          size="medium"
-        />
         <PremiumGlassKnob
           parameterId="WIDE_RATE"
           reading={snapshot.parallel.widthRate}
@@ -42,18 +29,32 @@ export function TubeWidthUtilityModule({
           size="medium"
         />
         <PremiumGlassKnob
-          parameterId="CRUSH_AMOUNT"
-          reading={snapshot.tube.amount}
+          parameterId="PARALLEL_COMP_ATTACK"
+          reading={snapshot.parallel.compressionAttack}
+          language={language}
+          size="medium"
+        />
+        <PremiumGlassKnob
+          parameterId="PARALLEL_COMP_RELEASE"
+          reading={snapshot.parallel.compressionRelease}
           language={language}
           size="medium"
         />
       </div>
       <div
-        className={`ui2-tube-state ${mic && crush ? "is-invalid" : ""}`}
-        aria-readonly="true"
+        className={`ui2-tube-mode-row ${mic && crush ? "is-invalid" : ""}`}
+        data-tube-state={mic && crush ? "invalid" : mic ? "mic" : crush ? "crush" : "off"}
       >
-        <span>{locale.ui2.tube.state}</span>
-        <strong>{tubeState}</strong>
+        <ReadOnlyToggle
+          parameterId="TUBE_MOD1"
+          reading={snapshot.tube.mic}
+          language={language}
+        />
+        <ReadOnlyToggle
+          parameterId="TUBE_MOD2"
+          reading={snapshot.tube.crush}
+          language={language}
+        />
       </div>
     </ModuleCapsule>
   )

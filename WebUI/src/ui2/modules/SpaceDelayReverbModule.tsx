@@ -18,7 +18,6 @@ export function SpaceDelayReverbModule({
     <ModuleCapsule
       className="ui2-module--space"
       title={locale.ui2.modules.space}
-      eyebrow={locale.ui2.moduleGroups.space}
       beam
       scale="large"
       glassLevel="active"
@@ -31,18 +30,6 @@ export function SpaceDelayReverbModule({
         />
       )}
     >
-      <section className="ui2-space-macro">
-        <PremiumGlassKnob
-          parameterId="SPACE_AMOUNT"
-          reading={snapshot.space.amount}
-          language={language}
-          size="small"
-        />
-        <div className="ui2-space-description">
-          <strong>{locale.ui2.sections.signalPath}</strong>
-          <span>{locale.ui2.sections.spaceDescription}</span>
-        </div>
-      </section>
       <section className="ui2-time-section">
         <header>
           <strong>{locale.ui2.sections.delay}</strong>

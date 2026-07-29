@@ -150,19 +150,19 @@
       "parallel": "并行发送",
       "space": "空间工作台",
       "flow": "信号链",
-      "utility": "宽度与电子管",
+      "utility": "宽度、压缩与电子管",
       "master": "主输出"
     },
     "modules": {
-      "eq": "五段均衡",
+      "eq": "均衡",
       "compressor": "光学压缩",
       "air": "空气",
       "smart": "智能修正",
       "tape": "磁带染色",
       "parallel": "并行发送",
-      "space": "空间 / 延迟 / 混响",
-      "widthTube": "宽度 / 电子管",
-      "output": "输入 / 输出"
+      "space": "空间",
+      "widthTube": "宽度 / 压缩 / 电子管",
+      "output": "输出"
     },
     "sections": {
       "signalPath": "独立空间宏控",
@@ -173,7 +173,7 @@
     "routing": {
       "editor": "信号链顺序",
       "modules": ["均衡", "压缩", "空气", "智能", "磁带"],
-      "dragPreviewHint": "拖动可预览顺序；当前阶段保持只读。"
+      "dragPreviewHint": "拖动模块可更新真实信号链顺序。"
     },
     "tube": {
       "state": "电子管状态",

@@ -16,7 +16,6 @@ export function ParallelSendModule({
     <ModuleCapsule
       className="ui2-module--parallel"
       title={locale.ui2.modules.parallel}
-      eyebrow={locale.ui2.moduleGroups.parallel}
       scale="medium"
     >
       <div className="ui2-parallel-grid">
@@ -43,26 +42,6 @@ export function ParallelSendModule({
           reading={snapshot.parallel.tube}
           language={language}
           size="medium"
-        />
-      </div>
-      <div className="ui2-parallel-detail">
-        <PremiumGlassKnob
-          parameterId="PARALLEL_COMP_ATTACK"
-          reading={snapshot.parallel.compressionAttack}
-          language={language}
-          size="small"
-        />
-        <PremiumGlassKnob
-          parameterId="PARALLEL_COMP_RELEASE"
-          reading={snapshot.parallel.compressionRelease}
-          language={language}
-          size="small"
-        />
-        <PremiumGlassKnob
-          parameterId="WIDE_RATE"
-          reading={snapshot.parallel.widthRate}
-          language={language}
-          size="small"
         />
       </div>
     </ModuleCapsule>

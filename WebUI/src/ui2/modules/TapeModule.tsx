@@ -16,7 +16,6 @@ export function TapeModule({
     <ModuleCapsule
       className="ui2-module--tape"
       title={locale.ui2.modules.tape}
-      eyebrow={locale.ui2.moduleGroups.color}
       scale="medium"
     >
       <div className="ui2-single-knob">
@@ -24,7 +23,7 @@ export function TapeModule({
           parameterId="COLOR_DRIVE"
           reading={snapshot.tape.drive}
           language={language}
-          size="large"
+          size="medium"
         />
       </div>
     </ModuleCapsule>

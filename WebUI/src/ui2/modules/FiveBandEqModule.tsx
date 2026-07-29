@@ -26,7 +26,6 @@ export function FiveBandEqModule({
     <ModuleCapsule
       className="ui2-module--eq"
       title={locale.ui2.modules.eq}
-      eyebrow={locale.ui2.moduleGroups.tone}
       beam
       scale="large"
       glassLevel="active"

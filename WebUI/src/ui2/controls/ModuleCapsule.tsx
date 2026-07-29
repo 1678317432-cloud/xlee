@@ -29,6 +29,7 @@ export function ModuleCapsule({
         "ui2-module-capsule",
         `ui2-module-capsule--${scale}`,
         `ui2-module-capsule--${glassLevel}-glass`,
+        controls ? "ui2-module-capsule--has-controls" : "",
         className,
       ].join(" ")}
       beam={beam}

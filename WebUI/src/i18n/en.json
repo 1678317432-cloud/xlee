@@ -150,19 +150,19 @@
       "parallel": "Parallel Sends",
       "space": "Space Workbench",
       "flow": "Signal Chain",
-      "utility": "Width and Tube",
+      "utility": "Width, Comp and Tube",
       "master": "Master Output"
     },
     "modules": {
-      "eq": "Five-Band EQ",
+      "eq": "EQ",
       "compressor": "Optical Compressor",
       "air": "Air",
       "smart": "Smart Correction",
       "tape": "Magnetic Tape",
       "parallel": "Parallel Sends",
-      "space": "Space / Delay / Reverb",
-      "widthTube": "Width / Tube",
-      "output": "Input / Output"
+      "space": "Space",
+      "widthTube": "Width / Comp / Tube",
+      "output": "Output"
     },
     "sections": {
       "signalPath": "Independent Space Macro",
@@ -173,7 +173,7 @@
     "routing": {
       "editor": "Signal Chain Order",
       "modules": ["EQ", "Comp", "Air", "Smart", "Tape"],
-      "dragPreviewHint": "Drag to preview order; this stage remains read-only."
+      "dragPreviewHint": "Drag modules to update the real signal-chain order."
     },
     "tube": {
       "state": "Tube State",

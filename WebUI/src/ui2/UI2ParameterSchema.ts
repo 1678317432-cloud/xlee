@@ -46,7 +46,7 @@ export type UI2ParameterDefinition = {
   module: UI2ParameterModule
   enabledState: string | null
   presetSaved: true
-  readOnlyStage: true
+  readOnlyStage: boolean
   choices?: readonly UI2Choice[]
 }
 
@@ -61,6 +61,14 @@ const definition = (
   ...input,
   presetSaved: true,
   readOnlyStage: true,
+})
+
+const routingDefinition = (
+  input: Omit<UI2ParameterDefinition, "parameterId" | "presetSaved" | "readOnlyStage">,
+): Omit<UI2ParameterDefinition, "parameterId"> => ({
+  ...input,
+  presetSaved: true,
+  readOnlyStage: false,
 })
 
 export const UI2ParameterSchema = {
@@ -356,7 +364,7 @@ export const UI2ParameterSchema = {
     max: 1200, defaultValue: 900, unit: "Hz", formatter: "frequency",
     module: "reverb", enabledState: null,
   }),
-  ROUTING_ORDER: definition({
+  ROUTING_ORDER: routingDefinition({
     labelZh: "主路由", labelEn: "Main Routing", type: "choice", min: 0, max: 1,
     defaultValue: 0, unit: "", formatter: "choice", module: "routing",
     enabledState: null,
@@ -365,27 +373,27 @@ export const UI2ParameterSchema = {
       { value: 1, labelZh: "压缩 → 均衡", labelEn: "Comp → EQ" },
     ],
   }),
-  ROUTE_MODULE_0: definition({
+  ROUTE_MODULE_0: routingDefinition({
     labelZh: "路由 1", labelEn: "Route 1", type: "integer", min: 0, max: 4,
     defaultValue: 0, unit: "", formatter: "integer", module: "routing",
     enabledState: null,
   }),
-  ROUTE_MODULE_1: definition({
+  ROUTE_MODULE_1: routingDefinition({
     labelZh: "路由 2", labelEn: "Route 2", type: "integer", min: 0, max: 4,
     defaultValue: 1, unit: "", formatter: "integer", module: "routing",
     enabledState: null,
   }),
-  ROUTE_MODULE_2: definition({
+  ROUTE_MODULE_2: routingDefinition({
     labelZh: "路由 3", labelEn: "Route 3", type: "integer", min: 0, max: 4,
     defaultValue: 2, unit: "", formatter: "integer", module: "routing",
     enabledState: null,
   }),
-  ROUTE_MODULE_3: definition({
+  ROUTE_MODULE_3: routingDefinition({
     labelZh: "路由 4", labelEn: "Route 4", type: "integer", min: 0, max: 4,
     defaultValue: 3, unit: "", formatter: "integer", module: "routing",
     enabledState: null,
   }),
-  ROUTE_MODULE_4: definition({
+  ROUTE_MODULE_4: routingDefinition({
     labelZh: "路由 5", labelEn: "Route 5", type: "integer", min: 0, max: 4,
     defaultValue: 4, unit: "", formatter: "integer", module: "routing",
     enabledState: null,

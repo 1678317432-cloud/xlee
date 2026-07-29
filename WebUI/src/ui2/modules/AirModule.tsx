@@ -18,7 +18,6 @@ export function AirModule({
     <ModuleCapsule
       className="ui2-module--air"
       title={locale.ui2.modules.air}
-      eyebrow={locale.ui2.moduleGroups.detail}
       scale="medium"
       controls={(
         <ReadOnlyToggle
@@ -34,14 +33,14 @@ export function AirModule({
           parameterId="AIR_FREQ"
           reading={snapshot.air.frequency}
           language={language}
-          size="large"
+          size="medium"
           enabled={enabled}
         />
         <PremiumGlassKnob
           parameterId="AIR_MIX"
           reading={snapshot.air.mix}
           language={language}
-          size="large"
+          size="medium"
           enabled={enabled}
         />
       </div>

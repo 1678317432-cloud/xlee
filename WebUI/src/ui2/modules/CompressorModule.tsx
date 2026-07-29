@@ -18,7 +18,6 @@ export function CompressorModule({
     <ModuleCapsule
       className="ui2-module--compressor"
       title={locale.ui2.modules.compressor}
-      eyebrow={locale.ui2.moduleGroups.dynamics}
       beam
       scale="large"
       glassLevel="active"
