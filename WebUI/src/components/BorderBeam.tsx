@@ -112,16 +112,6 @@ export function BorderBeam({
         style={beamStyle}
       >
         <rect
-          className="footer-border-flow__layer footer-border-flow__diffuse"
-          x="2"
-          y="2"
-          width="1818"
-          height="207"
-          rx="36"
-          ry="36"
-          pathLength="1000"
-        />
-        <rect
           className="footer-border-flow__layer footer-border-flow__core"
           x="2"
           y="2"
@@ -129,16 +119,6 @@ export function BorderBeam({
           height="207"
           rx="36"
           ry="36"
-          pathLength="1000"
-        />
-        <rect
-          className="footer-border-flow__layer footer-border-flow__reflection"
-          x="3.5"
-          y="3.5"
-          width="1815"
-          height="204"
-          rx="34.5"
-          ry="34.5"
           pathLength="1000"
         />
       </svg>

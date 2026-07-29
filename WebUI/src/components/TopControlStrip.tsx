@@ -166,9 +166,9 @@ export function TopControlStrip({
       beam
       beamOptions={{
         size: 136,
-        duration: 10.5,
-        delay: 2.7,
-        initialOffset: 21,
+        duration: 18,
+        delay: 0,
+        initialOffset: 37,
         borderWidth: 1.98,
       }}
     >

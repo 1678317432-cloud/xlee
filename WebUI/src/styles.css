@@ -474,7 +474,7 @@ button {
   z-index: 12;
   overflow: visible;
   pointer-events: none;
-  opacity: 0.36;
+  opacity: 0.24;
   transition: opacity var(--motion-base) var(--ease-premium);
 }
 
@@ -482,31 +482,13 @@ button {
   fill: none;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
-  stroke-dasharray: 108 892;
-}
-
-.footer-border-flow__diffuse {
-  stroke: rgba(var(--accent-rgb), 0.24);
-  stroke-width: calc(var(--border-beam-width) * 3);
-  filter:
-    drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.2))
-    drop-shadow(0 0 7px rgba(var(--accent-rgb), 0.1));
-  opacity: 0.34;
+  stroke-dasharray: 82 918;
 }
 
 .footer-border-flow__core {
-  stroke: rgba(var(--accent-rgb), 0.78);
+  stroke: rgba(var(--accent-rgb), 0.68);
   stroke-width: var(--border-beam-width);
-  filter:
-    drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.48))
-    drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.2));
-}
-
-.footer-border-flow__reflection {
-  stroke: rgba(255, 255, 255, 0.42);
-  stroke-width: 0.7px;
-  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.22));
-  opacity: 0.4;
+  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.16));
 }
 
 .product-panel:hover > .window-border-beam,
@@ -515,7 +497,7 @@ button {
 }
 
 .footer-console:hover > .footer-border-flow {
-  opacity: 0.42;
+  opacity: 0.3;
 }
 
 .border-beam-light {

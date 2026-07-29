@@ -183,9 +183,9 @@ export function PresetMenu({
             <BorderBeam
               className="preset-panel-border-beam"
               size={112}
-              duration={9.8}
-              delay={3.4}
-              initialOffset={14}
+              duration={18}
+              delay={0}
+              initialOffset={54}
               borderWidth={1.46}
             />
             <Select.ScrollUpButton className="preset-scroll-button">
