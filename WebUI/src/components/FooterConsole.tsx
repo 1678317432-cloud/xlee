@@ -794,12 +794,12 @@ export function FooterConsole({
       beam
       beamOptions={{
         variant: "footer-path",
-        size: 148,
-        duration: 10.8,
+        size: 110,
+        duration: 15.6,
         delay: 5.1,
         reverse: true,
         initialOffset: 38,
-        borderWidth: 1.9,
+        borderWidth: 1.45,
       }}
     >
       <LevelModule

@@ -474,7 +474,7 @@ button {
   z-index: 12;
   overflow: visible;
   pointer-events: none;
-  opacity: 0.82;
+  opacity: 0.36;
   transition: opacity var(--motion-base) var(--ease-premium);
 }
 
@@ -482,48 +482,40 @@ button {
   fill: none;
   vector-effect: non-scaling-stroke;
   stroke-linecap: round;
-  animation: footer-border-flow var(--border-beam-duration) linear infinite;
-  animation-delay: calc(var(--border-beam-delay) + var(--footer-flow-delay, 0s));
+  stroke-dasharray: 108 892;
 }
 
 .footer-border-flow__diffuse {
-  --footer-flow-delay: -0.46s;
-  stroke: rgba(var(--accent-rgb), 0.42);
-  stroke-width: calc(var(--border-beam-width) * 3.25);
-  stroke-dasharray: 148 852;
+  stroke: rgba(var(--accent-rgb), 0.24);
+  stroke-width: calc(var(--border-beam-width) * 3);
   filter:
-    drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.42))
-    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.22));
-  opacity: 0.52;
+    drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.2))
+    drop-shadow(0 0 7px rgba(var(--accent-rgb), 0.1));
+  opacity: 0.34;
 }
 
 .footer-border-flow__core {
-  stroke: rgba(var(--accent-rgb), 0.94);
+  stroke: rgba(var(--accent-rgb), 0.78);
   stroke-width: var(--border-beam-width);
-  stroke-dasharray: 102 898;
   filter:
-    drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.74))
-    drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.34));
+    drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.48))
+    drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.2));
 }
 
 .footer-border-flow__reflection {
-  --footer-flow-delay: -0.18s;
-  stroke: rgba(255, 255, 255, 0.66);
-  stroke-width: 0.9px;
-  stroke-dasharray: 46 954;
-  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.42));
-  opacity: 0.62;
-}
-
-.footer-border-flow[data-reverse="true"] > .footer-border-flow__layer {
-  animation-direction: reverse;
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 0.7px;
+  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.22));
+  opacity: 0.4;
 }
 
 .product-panel:hover > .window-border-beam,
-.top-control-strip:hover > .border-beam-mask,
-.footer-console:hover > .border-beam-mask,
-.footer-console:hover > .footer-border-flow {
+.top-control-strip:hover > .border-beam-mask {
   opacity: 0.98;
+}
+
+.footer-console:hover > .footer-border-flow {
+  opacity: 0.42;
 }
 
 .border-beam-light {
@@ -599,12 +591,6 @@ button {
 @keyframes border-beam-orbit {
   to {
     transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset) + 360deg));
-  }
-}
-
-@keyframes footer-border-flow {
-  to {
-    stroke-dashoffset: -1000;
   }
 }
 
@@ -2656,7 +2642,6 @@ button {
   }
 
   .footer-border-flow__layer {
-    animation: none !important;
     stroke-dashoffset: -228;
   }
 

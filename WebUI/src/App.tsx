@@ -49,6 +49,7 @@ const DESIGN_HEIGHT = 1080
 const VISUAL_DIAGNOSTICS_ENABLED =
   import.meta.env.DEV
   && new URLSearchParams(window.location.search).has("diagnostics")
+const SOURCE_COMMIT = (import.meta.env.VITE_SUPERVOX_SOURCE_COMMIT ?? "unreported").trim()
 const emptyPresetOptions: Record<ModeName, PresetOption[]> = {
   streamer: [],
   music: [],
@@ -67,6 +68,28 @@ type UiStore = {
     canRedo: boolean
   }
   revision: number
+}
+
+type HostVisualProfile = {
+  sourceCommit: string
+  viewport: { width: number; height: number }
+  visualViewport: { width: number; height: number; scale: number } | null
+  devicePixelRatio: number
+  designScale: number
+  designCanvas: { width: number; height: number }
+  canvasCss: { width: number; height: number } | null
+  canvasBacking: { width: number; height: number } | null
+  reducedMotion: boolean
+  colorGamut: "p3" | "srgb"
+  dynamicRange: "high" | "standard"
+  fontFamily: string
+  fontSize: string
+  webViewBackend: "juce-native-webview" | "browser"
+  webGlRenderer: string
+  locale: LanguageName
+  theme: ThemeName
+  footerFlowPhase: number | null
+  capturedAt: number
 }
 const WAVE_TUNING_CONTROLS: {
   key: keyof WaveFlowTuning
@@ -181,6 +204,7 @@ export function App() {
     bridgeMessageCount: 0,
     authoritativeCommits: 0,
   })
+  const hostProfileSignatureRef = useRef("")
   const acceptedRevisionRef = useRef(0)
   const presetRequestRef = useRef(0)
   renderCountRef.current += 1
@@ -439,6 +463,116 @@ export function App() {
     observer.observe(viewport)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    const viewport = viewportRef.current
+    const productPanel = productPanelRef.current
+    if (!viewport || !productPanel) return
+
+    let frameId = 0
+    let timeoutId = 0
+
+    const captureProfile = () => {
+      frameId = requestAnimationFrame(() => {
+        const signatureCanvas =
+          productPanel.querySelector<HTMLCanvasElement>(".signature-canvas")
+        const footerFlow =
+          productPanel.querySelector<SVGSVGElement>(".footer-border-flow")
+        const textStyle = getComputedStyle(productPanel)
+        const visualViewport = window.visualViewport
+        let webGlRenderer = "unavailable"
+
+        if (signatureCanvas) {
+          const context = signatureCanvas.getContext("webgl")
+          if (context) {
+            const rendererInfo = context.getExtension("WEBGL_debug_renderer_info")
+            webGlRenderer = rendererInfo
+              ? String(context.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL))
+              : String(context.getParameter(context.RENDERER))
+          }
+        }
+
+        const profile: HostVisualProfile = {
+          sourceCommit: SOURCE_COMMIT,
+          viewport: {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          },
+          visualViewport: visualViewport
+            ? {
+                width: visualViewport.width,
+                height: visualViewport.height,
+                scale: visualViewport.scale,
+              }
+            : null,
+          devicePixelRatio: window.devicePixelRatio || 1,
+          designScale: scale,
+          designCanvas: {
+            width: DESIGN_WIDTH,
+            height: DESIGN_HEIGHT,
+          },
+          canvasCss: signatureCanvas
+            ? {
+                width: signatureCanvas.clientWidth,
+                height: signatureCanvas.clientHeight,
+              }
+            : null,
+          canvasBacking: signatureCanvas
+            ? {
+                width: signatureCanvas.width,
+                height: signatureCanvas.height,
+              }
+            : null,
+          reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          colorGamut: window.matchMedia("(color-gamut: p3)").matches ? "p3" : "srgb",
+          dynamicRange: window.matchMedia("(dynamic-range: high)").matches
+            ? "high"
+            : "standard",
+          fontFamily: textStyle.fontFamily,
+          fontSize: textStyle.fontSize,
+          webViewBackend: superVoxNativeBridge.isAvailable
+            ? "juce-native-webview"
+            : "browser",
+          webGlRenderer,
+          locale: state.language,
+          theme,
+          footerFlowPhase: footerFlow?.dataset.flowPhase
+            ? Number(footerFlow.dataset.flowPhase)
+            : null,
+          capturedAt: performance.now(),
+        }
+
+        const profileWindow = window as Window & {
+          __SUPERVOX_HOST_VISUAL_PROFILE__?: HostVisualProfile
+        }
+        profileWindow.__SUPERVOX_HOST_VISUAL_PROFILE__ = profile
+        productPanel.dataset.hostProfileReady = "true"
+        productPanel.dataset.hostDpr = profile.devicePixelRatio.toFixed(2)
+        productPanel.dataset.hostScale = profile.designScale.toFixed(5)
+        productPanel.dataset.hostReducedMotion = profile.reducedMotion ? "true" : "false"
+        productPanel.dataset.hostWebview = profile.webViewBackend
+
+        const signature = JSON.stringify(profile)
+        if (signature !== hostProfileSignatureRef.current) {
+          hostProfileSignatureRef.current = signature
+          if (superVoxNativeBridge.isAvailable)
+            superVoxNativeBridge.reportDiagnostic(`host-visual-profile:${signature}`)
+        }
+      })
+    }
+
+    const observer = new ResizeObserver(captureProfile)
+    observer.observe(viewport)
+    window.visualViewport?.addEventListener("resize", captureProfile)
+    timeoutId = window.setTimeout(captureProfile, 320)
+
+    return () => {
+      if (frameId) cancelAnimationFrame(frameId)
+      if (timeoutId) window.clearTimeout(timeoutId)
+      observer.disconnect()
+      window.visualViewport?.removeEventListener("resize", captureProfile)
+    }
+  }, [scale, state.language, theme])
 
   useEffect(() => {
     if (!superVoxNativeBridge.isAvailable) return
