@@ -9,16 +9,14 @@ export function ParameterValue({
   parameterId,
   reading,
   language,
-  compact = false,
 }: {
   parameterId: UI2ParameterId
   reading: UI2ParameterReading
   language: LanguageName
-  compact?: boolean
 }) {
   const formatted = formatUI2Parameter(parameterId, reading.value, language)
   return (
-    <span className={`ui2-parameter-value ${compact ? "is-compact" : ""}`}>
+    <span className="ui2-parameter-value">
       <span>{formatted.value}</span>
       {formatted.unit && <small>{formatted.unit}</small>}
     </span>

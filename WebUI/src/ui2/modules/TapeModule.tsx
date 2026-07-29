@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
 export function TapeModule({
   locale,
@@ -17,13 +17,14 @@ export function TapeModule({
       className="ui2-module--tape"
       title={locale.ui2.modules.tape}
       eyebrow={locale.ui2.moduleGroups.color}
+      scale="medium"
     >
       <div className="ui2-single-knob">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COLOR_DRIVE"
           reading={snapshot.tape.drive}
           language={language}
-          size="lg"
+          size="large"
         />
       </div>
     </ModuleCapsule>

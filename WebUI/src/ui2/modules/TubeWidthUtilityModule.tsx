@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
 export function TubeWidthUtilityModule({
   locale,
@@ -26,25 +26,26 @@ export function TubeWidthUtilityModule({
       className="ui2-module--utility"
       title={locale.ui2.modules.widthTube}
       eyebrow={locale.ui2.moduleGroups.utility}
+      scale="medium"
     >
       <div className="ui2-utility-knobs">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="WIDENER_AMOUNT"
           reading={snapshot.parallel.width}
           language={language}
-          size="sm"
+          size="medium"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="WIDE_RATE"
           reading={snapshot.parallel.widthRate}
           language={language}
-          size="sm"
+          size="medium"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="CRUSH_AMOUNT"
           reading={snapshot.tube.amount}
           language={language}
-          size="sm"
+          size="medium"
         />
       </div>
       <div

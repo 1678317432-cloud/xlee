@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
 export function ParallelSendModule({
   locale,
@@ -17,52 +17,52 @@ export function ParallelSendModule({
       className="ui2-module--parallel"
       title={locale.ui2.modules.parallel}
       eyebrow={locale.ui2.moduleGroups.parallel}
-      beam
+      scale="medium"
     >
       <div className="ui2-parallel-grid">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="PARALLEL_COMP_AMOUNT"
           reading={snapshot.parallel.compression}
           language={language}
-          size="sm"
+          size="medium"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="WIDENER_AMOUNT"
           reading={snapshot.parallel.width}
           language={language}
-          size="sm"
+          size="medium"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="SPACE_AMOUNT"
           reading={snapshot.parallel.space}
           language={language}
-          size="sm"
+          size="medium"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="CRUSH_AMOUNT"
           reading={snapshot.parallel.tube}
           language={language}
-          size="sm"
+          size="medium"
         />
       </div>
       <div className="ui2-parallel-detail">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="PARALLEL_COMP_ATTACK"
           reading={snapshot.parallel.compressionAttack}
           language={language}
-          size="xs"
+          size="small"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="PARALLEL_COMP_RELEASE"
           reading={snapshot.parallel.compressionRelease}
           language={language}
-          size="xs"
+          size="small"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="WIDE_RATE"
           reading={snapshot.parallel.widthRate}
           language={language}
-          size="xs"
+          size="small"
         />
       </div>
     </ModuleCapsule>

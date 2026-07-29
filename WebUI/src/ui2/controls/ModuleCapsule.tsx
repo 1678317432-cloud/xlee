@@ -1,6 +1,9 @@
 import type { ReactNode } from "react"
 import { GlassPanel } from "../../visual-engine/Glass/GlassPanel"
 
+export type ModuleCapsuleScale = "large" | "medium"
+export type ModuleGlassLevel = "module" | "active"
+
 export function ModuleCapsule({
   title,
   eyebrow,
@@ -8,6 +11,8 @@ export function ModuleCapsule({
   children,
   className = "",
   beam = false,
+  scale = "medium",
+  glassLevel = "module",
 }: {
   title: string
   eyebrow?: string
@@ -15,10 +20,17 @@ export function ModuleCapsule({
   children: ReactNode
   className?: string
   beam?: boolean
+  scale?: ModuleCapsuleScale
+  glassLevel?: ModuleGlassLevel
 }) {
   return (
     <GlassPanel
-      className={`ui2-module-capsule ${className}`}
+      className={[
+        "ui2-module-capsule",
+        `ui2-module-capsule--${scale}`,
+        `ui2-module-capsule--${glassLevel}-glass`,
+        className,
+      ].join(" ")}
       beam={beam}
       beamOptions={{
         size: 78,

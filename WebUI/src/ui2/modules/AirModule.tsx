@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 
 export function AirModule({
@@ -19,6 +19,7 @@ export function AirModule({
       className="ui2-module--air"
       title={locale.ui2.modules.air}
       eyebrow={locale.ui2.moduleGroups.detail}
+      scale="medium"
       controls={(
         <ReadOnlyToggle
           parameterId="AIR_EXCITER_ENABLE"
@@ -29,18 +30,18 @@ export function AirModule({
       )}
     >
       <div className="ui2-two-knob-row">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="AIR_FREQ"
           reading={snapshot.air.frequency}
           language={language}
-          size="lg"
+          size="large"
           enabled={enabled}
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="AIR_MIX"
           reading={snapshot.air.mix}
           language={language}
-          size="lg"
+          size="large"
           enabled={enabled}
         />
       </div>

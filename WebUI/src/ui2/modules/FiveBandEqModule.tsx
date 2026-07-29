@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 import type { UI2ParameterId } from "../UI2ParameterSchema"
 
@@ -28,6 +28,8 @@ export function FiveBandEqModule({
       title={locale.ui2.modules.eq}
       eyebrow={locale.ui2.moduleGroups.tone}
       beam
+      scale="large"
+      glassLevel="active"
       controls={(
         <>
           <ReadOnlyToggle
@@ -47,22 +49,22 @@ export function FiveBandEqModule({
     >
       <div className="ui2-eq-grid" data-enabled={enabled ? "true" : "false"}>
         {snapshot.eq.frequencies.map((reading, index) => (
-          <ReadOnlyGlassKnob
+          <PremiumGlassKnob
             key={frequencyIds[index]}
             parameterId={frequencyIds[index]}
             reading={reading}
             language={language}
-            size="xs"
+            size="small"
             enabled={enabled}
           />
         ))}
         {snapshot.eq.gains.map((reading, index) => (
-          <ReadOnlyGlassKnob
+          <PremiumGlassKnob
             key={gainIds[index]}
             parameterId={gainIds[index]}
             reading={reading}
             language={language}
-            size="xs"
+            size="small"
             enabled={enabled}
           />
         ))}

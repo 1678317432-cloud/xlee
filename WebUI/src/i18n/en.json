@@ -161,7 +161,6 @@
       "tape": "Magnetic Tape",
       "parallel": "Parallel Sends",
       "space": "Space / Delay / Reverb",
-      "routing": "Module Routing",
       "widthTube": "Width / Tube",
       "output": "Input / Output"
     },
@@ -172,8 +171,9 @@
       "reverb": "Reverb"
     },
     "routing": {
-      "modules": ["EQ", "Comp", "Air", "Resonance", "Tape"],
-      "readOnlyHint": "The order comes from v2.003 and cannot be dragged in this stage."
+      "editor": "Signal Chain Order",
+      "modules": ["EQ", "Comp", "Air", "Smart", "Tape"],
+      "dragPreviewHint": "Drag to preview order; this stage remains read-only."
     },
     "tube": {
       "state": "Tube State",

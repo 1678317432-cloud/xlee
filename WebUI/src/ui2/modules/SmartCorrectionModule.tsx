@@ -3,7 +3,7 @@ import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { ReadOnlyChoice } from "../controls/ReadOnlyChoice"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
 export function SmartCorrectionModule({
   locale,
@@ -18,13 +18,14 @@ export function SmartCorrectionModule({
       className="ui2-module--smart"
       title={locale.ui2.modules.smart}
       eyebrow={locale.ui2.moduleGroups.intelligence}
+      scale="medium"
     >
       <div className="ui2-smart-stack">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="SMART_EQ_MIX"
           reading={snapshot.smart.eqMix}
           language={language}
-          size="lg"
+          size="large"
         />
         <ReadOnlyChoice
           parameterId="SMART_MIC_LEVEL_PROFILE"

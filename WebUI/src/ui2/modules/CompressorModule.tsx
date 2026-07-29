@@ -2,7 +2,7 @@ import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 
 export function CompressorModule({
@@ -20,6 +20,8 @@ export function CompressorModule({
       title={locale.ui2.modules.compressor}
       eyebrow={locale.ui2.moduleGroups.dynamics}
       beam
+      scale="large"
+      glassLevel="active"
       controls={(
         <>
           <ReadOnlyToggle
@@ -38,41 +40,41 @@ export function CompressorModule({
       )}
     >
       <div className="ui2-compressor-primary">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COMP_THRESHOLD"
           reading={snapshot.compressor.threshold}
           language={language}
-          size="md"
+          size="large"
           enabled={enabled}
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COMP_RATIO"
           reading={snapshot.compressor.ratio}
           language={language}
-          size="md"
+          size="large"
           enabled={enabled}
         />
       </div>
       <div className="ui2-compressor-secondary">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COMP_ATTACK"
           reading={snapshot.compressor.attack}
           language={language}
-          size="xs"
+          size="small"
           enabled={enabled}
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COMP_RELEASE"
           reading={snapshot.compressor.release}
           language={language}
-          size="xs"
+          size="small"
           enabled={enabled}
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="COMP_GAIN"
           reading={snapshot.compressor.gain}
           language={language}
-          size="xs"
+          size="small"
           enabled={enabled}
         />
       </div>

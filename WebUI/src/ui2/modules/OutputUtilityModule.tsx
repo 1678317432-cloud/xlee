@@ -7,7 +7,7 @@ import {
 } from "../../bridge/superVoxNativeBridge"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
-import { ReadOnlyGlassKnob } from "../controls/ReadOnlyGlassKnob"
+import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 
 const silentMeters: NativeMeterState = {
@@ -47,6 +47,8 @@ export function OutputUtilityModule({
       title={locale.ui2.modules.output}
       eyebrow={locale.ui2.moduleGroups.master}
       beam
+      scale="large"
+      glassLevel="active"
       controls={(
         <ReadOnlyToggle
           parameterId="GLOBAL_INPUT_MUTE"
@@ -57,17 +59,17 @@ export function OutputUtilityModule({
       )}
     >
       <div className="ui2-output-knobs">
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="INPUT_GAIN_DB"
           reading={snapshot.output.inputGain}
           language={language}
-          size="md"
+          size="large"
         />
-        <ReadOnlyGlassKnob
+        <PremiumGlassKnob
           parameterId="OUTPUT_GAIN_DB"
           reading={snapshot.output.outputGain}
           language={language}
-          size="md"
+          size="large"
         />
       </div>
       <div className="ui2-meter-pair">
