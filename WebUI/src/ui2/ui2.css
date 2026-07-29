@@ -1,6 +1,10 @@
 .ui2-pro-panel {
   --ui2-module-radius: 20px;
   --ui2-gap: 16px;
+  --ui2-glass-module: rgba(2, 5, 9, 0.34);
+  --ui2-glass-active: rgba(2, 5, 9, 0.48);
+  --ui2-glass-edge: rgba(var(--accent-rgb), 0.28);
+  --ui2-glass-edge-active: rgba(var(--accent-rgb), 0.42);
   position: absolute;
   inset: 0;
   z-index: 24;
@@ -12,7 +16,7 @@
   left: 18px;
   top: 158px;
   width: 1840px;
-  height: 58px;
+  height: 52px;
   z-index: 30;
   display: grid;
   grid-template-columns: 178px minmax(0, 1fr);
@@ -21,13 +25,20 @@
   border-radius: 20px;
   pointer-events: auto;
   background:
-    linear-gradient(96deg, rgba(var(--accent-rgb), 0.08), transparent 25%),
-    rgba(2, 5, 9, 0.86);
+    linear-gradient(102deg, rgba(255, 255, 255, 0.055), transparent 19%),
+    radial-gradient(
+      780px 92px at 22% -12%,
+      rgba(var(--accent-rgb), 0.095),
+      transparent 72%
+    ),
+    rgba(2, 5, 9, 0.68);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -18px 32px rgba(0, 0, 0, 0.42),
-    0 16px 36px rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(15px) saturate(114%);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.035),
+    inset 0 -14px 28px rgba(0, 0, 0, 0.46),
+    0 13px 30px rgba(0, 0, 0, 0.3),
+    0 0 22px rgba(var(--accent-rgb), 0.035);
+  backdrop-filter: blur(8px) saturate(112%);
 }
 
 .ui2-advanced-header::after {
@@ -50,7 +61,7 @@
 
 .ui2-back-button {
   width: 146px;
-  height: 38px;
+  height: 34px;
   margin-left: 14px;
   display: inline-flex;
   align-items: center;
@@ -61,12 +72,18 @@
   color: var(--theme-text);
   cursor: pointer;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent 50%),
-    rgba(4, 8, 13, 0.86);
+    linear-gradient(148deg, rgba(255, 255, 255, 0.1), transparent 43%),
+    radial-gradient(
+      92px 32px at 50% 0,
+      rgba(var(--accent-rgb), 0.08),
+      transparent 78%
+    ),
+    rgba(3, 7, 12, 0.72);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -9px 16px rgba(0, 0, 0, 0.4),
-    0 0 18px rgba(var(--accent-rgb), 0.05);
+    inset 0 1px 0 rgba(255, 255, 255, 0.17),
+    inset 0 -8px 14px rgba(0, 0, 0, 0.46),
+    0 5px 14px rgba(0, 0, 0, 0.24),
+    0 0 15px rgba(var(--accent-rgb), 0.04);
   font: inherit;
   font-size: 15px;
   transition:
@@ -83,6 +100,13 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 0 24px rgba(var(--accent-rgb), 0.12);
+}
+
+.ui2-back-button:active {
+  box-shadow:
+    inset 0 2px 7px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
 .ui2-header-title {
@@ -103,7 +127,7 @@
 .ui2-workbench {
   position: absolute;
   left: 42px;
-  top: 220px;
+  top: 214px;
   width: 1800px;
   height: 790px;
   z-index: 25;
@@ -127,8 +151,7 @@
   cursor: grab;
   transition:
     opacity 150ms var(--ease-premium),
-    transform 150ms var(--ease-premium),
-    filter 150ms var(--ease-premium);
+    transform 180ms var(--ease-premium);
 }
 
 .ui2-route-module--eq {
@@ -151,16 +174,27 @@
   flex: 19.6 1 0;
 }
 
-.ui2-route-module:hover {
-  filter: brightness(1.035);
-}
-
 .ui2-route-module:active,
 .ui2-route-module.is-dragging {
   z-index: 6;
-  opacity: 0.66;
+  opacity: 0.74;
   cursor: grabbing;
-  transform: scale(0.988);
+  transform: translate3d(0, -3px, 0) scale(0.992);
+}
+
+.ui2-route-module.is-drop-target {
+  z-index: 5;
+  transform: translate3d(0, -2px, 0);
+}
+
+.ui2-route-module.is-drop-target .ui2-module-capsule {
+  border-color: rgba(var(--accent-rgb), 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.19),
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.08),
+    inset 0 -24px 46px rgba(0, 0, 0, 0.46),
+    0 12px 30px rgba(0, 0, 0, 0.28),
+    0 0 27px rgba(var(--accent-rgb), 0.13);
 }
 
 .ui2-route-module.is-committing {
@@ -188,34 +222,50 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  border: 1px solid var(--ui2-glass-edge);
   border-radius: var(--module-radius);
   background:
-    linear-gradient(142deg, rgba(255, 255, 255, 0.045), transparent 28%),
-    radial-gradient(
-      380px 180px at 50% 110%,
-      rgba(var(--accent-rgb), 0.075),
-      transparent 76%
+    linear-gradient(142deg, rgba(255, 255, 255, 0.06), transparent 24%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.025),
+      transparent 24%,
+      rgba(0, 0, 0, 0.14) 82%
     ),
-    rgba(2, 5, 9, 0.72);
+    radial-gradient(
+      440px 190px at var(--orb-light-x) 108%,
+      rgba(var(--accent-rgb), 0.09),
+      transparent 74%
+    ),
+    var(--ui2-glass-module);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    inset 0 0 0 1px rgba(var(--accent-rgb), 0.025),
-    inset 0 -28px 52px rgba(0, 0, 0, 0.48),
-    0 16px 38px rgba(0, 0, 0, 0.3),
-    0 0 24px rgba(var(--accent-rgb), 0.025);
-  backdrop-filter: blur(9px) saturate(108%);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.035),
+    inset 0 -25px 48px rgba(0, 0, 0, 0.48),
+    0 12px 30px rgba(0, 0, 0, 0.27),
+    0 0 24px rgba(var(--accent-rgb), 0.035);
+  backdrop-filter: blur(5px) saturate(108%);
+  transition:
+    border-color 180ms var(--ease-premium),
+    box-shadow 180ms var(--ease-premium);
 }
 
 .ui2-workbench .glass-panel.ui2-module-capsule--active-glass {
-  border-color: rgba(var(--accent-rgb), 0.3);
+  border-color: var(--ui2-glass-edge-active);
   background:
-    linear-gradient(142deg, rgba(255, 255, 255, 0.055), transparent 30%),
+    linear-gradient(142deg, rgba(255, 255, 255, 0.075), transparent 25%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.032),
+      transparent 26%,
+      rgba(0, 0, 0, 0.16) 82%
+    ),
     radial-gradient(
       460px 210px at 50% 110%,
-      rgba(var(--accent-rgb), 0.095),
-      transparent 77%
+      rgba(var(--accent-rgb), 0.12),
+      transparent 74%
     ),
-    rgba(2, 5, 9, 0.76);
+    var(--ui2-glass-active);
 }
 
 .ui2-module-capsule::before {
@@ -223,19 +273,71 @@
     linear-gradient(
       118deg,
       transparent 8%,
-      rgba(255, 255, 255, 0.018) 27%,
-      rgba(255, 255, 255, 0.045) 31%,
+      rgba(255, 255, 255, 0.024) 26%,
+      rgba(255, 255, 255, 0.075) 31%,
       transparent 42%
     ),
     radial-gradient(
       360px 130px at 50% 104%,
-      rgba(var(--orb-light-color-rgb), 0.04),
+      rgba(var(--orb-light-color-rgb), 0.055),
       transparent 74%
     );
+  opacity: 0.7;
+  transform: translate3d(0, 0, 0);
+}
+
+.ui2-module-capsule::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: calc(var(--module-radius) - 2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    inset 1px 0 0 rgba(255, 255, 255, 0.025),
+    inset -1px 0 0 rgba(var(--accent-rgb), 0.035),
+    inset 0 -1px 0 rgba(var(--accent-rgb), 0.045);
+  opacity: 0.9;
 }
 
 .ui2-module-capsule:hover {
-  border-color: rgba(var(--accent-rgb), 0.44);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.19),
+    inset 0 0 0 1px rgba(var(--accent-rgb), 0.05),
+    inset 0 -24px 46px rgba(0, 0, 0, 0.46),
+    0 12px 30px rgba(0, 0, 0, 0.28),
+    0 0 25px rgba(var(--accent-rgb), 0.075);
+}
+
+.ui2-module-capsule:hover::before {
+  opacity: 0.92;
+  transform: translate3d(3px, -1px, 0);
+}
+
+.ui2-module-border-beam {
+  opacity: 0.28;
+}
+
+.ui2-module-border-beam--active {
+  opacity: 0.43;
+}
+
+.ui2-module-border-beam .border-beam-light--diffuse {
+  opacity: 0.42;
+  filter:
+    blur(1.2px)
+    drop-shadow(0 0 8px color-mix(in srgb, var(--beam-from) 24%, transparent));
+}
+
+.ui2-module-border-beam .border-beam-light--reflection {
+  opacity: 0.34;
+}
+
+.ui2-module-capsule:hover > .ui2-module-border-beam,
+.ui2-route-module.is-drop-target .ui2-module-border-beam {
+  opacity: 0.58;
 }
 
 .ui2-module-header {
@@ -247,7 +349,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.018),
+    transparent 76%
+  );
 }
 
 .ui2-module-header > div:first-child {
@@ -324,13 +431,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 9px;
-  color: rgba(226, 237, 250, 0.76);
-  background: rgba(255, 255, 255, 0.03);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.105);
+  border-radius: 10px;
+  color: rgba(226, 237, 250, 0.8);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.045), transparent 48%),
+    rgba(1, 3, 6, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    inset 0 -7px 13px rgba(0, 0, 0, 0.34);
   font-size: 13px;
   line-height: 1;
+  transition:
+    border-color 180ms var(--ease-premium),
+    box-shadow 180ms var(--ease-premium);
 }
 
 .ui2-readonly-toggle > span {
@@ -341,28 +455,74 @@
 }
 
 .ui2-readonly-toggle strong {
-  width: 30px;
-  height: 17px;
-  display: grid;
-  place-items: center;
+  width: 39px;
+  height: 20px;
+  position: relative;
+  display: block;
   flex: none;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.48);
-  background: rgba(255, 255, 255, 0.075);
-  font-size: 9px;
-  font-weight: 680;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 48%),
+    rgba(0, 0, 0, 0.66);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.ui2-readonly-toggle strong i {
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  transform: translate3d(0, 0, 0);
+  background:
+    radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.42), transparent 29%),
+    linear-gradient(145deg, #53606d, #141a21 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 3px rgba(0, 0, 0, 0.56);
+  transition:
+    transform 180ms var(--ease-premium),
+    box-shadow 180ms var(--ease-premium);
 }
 
 .ui2-readonly-toggle.is-active {
-  border-color: rgba(var(--accent-rgb), 0.38);
-  color: rgba(240, 247, 255, 0.92);
-  background: rgba(var(--accent-rgb), 0.07);
+  border-color: rgba(var(--accent-rgb), 0.42);
+  color: rgba(240, 247, 255, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -7px 13px rgba(0, 0, 0, 0.32),
+    0 0 12px rgba(var(--accent-rgb), 0.055);
 }
 
 .ui2-readonly-toggle.is-active strong {
-  color: rgba(255, 255, 255, 0.97);
-  background: rgba(var(--accent-rgb), 0.7);
-  box-shadow: 0 0 11px rgba(var(--accent-rgb), 0.28);
+  border-color: rgba(var(--accent-rgb), 0.46);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 52%),
+    rgba(var(--accent-rgb), 0.18);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.34),
+    0 0 11px rgba(var(--accent-rgb), 0.2);
+}
+
+.ui2-readonly-toggle.is-active strong i {
+  transform: translate3d(19px, 0, 0);
+  border-color: rgba(255, 255, 255, 0.48);
+  background:
+    radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.88), transparent 31%),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, #fff 70%, var(--accent)),
+      var(--accent) 78%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 0 8px rgba(var(--accent-rgb), 0.6);
 }
 
 .ui2-readonly-toggle.is-compact {
@@ -380,13 +540,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
-  border-radius: 9px;
-  color: rgba(222, 233, 247, 0.7);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 10px;
+  color: rgba(222, 233, 247, 0.74);
   background:
-    linear-gradient(140deg, rgba(255, 255, 255, 0.045), transparent 48%),
-    rgba(0, 0, 0, 0.48);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    linear-gradient(145deg, rgba(255, 255, 255, 0.07), transparent 43%),
+    rgba(0, 0, 0, 0.54);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -7px 12px rgba(0, 0, 0, 0.28),
+    0 0 12px rgba(var(--accent-rgb), 0.025);
   font-size: 13px;
 }
 
@@ -412,15 +575,18 @@
   align-items: baseline;
   justify-content: center;
   gap: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 8px;
   color: rgba(243, 248, 255, 0.94);
-  background: rgba(0, 0, 0, 0.7);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 46%),
+    rgba(0, 0, 0, 0.76);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 0 12px rgba(var(--accent-rgb), 0.03);
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    inset 0 -5px 9px rgba(0, 0, 0, 0.3),
+    0 0 10px rgba(var(--accent-rgb), 0.025);
   font-family: "SF Mono", "Roboto Mono", monospace;
-  font-size: 14px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -436,18 +602,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
+  isolation: isolate;
   color: var(--theme-text);
   user-select: none;
 }
 
 .ui2-premium-knob__label {
   width: 100%;
-  min-height: 16px;
+  min-height: 17px;
   overflow: hidden;
   color: rgba(232, 240, 250, 0.82);
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 13.5px;
+  line-height: 17px;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -459,93 +626,164 @@
   position: relative;
   display: block;
   flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 50%;
+  isolation: isolate;
   background:
-    radial-gradient(circle at 34% 25%, rgba(255, 255, 255, 0.16), transparent 23%),
-    radial-gradient(circle at 50% 58%, rgba(var(--accent-rgb), 0.17), transparent 49%),
-    radial-gradient(circle, rgba(19, 25, 34, 0.94) 0 52%, rgba(2, 4, 7, 0.99) 72%);
+    radial-gradient(circle at 34% 23%, rgba(255, 255, 255, 0.13), transparent 22%),
+    radial-gradient(
+      circle at 54% 69%,
+      rgba(var(--accent-rgb), 0.18),
+      rgba(var(--accent-rgb), 0.045) 37%,
+      transparent 62%
+    ),
+    linear-gradient(148deg, rgba(25, 32, 41, 0.97), rgba(3, 6, 10, 0.99) 62%, #000);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -8px 14px rgba(0, 0, 0, 0.82),
-    0 0 0 1px rgba(255, 255, 255, 0.09),
-    0 0 0 3px rgba(var(--accent-rgb), 0.06),
-    0 0 16px rgba(var(--accent-rgb), 0.14);
+    inset 0 1px 1px rgba(255, 255, 255, 0.23),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.24),
+    0 4px 11px rgba(0, 0, 0, 0.38),
+    0 0 12px rgba(var(--accent-rgb), 0.065);
   transition:
-    filter 180ms var(--ease-premium),
+    transform 180ms var(--ease-premium),
     box-shadow 180ms var(--ease-premium);
 }
 
 .ui2-premium-knob__dial::before {
   content: "";
   position: absolute;
-  inset: -5px;
+  inset: -3px;
+  z-index: 1;
   border-radius: inherit;
   background: conic-gradient(
     from 225deg,
-    rgba(var(--accent-rgb), 0.94) 0 var(--ui2-knob-progress),
+    color-mix(in srgb, #fff 18%, var(--accent)) 0 var(--ui2-knob-progress),
     rgba(255, 255, 255, 0.065) var(--ui2-knob-progress) 270deg,
     transparent 270deg 360deg
   );
-  filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.28));
-  -webkit-mask: radial-gradient(circle, transparent 0 67%, #000 69% 77%, transparent 79%);
-  mask: radial-gradient(circle, transparent 0 67%, #000 69% 77%, transparent 79%);
+  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.2));
+  -webkit-mask: radial-gradient(circle, transparent 0 82%, #000 83% 87%, transparent 88%);
+  mask: radial-gradient(circle, transparent 0 82%, #000 83% 87%, transparent 88%);
 }
 
 .ui2-premium-knob__dial::after {
   content: "";
   position: absolute;
-  inset: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  inset: 10%;
+  z-index: 3;
+  border: 1px solid rgba(255, 255, 255, 0.085);
   border-radius: inherit;
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.065), transparent 31%),
+    radial-gradient(circle at 56% 72%, rgba(var(--accent-rgb), 0.14), transparent 57%),
+    rgba(1, 3, 6, 0.91);
   box-shadow:
-    inset 0 0 12px rgba(var(--accent-rgb), 0.07),
-    0 0 8px rgba(var(--accent-rgb), 0.035);
+    inset 0 1px 0 rgba(255, 255, 255, 0.115),
+    inset 0 -9px 15px rgba(0, 0, 0, 0.62);
+}
+
+.ui2-premium-knob__metal {
+  position: absolute;
+  inset: 3%;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      148deg,
+      rgba(255, 255, 255, 0.22),
+      rgba(255, 255, 255, 0.025) 28%,
+      rgba(var(--accent-rgb), 0.07) 66%,
+      rgba(255, 255, 255, 0.105)
+    );
+  -webkit-mask: radial-gradient(circle, transparent 0 87%, #000 88% 93%, transparent 94%);
+  mask: radial-gradient(circle, transparent 0 87%, #000 88% 93%, transparent 94%);
 }
 
 .ui2-premium-knob__liquid {
   position: absolute;
-  inset: 15%;
+  inset: 18%;
+  z-index: 4;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 39% 28%, rgba(255, 255, 255, 0.12), transparent 26%),
-    radial-gradient(circle at 58% 68%, rgba(var(--accent-rgb), 0.18), transparent 58%);
-  box-shadow: inset 0 -8px 14px rgba(0, 0, 0, 0.52);
+    radial-gradient(circle at 38% 27%, rgba(255, 255, 255, 0.075), transparent 24%),
+    radial-gradient(circle at 58% 70%, rgba(var(--accent-rgb), 0.17), transparent 58%);
+  box-shadow:
+    inset 0 -8px 14px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
 .ui2-premium-knob__pointer {
-  width: 2px;
-  height: 37%;
+  width: 1.5px;
+  height: 34%;
   position: absolute;
-  left: calc(50% - 1px);
-  top: 15%;
-  z-index: 3;
+  left: calc(50% - 0.75px);
+  top: 18%;
+  z-index: 6;
   border-radius: 1px;
   transform: rotate(var(--ui2-knob-angle));
-  transform-origin: 50% 95%;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.62);
+  transform-origin: 50% 94%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94),
+    color-mix(in srgb, #fff 34%, var(--accent)) 57%,
+    rgba(var(--accent-rgb), 0.08)
+  );
+  box-shadow: 0 0 5px rgba(var(--accent-rgb), 0.5);
 }
 
 .ui2-premium-knob__glint {
-  width: 23%;
-  height: 11%;
+  width: 32%;
+  height: 18%;
   position: absolute;
-  left: 23%;
-  top: 20%;
-  z-index: 3;
-  border-radius: 50%;
+  left: 20%;
+  top: 16%;
+  z-index: 6;
+  border-top: 1px solid rgba(255, 255, 255, 0.21);
+  border-radius: 50% 50% 34% 34%;
   transform: rotate(-24deg);
-  background: rgba(255, 255, 255, 0.2);
-  filter: blur(1px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), transparent 68%);
+}
+
+.ui2-premium-knob__highlight-point {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border-radius: inherit;
+  transform: rotate(var(--ui2-knob-angle));
+}
+
+.ui2-premium-knob__highlight-point::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  left: calc(50% - 2px);
+  top: 1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #fff 72%, var(--accent));
+  box-shadow:
+    0 0 3px rgba(255, 255, 255, 0.42),
+    0 0 7px rgba(var(--accent-rgb), 0.42);
 }
 
 .ui2-premium-knob:hover .ui2-premium-knob__dial {
-  filter: brightness(1.07);
+  transform: translate3d(0, -0.75px, 0);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    inset 0 -8px 14px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(var(--accent-rgb), 0.22),
-    0 0 18px rgba(var(--accent-rgb), 0.2);
+    inset 0 1px 1px rgba(255, 255, 255, 0.28),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.66),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.2),
+    0 5px 12px rgba(0, 0, 0, 0.36),
+    0 0 16px rgba(var(--accent-rgb), 0.13);
+}
+
+.ui2-premium-knob:active .ui2-premium-knob__dial {
+  transform: translate3d(0, 0.75px, 0);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.3),
+    0 2px 7px rgba(0, 0, 0, 0.34),
+    0 0 12px rgba(var(--accent-rgb), 0.09);
 }
 
 .ui2-premium-knob.is-disabled {
@@ -553,15 +791,15 @@
 }
 
 .ui2-premium-knob--small {
-  --ui2-knob-size: 46px;
+  --ui2-knob-size: 56px;
 }
 
 .ui2-premium-knob--medium {
-  --ui2-knob-size: 68px;
+  --ui2-knob-size: 72px;
 }
 
 .ui2-premium-knob--large {
-  --ui2-knob-size: 82px;
+  --ui2-knob-size: 96px;
 }
 
 .ui2-eq-grid {
@@ -575,8 +813,8 @@
 }
 
 .ui2-compressor-primary {
-  height: 132px;
-  padding: 4px 18px 0;
+  height: 120px;
+  padding: 2px 18px 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
@@ -584,8 +822,8 @@
 }
 
 .ui2-compressor-secondary {
-  height: 90px;
-  padding: 0 8px 5px;
+  height: 102px;
+  padding: 0 8px 3px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
@@ -746,16 +984,55 @@
   z-index: 32;
 }
 
-[data-theme="gold"] .ui2-advanced-header,
+[data-theme="gold"] .ui2-advanced-header {
+  background:
+    linear-gradient(142deg, rgba(255, 244, 218, 0.06), transparent 25%),
+    linear-gradient(
+      180deg,
+      rgba(255, 245, 224, 0.025),
+      transparent 25%,
+      rgba(0, 0, 0, 0.14) 82%
+    ),
+    radial-gradient(
+      440px 190px at var(--orb-light-x) 108%,
+      rgba(var(--accent-rgb), 0.085),
+      transparent 74%
+    ),
+    rgba(6, 3, 1, 0.48);
+}
+
 [data-theme="gold"] .ui2-workbench .glass-panel.ui2-module-capsule {
   background:
-    linear-gradient(142deg, rgba(255, 244, 218, 0.045), transparent 28%),
-    radial-gradient(
-      380px 180px at 50% 110%,
-      rgba(var(--accent-rgb), 0.07),
-      transparent 76%
+    linear-gradient(142deg, rgba(255, 244, 218, 0.06), transparent 25%),
+    linear-gradient(
+      180deg,
+      rgba(255, 245, 224, 0.025),
+      transparent 25%,
+      rgba(0, 0, 0, 0.14) 82%
     ),
-    rgba(5, 3, 1, 0.74);
+    radial-gradient(
+      440px 190px at var(--orb-light-x) 108%,
+      rgba(var(--accent-rgb), 0.085),
+      transparent 74%
+    ),
+    rgba(6, 3, 1, 0.34);
+}
+
+[data-theme="gold"] .ui2-workbench .glass-panel.ui2-module-capsule--active-glass {
+  background:
+    linear-gradient(142deg, rgba(255, 244, 218, 0.075), transparent 25%),
+    linear-gradient(
+      180deg,
+      rgba(255, 245, 224, 0.032),
+      transparent 26%,
+      rgba(0, 0, 0, 0.16) 82%
+    ),
+    radial-gradient(
+      460px 210px at 50% 110%,
+      rgba(var(--accent-rgb), 0.115),
+      transparent 74%
+    ),
+    rgba(7, 4, 1, 0.48);
 }
 
 @media (max-width: 1400px) {
@@ -778,7 +1055,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui2-route-module,
-  .ui2-premium-knob__dial {
+  .ui2-premium-knob__dial,
+  .ui2-readonly-toggle strong i {
     transition: none;
   }
 }

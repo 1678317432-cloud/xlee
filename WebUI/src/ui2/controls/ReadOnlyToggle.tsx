@@ -19,16 +19,21 @@ export function ReadOnlyToggle({
 }) {
   const active = reading.value >= 0.5
   const formatted = formatUI2Parameter(parameterId, reading.value, language)
+  const label = getUI2ParameterLabel(parameterId, language)
   return (
     <span
       className={`ui2-readonly-toggle ${active ? "is-active" : ""} ${compact ? "is-compact" : ""}`}
       role="switch"
       aria-checked={active}
       aria-readonly="true"
+      aria-label={`${label}: ${formatted.value}`}
       data-parameter-id={parameterId}
+      data-state={active ? "on" : "off"}
     >
-      <span>{getUI2ParameterLabel(parameterId, language)}</span>
-      <strong>{formatted.value}</strong>
+      <span>{label}</span>
+      <strong aria-hidden="true">
+        <i />
+      </strong>
     </span>
   )
 }

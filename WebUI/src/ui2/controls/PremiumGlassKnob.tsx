@@ -9,7 +9,7 @@ import { ParameterValue } from "./ParameterValue"
 
 export type PremiumGlassKnobSize = "small" | "medium" | "large"
 
-export function PremiumGlassKnob({
+export function SuperVoxPremiumKnob({
   parameterId,
   reading,
   language,
@@ -31,7 +31,12 @@ export function PremiumGlassKnob({
 
   return (
     <div
-      className={`ui2-premium-knob ui2-premium-knob--${size} ${enabled ? "" : "is-disabled"}`}
+      className={[
+        "ui2-premium-knob",
+        "supervox-premium-knob",
+        `ui2-premium-knob--${size}`,
+        enabled ? "" : "is-disabled",
+      ].join(" ")}
       aria-label={getUI2ParameterLabel(parameterId, language)}
       aria-readonly="true"
       role="meter"
@@ -39,15 +44,19 @@ export function PremiumGlassKnob({
       aria-valuemax={100}
       aria-valuenow={Math.round(progress * 100)}
       data-parameter-id={parameterId}
+      data-component="SuperVoxPremiumKnob"
+      data-knob-size={size}
       style={style}
     >
       <span className="ui2-premium-knob__label">
         {getUI2ParameterLabel(parameterId, language)}
       </span>
       <span className="ui2-premium-knob__dial" aria-hidden="true">
+        <span className="ui2-premium-knob__metal" />
         <span className="ui2-premium-knob__liquid" />
         <span className="ui2-premium-knob__pointer" />
         <span className="ui2-premium-knob__glint" />
+        <span className="ui2-premium-knob__highlight-point" />
       </span>
       <ParameterValue
         parameterId={parameterId}
@@ -57,3 +66,5 @@ export function PremiumGlassKnob({
     </div>
   )
 }
+
+export const PremiumGlassKnob = SuperVoxPremiumKnob

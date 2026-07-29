@@ -23,7 +23,7 @@ export function TapeModule({
           parameterId="COLOR_DRIVE"
           reading={snapshot.tape.drive}
           language={language}
-          size="medium"
+          size="large"
         />
       </div>
     </ModuleCapsule>

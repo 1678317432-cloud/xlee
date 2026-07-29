@@ -64,6 +64,7 @@ export function RoutableModuleRow({
   const sourceOrderKey = sourceOrder.join("-")
   const [order, setOrder] = useState<RouteModuleIndex[]>(sourceOrder)
   const [draggingModule, setDraggingModule] = useState<RouteModuleIndex | null>(null)
+  const [dropTargetModule, setDropTargetModule] = useState<RouteModuleIndex | null>(null)
   const [isCommitting, setIsCommitting] = useState(false)
   const orderRef = useRef(order)
   const draggingRef = useRef<RouteModuleIndex | null>(null)
@@ -147,6 +148,7 @@ export function RoutableModuleRow({
       : previewMove(sourceModule, targetModule)
     draggingRef.current = null
     setDraggingModule(null)
+    setDropTargetModule(null)
     void persistOrder(committedOrder)
   }
 
@@ -166,6 +168,7 @@ export function RoutableModuleRow({
             "ui2-route-module",
             `ui2-route-module--${moduleSlugs[moduleIndex]}`,
             draggingModule === moduleIndex ? "is-dragging" : "",
+            dropTargetModule === moduleIndex ? "is-drop-target" : "",
             isCommitting ? "is-committing" : "",
           ].join(" ")}
           key={moduleIndex}
@@ -179,11 +182,21 @@ export function RoutableModuleRow({
             dropHandledRef.current = false
             draggingRef.current = moduleIndex
             setDraggingModule(moduleIndex)
+            setDropTargetModule(null)
             event.dataTransfer.effectAllowed = "move"
             event.dataTransfer.setData("text/plain", String(moduleIndex))
           }}
+          onDragEnter={() => {
+            if (draggingRef.current !== null && draggingRef.current !== moduleIndex)
+              setDropTargetModule(moduleIndex)
+          }}
           onDragOver={(event) => {
             event.preventDefault()
+          }}
+          onDragLeave={(event) => {
+            const nextTarget = event.relatedTarget
+            if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget))
+              setDropTargetModule((current) => current === moduleIndex ? null : current)
           }}
           onDrop={(event) => finishDrop(event, moduleIndex)}
           onDragEnd={() => {
@@ -194,6 +207,7 @@ export function RoutableModuleRow({
             dropHandledRef.current = false
             draggingRef.current = null
             setDraggingModule(null)
+            setDropTargetModule(null)
           }}
         >
           {renderModule(moduleIndex)}

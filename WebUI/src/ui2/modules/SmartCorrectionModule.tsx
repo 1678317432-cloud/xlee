@@ -23,7 +23,7 @@ export function SmartCorrectionModule({
           parameterId="SMART_EQ_MIX"
           reading={snapshot.smart.eqMix}
           language={language}
-          size="medium"
+          size="large"
         />
       </div>
     </ModuleCapsule>

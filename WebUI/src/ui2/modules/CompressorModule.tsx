@@ -43,14 +43,14 @@ export function CompressorModule({
           parameterId="COMP_THRESHOLD"
           reading={snapshot.compressor.threshold}
           language={language}
-          size="large"
+          size="medium"
           enabled={enabled}
         />
         <PremiumGlassKnob
           parameterId="COMP_RATIO"
           reading={snapshot.compressor.ratio}
           language={language}
-          size="large"
+          size="medium"
           enabled={enabled}
         />
       </div>

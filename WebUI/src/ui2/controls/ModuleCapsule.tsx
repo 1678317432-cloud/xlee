@@ -4,13 +4,19 @@ import { GlassPanel } from "../../visual-engine/Glass/GlassPanel"
 export type ModuleCapsuleScale = "large" | "medium"
 export type ModuleGlassLevel = "module" | "active"
 
+function beamSeed(value: string) {
+  return [...value].reduce((seed, character) => (
+    (seed * 31 + character.charCodeAt(0)) % 997
+  ), 17)
+}
+
 export function ModuleCapsule({
   title,
   eyebrow,
   controls,
   children,
   className = "",
-  beam = false,
+  beam = true,
   scale = "medium",
   glassLevel = "module",
 }: {
@@ -23,22 +29,35 @@ export function ModuleCapsule({
   scale?: ModuleCapsuleScale
   glassLevel?: ModuleGlassLevel
 }) {
+  const seed = beamSeed(className || title)
+  const activeGlass = glassLevel === "active"
+
   return (
     <GlassPanel
       className={[
         "ui2-module-capsule",
+        "ui2-premium-glass-panel",
         `ui2-module-capsule--${scale}`,
         `ui2-module-capsule--${glassLevel}-glass`,
         controls ? "ui2-module-capsule--has-controls" : "",
         className,
       ].join(" ")}
+      data-glass-level={glassLevel}
+      data-module-scale={scale}
       beam={beam}
       beamOptions={{
-        size: 78,
-        duration: 13,
-        delay: 1.6,
-        initialOffset: 19,
-        borderWidth: 1,
+        size: activeGlass ? 82 : 68,
+        duration: (activeGlass ? 14.5 : 16.5) + (seed % 4) * 0.35,
+        delay: (seed % 9) * 0.31,
+        initialOffset: (seed * 17) % 100,
+        borderWidth: activeGlass ? 1.05 : 0.82,
+        reverse: seed % 2 === 0,
+        className: [
+          "ui2-module-border-beam",
+          activeGlass
+            ? "ui2-module-border-beam--active"
+            : "ui2-module-border-beam--module",
+        ].join(" "),
       }}
     >
       <header className="ui2-module-header">

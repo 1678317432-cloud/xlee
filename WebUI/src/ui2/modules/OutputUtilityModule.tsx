@@ -26,13 +26,13 @@ export function OutputUtilityModule({
           parameterId="INPUT_GAIN_DB"
           reading={snapshot.output.inputGain}
           language={language}
-          size="medium"
+          size="large"
         />
         <PremiumGlassKnob
           parameterId="OUTPUT_GAIN_DB"
           reading={snapshot.output.outputGain}
           language={language}
-          size="medium"
+          size="large"
         />
       </div>
     </ModuleCapsule>

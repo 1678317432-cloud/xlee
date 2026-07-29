@@ -33,14 +33,14 @@ export function AirModule({
           parameterId="AIR_FREQ"
           reading={snapshot.air.frequency}
           language={language}
-          size="medium"
+          size="large"
           enabled={enabled}
         />
         <PremiumGlassKnob
           parameterId="AIR_MIX"
           reading={snapshot.air.mix}
           language={language}
-          size="medium"
+          size="large"
           enabled={enabled}
         />
       </div>
