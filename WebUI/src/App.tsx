@@ -37,6 +37,13 @@ import {
   type PresetUiSnapshot,
 } from "./bridge/superVoxNativeBridge"
 import { getLocale } from "./i18n"
+import { ProPanelShell } from "./ui2/ProPanelShell"
+import {
+  createDefaultUI2Snapshot,
+  formatUI2Parameter,
+  type UI2ParameterSnapshot,
+} from "./ui2/UI2ParameterSchema"
+import { sharedMotionClock } from "./visual-engine/Motion/MotionClock"
 import type {
   EditionName,
   LanguageName,
@@ -72,7 +79,10 @@ type UiStore = {
     canRedo: boolean
   }
   revision: number
+  ui2Snapshot: UI2ParameterSnapshot
 }
+
+type AppPage = "ui1" | "ui2"
 
 type HostVisualProfile = {
   sourceCommit: string
@@ -170,6 +180,17 @@ function initialBooleanState(name: string, fallback: boolean): boolean {
   return fallback
 }
 
+function initialPage(): AppPage {
+  return new URLSearchParams(window.location.search).get("page") === "ui2"
+    ? "ui2"
+    : "ui1"
+}
+
+function initialHostScalePreview(): 1 | 1.25 | 1.5 {
+  const value = Number(new URLSearchParams(window.location.search).get("hostScale"))
+  return value === 1.25 || value === 1.5 ? value : 1
+}
+
 function initialState(theme: ThemeName): Stage1State {
   const mode = initialMode(theme)
   const modeStates = {
@@ -212,6 +233,13 @@ export function App() {
   const acceptedRevisionRef = useRef(0)
   const presetRequestRef = useRef(0)
   renderCountRef.current += 1
+  const [page, setPage] = useState<AppPage>(initialPage)
+  const [hostScalePreview, setHostScalePreview] =
+    useState<1 | 1.25 | 1.5>(initialHostScalePreview)
+  const [devRuntime, setDevRuntime] = useState({
+    fps: 0,
+    webGlContexts: 0,
+  })
   const [uiStore, setUiStore] = useState<UiStore>(() => ({
     stage: initialState(initialTheme()),
     presets: emptyPresetOptions,
@@ -225,11 +253,13 @@ export function App() {
       canRedo: false,
     },
     revision: 0,
+    ui2Snapshot: createDefaultUI2Snapshot(initialMode(initialTheme())),
   }))
   const state = uiStore.stage
   const runtimePresetOptions = uiStore.presets
   const parameterDefaults = uiStore.parameterDefaults
   const nativeCommands = uiStore.nativeCommands
+  const ui2Snapshot = uiStore.ui2Snapshot
   function setState(action: SetStateAction<Stage1State>) {
     setUiStore((current) => {
       const nextStage = typeof action === "function"
@@ -266,6 +296,9 @@ export function App() {
   const locale = getLocale(state.language)
   const activeModeState = state.modeStates[state.mode]
   const presetOptions = runtimePresetOptions[state.mode]
+  const selectedPreset = presetOptions.find(
+    (option) => option.id === activeModeState.selectedPresetId,
+  )
   const productLearnMoreUrl = (import.meta.env.VITE_SUPERVOX_PRODUCT_LEARN_MORE_URL ?? "").trim()
   const verificationBuildId = (import.meta.env.VITE_SUPERVOX_VERIFY_ID ?? "").trim()
   const signatureVisualState = useMemo(
@@ -410,6 +443,8 @@ export function App() {
           canRedo: nativeState.canRedo,
         },
         revision,
+        ui2Snapshot: nativeState.ui2Snapshot
+          ?? createDefaultUI2Snapshot(nativeState.mode),
       }
     })
   }
@@ -453,6 +488,8 @@ export function App() {
           canRedo: snapshot.canRedo,
         },
         revision: snapshot.revision,
+        ui2Snapshot: snapshot.ui2Snapshot
+          ?? currentStore.ui2Snapshot,
       }
     })
   }
@@ -469,6 +506,27 @@ export function App() {
     const observer = new ResizeObserver(update)
     observer.observe(viewport)
     return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    let frames = 0
+    let previousReport = sharedMotionClock.now()
+    const unsubscribe = sharedMotionClock.subscribe((now) => {
+      frames += 1
+      if (now - previousReport < 1000) return
+      const elapsed = Math.max(1, now - previousReport)
+      const canvas = productPanelRef.current?.querySelector<HTMLCanvasElement>(
+        ".signature-canvas",
+      )
+      setDevRuntime({
+        fps: frames * 1000 / elapsed,
+        webGlContexts: Number(canvas?.dataset.webglContexts ?? 0),
+      })
+      frames = 0
+      previousReport = now
+    })
+    return unsubscribe
   }, [])
 
   useEffect(() => {
@@ -859,6 +917,8 @@ export function App() {
         className="app-shell"
         data-theme={theme}
         data-language={state.language}
+        data-app-page={page}
+        data-host-scale-preview={hostScalePreview}
         data-signature-audio-level={signatureAudioLevel.toFixed(2)}
       >
       <div className="stage-viewport" ref={viewportRef}>
@@ -872,7 +932,8 @@ export function App() {
         >
           <div
             ref={productPanelRef}
-            className="product-panel"
+            className={`product-panel ${page === "ui2" ? "product-panel--ui2" : ""}`}
+            data-app-page={page}
             data-go-interaction-state={goInteractionState}
             data-lighting-theme={lightingState.theme}
             data-lighting-power={lightingState.powerOn ? "on" : "off"}
@@ -916,25 +977,26 @@ export function App() {
               />
             </div>
 
-            <TopControlStrip
-              state={state}
-              theme={theme}
-              locale={locale}
-              selectedPresetId={activeModeState.selectedPresetId}
-              presetOptions={presetOptions}
-              processingMode={activeModeState.processingMode}
-              onModeChange={changeMode}
-              onPresetChange={changePreset}
-              onSavePreset={saveUserPreset}
-              onOpenPresetFolder={openPresetFolder}
-              onProcessingModeChange={changeProcessingMode}
-              onLanguageChange={changeLanguage}
-              onNavigateNext={() => {
-                void superVoxNativeBridge.performAction("navigate-next")
-              }}
-            />
+            {page === "ui1" && (
+              <TopControlStrip
+                state={state}
+                theme={theme}
+                locale={locale}
+                selectedPresetId={activeModeState.selectedPresetId}
+                presetOptions={presetOptions}
+                processingMode={activeModeState.processingMode}
+                onModeChange={changeMode}
+                onPresetChange={changePreset}
+                onSavePreset={saveUserPreset}
+                onOpenPresetFolder={openPresetFolder}
+                onProcessingModeChange={changeProcessingMode}
+                onLanguageChange={changeLanguage}
+                onNavigateNext={() => setPage("ui2")}
+              />
+            )}
 
             <SignatureVisualPlaceholder
+              interfaceMode={page}
               waveFlowTuning={waveFlowTuning}
               textureDebugMode={textureDebugMode}
               crossSectionVisible={crossSectionVisible}
@@ -946,40 +1008,56 @@ export function App() {
               onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
               onGoGestureEnd={() => superVoxNativeBridge.endGesture("GO_AMOUNT")}
             />
-            <ModeCard theme={theme} locale={locale} language={state.language} />
-            <FooterConsole
-              state={state}
-              defaultSpaceValue={parameterDefaults.spaceAmount}
-              locale={locale}
-              learnMoreUnavailable={learnMoreUnavailable}
-              productLearnMoreUrl={productLearnMoreUrl}
-              onInputChange={(input) => {
-                updateState({ input })
-                superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)
-              }}
-              onOutputChange={(output) => {
-                updateState({ output })
-                superVoxNativeBridge.setParameter("OUTPUT_GAIN_DB", output / 100)
-              }}
-              onMutedChange={(muted) => {
-                updateState({ muted })
-                superVoxNativeBridge.setParameter("GLOBAL_INPUT_MUTE", muted ? 1 : 0)
-              }}
-              onSpaceChange={(spaceValue) => {
-                updateState({ spaceValue })
-                superVoxNativeBridge.setParameter("SPACE_AMOUNT", spaceValue)
-              }}
-              onInputGestureStart={() => superVoxNativeBridge.beginGesture("INPUT_GAIN_DB")}
-              onInputGestureEnd={() => superVoxNativeBridge.endGesture("INPUT_GAIN_DB")}
-              onOutputGestureStart={() => superVoxNativeBridge.beginGesture("OUTPUT_GAIN_DB")}
-              onOutputGestureEnd={() => superVoxNativeBridge.endGesture("OUTPUT_GAIN_DB")}
-              onMuteGestureStart={() => superVoxNativeBridge.beginGesture("GLOBAL_INPUT_MUTE")}
-              onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
-              onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
-              onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
-              onSpaceInteractionChange={setSpaceInteractionState}
-              onLearnMore={onLearnMore}
-            />
+            {page === "ui1" ? (
+              <>
+                <ModeCard theme={theme} locale={locale} language={state.language} />
+                <FooterConsole
+                  state={state}
+                  defaultSpaceValue={parameterDefaults.spaceAmount}
+                  locale={locale}
+                  learnMoreUnavailable={learnMoreUnavailable}
+                  productLearnMoreUrl={productLearnMoreUrl}
+                  onInputChange={(input) => {
+                    updateState({ input })
+                    superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)
+                  }}
+                  onOutputChange={(output) => {
+                    updateState({ output })
+                    superVoxNativeBridge.setParameter("OUTPUT_GAIN_DB", output / 100)
+                  }}
+                  onMutedChange={(muted) => {
+                    updateState({ muted })
+                    superVoxNativeBridge.setParameter("GLOBAL_INPUT_MUTE", muted ? 1 : 0)
+                  }}
+                  onSpaceChange={(spaceValue) => {
+                    updateState({ spaceValue })
+                    superVoxNativeBridge.setParameter("SPACE_AMOUNT", spaceValue)
+                  }}
+                  onInputGestureStart={() => superVoxNativeBridge.beginGesture("INPUT_GAIN_DB")}
+                  onInputGestureEnd={() => superVoxNativeBridge.endGesture("INPUT_GAIN_DB")}
+                  onOutputGestureStart={() => superVoxNativeBridge.beginGesture("OUTPUT_GAIN_DB")}
+                  onOutputGestureEnd={() => superVoxNativeBridge.endGesture("OUTPUT_GAIN_DB")}
+                  onMuteGestureStart={() => superVoxNativeBridge.beginGesture("GLOBAL_INPUT_MUTE")}
+                  onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
+                  onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
+                  onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
+                  onSpaceInteractionChange={setSpaceInteractionState}
+                  onLearnMore={onLearnMore}
+                />
+              </>
+            ) : (
+              <ProPanelShell
+                locale={locale}
+                language={state.language}
+                mode={state.mode}
+                selectedPreset={selectedPreset}
+                processingMode={activeModeState.processingMode}
+                theme={theme}
+                snapshot={ui2Snapshot}
+                nativeBridgeAvailable={superVoxNativeBridge.isAvailable}
+                onBack={() => setPage("ui1")}
+              />
+            )}
 
             {verificationBuildId && (
               <div className="verification-build-badge" aria-label="UI verification build">
@@ -987,17 +1065,89 @@ export function App() {
               </div>
             )}
           </div>
-          <ReferenceOverlay
-            theme={theme}
-            visible={overlayVisible}
-            opacity={overlayOpacity}
-          />
+          {page === "ui1" && (
+            <ReferenceOverlay
+              theme={theme}
+              visible={overlayVisible}
+              opacity={overlayOpacity}
+            />
+          )}
         </div>
       </div>
 
       {!clean && import.meta.env.DEV && (
         <aside className="development-tools" aria-label={locale.development.title}>
           <strong>{locale.development.title}</strong>
+          <div className="development-row">
+            <button
+              type="button"
+              className={page === "ui1" ? "is-selected" : ""}
+              onClick={() => setPage("ui1")}
+            >
+              UI1
+            </button>
+            <button
+              type="button"
+              className={page === "ui2" ? "is-selected" : ""}
+              onClick={() => setPage("ui2")}
+            >
+              UI2
+            </button>
+          </div>
+          <div className="development-row">
+            <button
+              type="button"
+              className={state.language === "cn" ? "is-selected" : ""}
+              onClick={() => changeLanguage("cn")}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              className={state.language === "en" ? "is-selected" : ""}
+              onClick={() => changeLanguage("en")}
+            >
+              English
+            </button>
+          </div>
+          <label>
+            Host Scale
+            <select
+              value={hostScalePreview}
+              onChange={(event) => {
+                const next = Number(event.target.value)
+                setHostScalePreview(next === 1.25 || next === 1.5 ? next : 1)
+              }}
+            >
+              <option value={1}>100%</option>
+              <option value={1.25}>125%</option>
+              <option value={1.5}>150%</option>
+            </select>
+          </label>
+          <div className="development-runtime-readout">
+            <span>Snapshot r{ui2Snapshot.revision}</span>
+            <span>{ui2Snapshot.source}</span>
+            <span>{superVoxNativeBridge.isAvailable ? "Native" : "Browser"}</span>
+            <span>{devRuntime.fps.toFixed(1)} FPS</span>
+            <span>{devRuntime.webGlContexts} WebGL</span>
+          </div>
+          <details className="development-legacy-eq">
+            <summary>Legacy Focus Parameters</summary>
+            <span>
+              {formatUI2Parameter(
+                "EQ_FREQUENCY",
+                ui2Snapshot.eq.legacyFrequency.value,
+                state.language,
+              ).value} kHz
+            </span>
+            <span>
+              {formatUI2Parameter(
+                "EQ_GAIN",
+                ui2Snapshot.eq.legacyGain.value,
+                state.language,
+              ).value} dB
+            </span>
+          </details>
           <div className="development-row">
             <button
               type="button"

@@ -4,6 +4,7 @@ import type {
   PresetOption,
   ProcessingModeName,
 } from "../types"
+import type { UI2ParameterSnapshot } from "../ui2/UI2ParameterSchema"
 
 type JuceBackend = {
   addEventListener: (eventId: string, listener: (payload: unknown) => void) => number
@@ -71,6 +72,7 @@ export type NativeUiState = {
   canRedo: boolean
   edition: "lite" | "standard" | "pro"
   revision: number
+  ui2Snapshot?: UI2ParameterSnapshot
 }
 
 export type PresetUiSnapshot = {
@@ -88,6 +90,7 @@ export type PresetUiSnapshot = {
   canUndo: boolean
   canRedo: boolean
   revision: number
+  ui2Snapshot?: UI2ParameterSnapshot
 }
 
 export type NativePresetApplyResult = {

@@ -10,6 +10,7 @@ import { useVisualState } from "../visual-engine/Theme/ThemeProvider"
 import type { TextureDebugMode } from "../visual-engine/types"
 
 export function SignatureVisualPlaceholder({
+  interfaceMode = "ui1",
   waveFlowTuning,
   textureDebugMode,
   crossSectionVisible,
@@ -21,6 +22,7 @@ export function SignatureVisualPlaceholder({
   onGoGestureStart,
   onGoGestureEnd,
 }: {
+  interfaceMode?: "ui1" | "ui2"
   waveFlowTuning: WaveFlowTuning
   textureDebugMode: TextureDebugMode
   crossSectionVisible: boolean
@@ -41,13 +43,16 @@ export function SignatureVisualPlaceholder({
     ? percentValue.toFixed(0)
     : percentValue.toFixed(1)
   const interactionAmount =
-    interactionState === "active" ? 1 : interactionState === "hover" ? 0.55 : 0
+    interfaceMode === "ui1"
+      ? interactionState === "active" ? 1 : interactionState === "hover" ? 0.55 : 0
+      : 0
 
   return (
     <section
       className="signature-zone"
       aria-label={locale.signature.ariaLabel}
       data-go-interaction-state={interactionState}
+      data-interface-mode={interfaceMode}
     >
       <SignatureScene
         waveFlowTuning={waveFlowTuning}
@@ -55,7 +60,7 @@ export function SignatureVisualPlaceholder({
         interactionAmount={interactionAmount}
         onVisualEnvelopeChange={onVisualEnvelopeChange}
       />
-      {crossSectionVisible && (
+      {interfaceMode === "ui1" && crossSectionVisible && (
         <aside className="crystal-cross-section" data-crystal-cross-section="true">
           <span>{locale.signature.crossSectionTitle}</span>
           <svg
@@ -78,23 +83,27 @@ export function SignatureVisualPlaceholder({
           </svg>
         </aside>
       )}
-      <GoMacroInteractionLayer
-        value={normalizedGo}
-        defaultValue={defaultGoAmount}
-        label={locale.signature.subtitle}
-        onValueChange={onGoAmountChange}
-        onGestureStart={onGoGestureStart}
-        onGestureEnd={onGoGestureEnd}
-        onInteractionStateChange={(nextState) => {
-          setInteractionState(nextState)
-          onInteractionStateChange?.(nextState)
-        }}
-      />
-      <div className="signature-copy">
-        <div className="signature-title">{locale.signature.title}</div>
-        <div className="signature-subtitle">{locale.signature.subtitle}</div>
-        <div className="signature-value">{percent}%</div>
-      </div>
+      {interfaceMode === "ui1" && (
+        <>
+          <GoMacroInteractionLayer
+            value={normalizedGo}
+            defaultValue={defaultGoAmount}
+            label={locale.signature.subtitle}
+            onValueChange={onGoAmountChange}
+            onGestureStart={onGoGestureStart}
+            onGestureEnd={onGoGestureEnd}
+            onInteractionStateChange={(nextState) => {
+              setInteractionState(nextState)
+              onInteractionStateChange?.(nextState)
+            }}
+          />
+          <div className="signature-copy">
+            <div className="signature-title">{locale.signature.title}</div>
+            <div className="signature-subtitle">{locale.signature.subtitle}</div>
+            <div className="signature-value">{percent}%</div>
+          </div>
+        </>
+      )}
     </section>
   )
 }

@@ -118,6 +118,75 @@
     "learnMore": "Learn More",
     "unavailable": "Product page URL is not configured"
   },
+  "ui2": {
+    "aria": {
+      "panel": "SuperVox Pro Advanced Panel",
+      "back": "Return to the main interface"
+    },
+    "header": {
+      "title": "Advanced Panel",
+      "readOnly": "Read-only parameter preview",
+      "back": "Back"
+    },
+    "context": {
+      "mode": "Mode",
+      "preset": "Current Preset",
+      "processing": "Processing",
+      "theme": "Theme",
+      "blueTheme": "Cool Blue",
+      "goldTheme": "Amber Gold",
+      "native": "Native",
+      "preview": "Preview",
+      "nativeConnected": "Connected to v2.003 native parameters",
+      "browserPreview": "Browser preview uses parameter defaults",
+      "unavailable": "Not Selected"
+    },
+    "moduleGroups": {
+      "tone": "Tone Shaping",
+      "dynamics": "Dynamics",
+      "detail": "High-Frequency Detail",
+      "intelligence": "Intelligent Processing",
+      "color": "Analog Color",
+      "parallel": "Parallel Sends",
+      "space": "Space Workbench",
+      "flow": "Signal Chain",
+      "utility": "Width and Tube",
+      "master": "Master Output"
+    },
+    "modules": {
+      "eq": "Five-Band EQ",
+      "compressor": "Optical Compressor",
+      "air": "Air",
+      "smart": "Smart Correction",
+      "tape": "Magnetic Tape",
+      "parallel": "Parallel Sends",
+      "space": "Space / Delay / Reverb",
+      "routing": "Module Routing",
+      "widthTube": "Width / Tube",
+      "output": "Input / Output"
+    },
+    "sections": {
+      "signalPath": "Independent Space Macro",
+      "spaceDescription": "Delay and reverb retain their real parameters and remain separate from the space macro.",
+      "delay": "Delay",
+      "reverb": "Reverb"
+    },
+    "routing": {
+      "modules": ["EQ", "Comp", "Air", "Resonance", "Tape"],
+      "readOnlyHint": "The order comes from v2.003 and cannot be dragged in this stage."
+    },
+    "tube": {
+      "state": "Tube State",
+      "mic": "Tube Mic",
+      "crush": "Tube Crush",
+      "none": "Off",
+      "invalid": "Compatibility Warning"
+    },
+    "output": {
+      "inputPeak": "Input Peak",
+      "outputPeak": "Output Peak"
+    }
+  },
   "development": {
     "title": "Stage 3 Development Tools",
     "blue": "Blue",

@@ -118,6 +118,75 @@
     "learnMore": "了解更多",
     "unavailable": "产品页面地址尚未配置"
   },
+  "ui2": {
+    "aria": {
+      "panel": "SuperVox Pro 高级面板",
+      "back": "返回主界面"
+    },
+    "header": {
+      "title": "高级面板",
+      "readOnly": "只读参数预览",
+      "back": "返回"
+    },
+    "context": {
+      "mode": "模式",
+      "preset": "当前预制",
+      "processing": "处理",
+      "theme": "主题",
+      "blueTheme": "冷蓝",
+      "goldTheme": "琥珀金",
+      "native": "原生",
+      "preview": "预览",
+      "nativeConnected": "已连接 v2.003 原生参数",
+      "browserPreview": "浏览器使用参数默认值预览",
+      "unavailable": "未选择"
+    },
+    "moduleGroups": {
+      "tone": "音色塑形",
+      "dynamics": "动态",
+      "detail": "高频细节",
+      "intelligence": "智能处理",
+      "color": "模拟染色",
+      "parallel": "并行发送",
+      "space": "空间工作台",
+      "flow": "信号链",
+      "utility": "宽度与电子管",
+      "master": "主输出"
+    },
+    "modules": {
+      "eq": "五段均衡",
+      "compressor": "光学压缩",
+      "air": "空气",
+      "smart": "智能修正",
+      "tape": "磁带染色",
+      "parallel": "并行发送",
+      "space": "空间 / 延迟 / 混响",
+      "routing": "模块路由",
+      "widthTube": "宽度 / 电子管",
+      "output": "输入 / 输出"
+    },
+    "sections": {
+      "signalPath": "独立空间宏控",
+      "spaceDescription": "延迟与混响保持各自真实参数，不与空间宏控合并。",
+      "delay": "延迟",
+      "reverb": "混响"
+    },
+    "routing": {
+      "modules": ["均衡", "压缩", "空气", "谐振", "磁带"],
+      "readOnlyHint": "当前顺序来自 v2.003；本阶段不可拖动。"
+    },
+    "tube": {
+      "state": "电子管状态",
+      "mic": "电子管麦克风",
+      "crush": "电子管压碎",
+      "none": "关闭",
+      "invalid": "兼容状态警告"
+    },
+    "output": {
+      "inputPeak": "输入峰值",
+      "outputPeak": "输出峰值"
+    }
+  },
   "development": {
     "title": "第三阶段开发工具",
     "blue": "蓝色",

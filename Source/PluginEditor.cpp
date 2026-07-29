@@ -24,7 +24,7 @@ const std::array<juce::String, 7> exposedParameterIds {{
     supervox::params::SPACE_AMOUNT
 }};
 
-const std::array<const char*, 9> synchronisedParameterIds {{
+const std::array synchronisedParameterIds {
     supervox::params::MODE_SELECT,
     supervox::params::PRESET_SELECT,
     supervox::params::GO_AMOUNT,
@@ -33,8 +33,67 @@ const std::array<const char*, 9> synchronisedParameterIds {{
     supervox::params::INPUT_GAIN_DB,
     supervox::params::OUTPUT_GAIN_DB,
     supervox::params::GLOBAL_INPUT_MUTE,
-    supervox::params::SPACE_AMOUNT
-}};
+    supervox::params::SMART_MIC_LEVEL_PROFILE,
+    supervox::params::ROUTING_ORDER,
+    supervox::params::ROUTE_MODULE_0,
+    supervox::params::ROUTE_MODULE_1,
+    supervox::params::ROUTE_MODULE_2,
+    supervox::params::ROUTE_MODULE_3,
+    supervox::params::ROUTE_MODULE_4,
+    supervox::params::EQ_ENABLE,
+    supervox::params::EQ_SMART,
+    supervox::params::EQ_FREQUENCY,
+    supervox::params::EQ_GAIN,
+    supervox::params::EQ1_FREQ,
+    supervox::params::EQ2_FREQ,
+    supervox::params::EQ3_FREQ,
+    supervox::params::EQ4_FREQ,
+    supervox::params::EQ5_FREQ,
+    supervox::params::EQ1_GAIN,
+    supervox::params::EQ2_GAIN,
+    supervox::params::EQ3_GAIN,
+    supervox::params::EQ4_GAIN,
+    supervox::params::EQ5_GAIN,
+    supervox::params::COMP_ENABLE,
+    supervox::params::COMP_SMART,
+    supervox::params::COMP_THRESHOLD,
+    supervox::params::COMP_RATIO,
+    supervox::params::COMP_ATTACK,
+    supervox::params::COMP_RELEASE,
+    supervox::params::COMP_GAIN,
+    supervox::params::AIR_EXCITER_ENABLE,
+    supervox::params::AIR_FREQ,
+    supervox::params::AIR_MIX,
+    supervox::params::SMART_EQ_MIX,
+    supervox::params::COLOR_DRIVE,
+    supervox::params::CRUSH_AMOUNT,
+    supervox::params::TUBE_MOD1,
+    supervox::params::TUBE_MOD2,
+    supervox::params::PARALLEL_COMP_AMOUNT,
+    supervox::params::PARALLEL_COMP_ATTACK,
+    supervox::params::PARALLEL_COMP_RELEASE,
+    supervox::params::WIDENER_AMOUNT,
+    supervox::params::WIDE_RATE,
+    supervox::params::SPACE_AMOUNT,
+    supervox::params::SPACE_ROUTING,
+    supervox::params::DELAY_AMOUNT,
+    supervox::params::DELAY_SMART,
+    supervox::params::DELAY_BPM_SYNC,
+    supervox::params::DELAY_MODE,
+    supervox::params::DELAY_LEFT_MS,
+    supervox::params::DELAY_RIGHT_MS,
+    supervox::params::DELAY_LEFT_DIVISION,
+    supervox::params::DELAY_RIGHT_DIVISION,
+    supervox::params::DELAY_FEEDBACK,
+    supervox::params::REVERB_MIX,
+    supervox::params::REVERB_SMART,
+    supervox::params::REVERB_LENGTH,
+    supervox::params::REVERB_PREDELAY,
+    supervox::params::REVERB_HIGHCUT,
+    supervox::params::REVERB_LOWCUT,
+    supervox::params::REVERB_DAMP_HIGH,
+    supervox::params::REVERB_DAMP_LOW
+};
 
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> properties)
 {
@@ -42,6 +101,15 @@ juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> p
     for (const auto& [name, value] : properties)
         result->setProperty(name, value);
     return juce::var(result.release());
+}
+
+juce::var array(std::initializer_list<juce::var> values)
+{
+    juce::Array<juce::var> result;
+    result.ensureStorageAllocated(static_cast<int>(values.size()));
+    for (const auto& value : values)
+        result.add(value);
+    return juce::var(result);
 }
 
 std::vector<std::byte> streamToVector(juce::InputStream& stream)
@@ -466,6 +534,7 @@ juce::var SuperVoxAudioProcessorEditor::buildUiState() const
         { "canRedo", processorRef.canRedoUiCommand() },
         { "edition", "pro" },
         { "revision", static_cast<juce::int64>(uiStateRevision) },
+        { "ui2Snapshot", buildUi2ParameterSnapshot() },
     });
 }
 
@@ -501,6 +570,147 @@ juce::var SuperVoxAudioProcessorEditor::buildPresetUiSnapshot() const
         { "canUndo", processorRef.canUndoUiCommand() },
         { "canRedo", processorRef.canRedoUiCommand() },
         { "revision", static_cast<juce::int64>(uiStateRevision) },
+        { "ui2Snapshot", buildUi2ParameterSnapshot() },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::buildUi2ParameterSnapshot() const
+{
+    auto reading = [this] (const char* id)
+    {
+        auto* parameter = processorRef.getApvts().getParameter(id);
+        auto* rawValue = processorRef.getApvts().getRawParameterValue(id);
+        const auto plain = rawValue != nullptr
+            ? rawValue->load(std::memory_order_relaxed)
+            : 0.0f;
+        const auto normalised = parameter != nullptr
+            ? parameter->convertTo0to1(plain)
+            : 0.0f;
+        return object({
+            { "value", plain },
+            { "normalized", normalised },
+        });
+    };
+
+    auto* modeValue =
+        processorRef.getApvts().getRawParameterValue(supervox::params::MODE_SELECT);
+    const auto modeIndex = modeValue != nullptr
+        && modeValue->load(std::memory_order_relaxed) >= 0.5f ? 1 : 0;
+
+    const auto eq = object({
+        { "enabled", reading(supervox::params::EQ_ENABLE) },
+        { "smart", reading(supervox::params::EQ_SMART) },
+        { "legacyFrequency", reading(supervox::params::EQ_FREQUENCY) },
+        { "legacyGain", reading(supervox::params::EQ_GAIN) },
+        { "frequencies", array({
+            reading(supervox::params::EQ1_FREQ),
+            reading(supervox::params::EQ2_FREQ),
+            reading(supervox::params::EQ3_FREQ),
+            reading(supervox::params::EQ4_FREQ),
+            reading(supervox::params::EQ5_FREQ),
+        }) },
+        { "gains", array({
+            reading(supervox::params::EQ1_GAIN),
+            reading(supervox::params::EQ2_GAIN),
+            reading(supervox::params::EQ3_GAIN),
+            reading(supervox::params::EQ4_GAIN),
+            reading(supervox::params::EQ5_GAIN),
+        }) },
+    });
+    const auto compressor = object({
+        { "enabled", reading(supervox::params::COMP_ENABLE) },
+        { "smart", reading(supervox::params::COMP_SMART) },
+        { "threshold", reading(supervox::params::COMP_THRESHOLD) },
+        { "ratio", reading(supervox::params::COMP_RATIO) },
+        { "attack", reading(supervox::params::COMP_ATTACK) },
+        { "release", reading(supervox::params::COMP_RELEASE) },
+        { "gain", reading(supervox::params::COMP_GAIN) },
+    });
+    const auto air = object({
+        { "enabled", reading(supervox::params::AIR_EXCITER_ENABLE) },
+        { "frequency", reading(supervox::params::AIR_FREQ) },
+        { "mix", reading(supervox::params::AIR_MIX) },
+    });
+    const auto smart = object({
+        { "eqMix", reading(supervox::params::SMART_EQ_MIX) },
+        { "micProfile", reading(supervox::params::SMART_MIC_LEVEL_PROFILE) },
+    });
+    const auto tape = object({
+        { "drive", reading(supervox::params::COLOR_DRIVE) },
+    });
+    const auto tube = object({
+        { "amount", reading(supervox::params::CRUSH_AMOUNT) },
+        { "mic", reading(supervox::params::TUBE_MOD1) },
+        { "crush", reading(supervox::params::TUBE_MOD2) },
+    });
+    const auto parallel = object({
+        { "compression", reading(supervox::params::PARALLEL_COMP_AMOUNT) },
+        { "compressionAttack", reading(supervox::params::PARALLEL_COMP_ATTACK) },
+        { "compressionRelease", reading(supervox::params::PARALLEL_COMP_RELEASE) },
+        { "width", reading(supervox::params::WIDENER_AMOUNT) },
+        { "widthRate", reading(supervox::params::WIDE_RATE) },
+        { "space", reading(supervox::params::SPACE_AMOUNT) },
+        { "tube", reading(supervox::params::CRUSH_AMOUNT) },
+    });
+    const auto space = object({
+        { "amount", reading(supervox::params::SPACE_AMOUNT) },
+        { "routing", reading(supervox::params::SPACE_ROUTING) },
+    });
+    const auto delay = object({
+        { "amount", reading(supervox::params::DELAY_AMOUNT) },
+        { "smart", reading(supervox::params::DELAY_SMART) },
+        { "bpmSync", reading(supervox::params::DELAY_BPM_SYNC) },
+        { "mode", reading(supervox::params::DELAY_MODE) },
+        { "leftMs", reading(supervox::params::DELAY_LEFT_MS) },
+        { "rightMs", reading(supervox::params::DELAY_RIGHT_MS) },
+        { "leftDivision", reading(supervox::params::DELAY_LEFT_DIVISION) },
+        { "rightDivision", reading(supervox::params::DELAY_RIGHT_DIVISION) },
+        { "feedback", reading(supervox::params::DELAY_FEEDBACK) },
+    });
+    const auto reverb = object({
+        { "mix", reading(supervox::params::REVERB_MIX) },
+        { "smart", reading(supervox::params::REVERB_SMART) },
+        { "length", reading(supervox::params::REVERB_LENGTH) },
+        { "predelay", reading(supervox::params::REVERB_PREDELAY) },
+        { "highCut", reading(supervox::params::REVERB_HIGHCUT) },
+        { "lowCut", reading(supervox::params::REVERB_LOWCUT) },
+        { "dampHigh", reading(supervox::params::REVERB_DAMP_HIGH) },
+        { "dampLow", reading(supervox::params::REVERB_DAMP_LOW) },
+    });
+    const auto routing = object({
+        { "order", reading(supervox::params::ROUTING_ORDER) },
+        { "modules", array({
+            reading(supervox::params::ROUTE_MODULE_0),
+            reading(supervox::params::ROUTE_MODULE_1),
+            reading(supervox::params::ROUTE_MODULE_2),
+            reading(supervox::params::ROUTE_MODULE_3),
+            reading(supervox::params::ROUTE_MODULE_4),
+        }) },
+    });
+    const auto output = object({
+        { "inputGain", reading(supervox::params::INPUT_GAIN_DB) },
+        { "outputGain", reading(supervox::params::OUTPUT_GAIN_DB) },
+        { "muted", reading(supervox::params::GLOBAL_INPUT_MUTE) },
+    });
+
+    return object({
+        { "schemaVersion", 1 },
+        { "source", "apvts" },
+        { "revision", static_cast<juce::int64>(uiStateRevision) },
+        { "mode", modeIndex == 1 ? "music" : "streamer" },
+        { "presetId", currentPresetId(modeIndex) },
+        { "eq", eq },
+        { "compressor", compressor },
+        { "air", air },
+        { "smart", smart },
+        { "tape", tape },
+        { "tube", tube },
+        { "parallel", parallel },
+        { "space", space },
+        { "delay", delay },
+        { "reverb", reverb },
+        { "routing", routing },
+        { "output", output },
     });
 }
 

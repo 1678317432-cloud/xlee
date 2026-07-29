@@ -51,6 +51,7 @@ private:
 
     juce::var buildUiState() const;
     juce::var buildPresetUiSnapshot() const;
+    juce::var buildUi2ParameterSnapshot() const;
     juce::var buildMeterState() const;
     juce::var getPresetList(int modeIndex, const juce::String& selectedPresetId) const;
     juce::String currentPresetId(int modeIndex) const;
