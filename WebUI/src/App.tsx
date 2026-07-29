@@ -874,9 +874,9 @@ export function App() {
             <BorderBeam
               className="window-border-beam"
               size={170}
-              duration={18}
-              delay={0}
-              initialOffset={4}
+              duration={14}
+              delay={0.8}
+              initialOffset={7}
               borderWidth={2.3}
             />
             <header className="brand-header">

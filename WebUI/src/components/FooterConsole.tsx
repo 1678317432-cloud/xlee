@@ -711,11 +711,12 @@ function EditionModule({
       >
         <BorderBeam
           className="edition-trigger-border-beam"
-          duration={18}
-          delay={0}
-          initialOffset={87}
+          duration={12.4}
+          delay={4.6}
+          initialOffset={31}
           size={104}
           borderWidth={1.4}
+          reverse
         />
         <span className="edition-trigger-copy">
           <span className="module-title">
@@ -735,9 +736,9 @@ function EditionModule({
         >
           <BorderBeam
             className="edition-panel-border-beam"
-            duration={18}
-            delay={0}
-            initialOffset={20}
+            duration={10.6}
+            delay={2.7}
+            initialOffset={22}
             size={112}
             borderWidth={1.46}
           />
@@ -794,9 +795,10 @@ export function FooterConsole({
       beamOptions={{
         variant: "footer-path",
         size: 82,
-        duration: 18,
-        delay: 0,
-        initialOffset: 70,
+        duration: 17.2,
+        delay: 5.1,
+        reverse: true,
+        initialOffset: 38,
         borderWidth: 1.1,
       }}
     >

@@ -531,8 +531,8 @@ button {
 }
 
 .border-beam-light--diffuse {
-  --beam-layer-offset: -10deg;
-  --beam-layer-delay: -0.42s;
+  --beam-layer-offset: 0deg;
+  --beam-layer-delay: 0s;
   background: conic-gradient(
     from 0deg,
     transparent 0deg 108deg,
@@ -550,8 +550,8 @@ button {
 }
 
 .border-beam-light--reflection {
-  --beam-layer-offset: 8deg;
-  --beam-layer-delay: -0.18s;
+  --beam-layer-offset: 0deg;
+  --beam-layer-delay: 0s;
   background: conic-gradient(
     from 0deg,
     transparent 0deg 135deg,
