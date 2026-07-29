@@ -793,8 +793,9 @@ export function FooterConsole({
       className="footer-console"
       beam
       beamOptions={{
+        variant: "footer-path",
         size: 148,
-        duration: 12.8,
+        duration: 10.8,
         delay: 5.1,
         reverse: true,
         initialOffset: 38,

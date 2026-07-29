@@ -452,6 +452,14 @@ button {
   opacity: 0.98;
 }
 
+.product-panel > .window-border-beam .border-beam-light--diffuse {
+  filter:
+    blur(2.1px)
+    drop-shadow(0 0 13px color-mix(in srgb, var(--beam-from) 40%, transparent))
+    drop-shadow(0 0 29px color-mix(in srgb, var(--beam-to) 23%, transparent));
+  opacity: 0.82;
+}
+
 .top-control-strip > .border-beam-mask {
   opacity: 0.95;
 }
@@ -460,9 +468,61 @@ button {
   opacity: 0.74;
 }
 
+.footer-border-flow {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0.82;
+  transition: opacity var(--motion-base) var(--ease-premium);
+}
+
+.footer-border-flow__layer {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  animation: footer-border-flow var(--border-beam-duration) linear infinite;
+  animation-delay: calc(var(--border-beam-delay) + var(--footer-flow-delay, 0s));
+}
+
+.footer-border-flow__diffuse {
+  --footer-flow-delay: -0.46s;
+  stroke: rgba(var(--accent-rgb), 0.42);
+  stroke-width: calc(var(--border-beam-width) * 3.25);
+  stroke-dasharray: 148 852;
+  filter:
+    drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.42))
+    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.22));
+  opacity: 0.52;
+}
+
+.footer-border-flow__core {
+  stroke: rgba(var(--accent-rgb), 0.94);
+  stroke-width: var(--border-beam-width);
+  stroke-dasharray: 102 898;
+  filter:
+    drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.74))
+    drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.34));
+}
+
+.footer-border-flow__reflection {
+  --footer-flow-delay: -0.18s;
+  stroke: rgba(255, 255, 255, 0.66);
+  stroke-width: 0.9px;
+  stroke-dasharray: 46 954;
+  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.42));
+  opacity: 0.62;
+}
+
+.footer-border-flow[data-reverse="true"] > .footer-border-flow__layer {
+  animation-direction: reverse;
+}
+
 .product-panel:hover > .window-border-beam,
 .top-control-strip:hover > .border-beam-mask,
-.footer-console:hover > .border-beam-mask {
+.footer-console:hover > .border-beam-mask,
+.footer-console:hover > .footer-border-flow {
   opacity: 0.98;
 }
 
@@ -539,6 +599,12 @@ button {
 @keyframes border-beam-orbit {
   to {
     transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset) + 360deg));
+  }
+}
+
+@keyframes footer-border-flow {
+  to {
+    stroke-dashoffset: -1000;
   }
 }
 
@@ -1338,30 +1404,7 @@ button {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.go-macro-interaction::before {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border: 1px solid transparent;
-  border-radius: inherit;
-  opacity: 0;
-  box-shadow: 0 0 0 1px transparent;
-  pointer-events: none;
-  transition:
-    opacity 200ms var(--ease-premium),
-    border-color 200ms var(--ease-premium),
-    box-shadow 200ms var(--ease-premium);
-}
-
-.go-macro-interaction:focus-visible::before {
-  border-color: rgba(var(--accent-rgb), 0.58);
-  opacity: 1;
-  box-shadow:
-    0 0 0 3px rgba(0, 0, 0, 0.82),
-    0 0 0 4px rgba(var(--accent-rgb), 0.3),
-    0 0 20px rgba(var(--accent-rgb), 0.13);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .signature-title {
@@ -1381,10 +1424,40 @@ button {
 }
 
 .signature-value {
+  position: relative;
   margin-top: 49px;
   font-size: 33px;
   line-height: 44px;
   font-weight: 350;
+  transition:
+    color 180ms var(--ease-premium),
+    text-shadow 180ms var(--ease-premium);
+}
+
+.signature-value::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 0;
+  height: 1px;
+  transform: translateX(-50%);
+  background: rgba(var(--accent-rgb), 0.74);
+  box-shadow: 0 0 7px rgba(var(--accent-rgb), 0.42);
+  opacity: 0;
+  transition:
+    width 180ms var(--ease-premium),
+    opacity 180ms var(--ease-premium);
+}
+
+.go-macro-interaction:focus-visible + .signature-copy .signature-value {
+  color: rgba(255, 255, 255, 0.98);
+  text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.22);
+}
+
+.go-macro-interaction:focus-visible + .signature-copy .signature-value::after {
+  width: 30px;
+  opacity: 0.82;
 }
 
 .mode-card-wrap {
@@ -2580,6 +2653,11 @@ button {
     opacity: 0.52;
     animation: none !important;
     transform: rotate(calc(var(--border-beam-start) + var(--beam-layer-offset) + 92deg));
+  }
+
+  .footer-border-flow__layer {
+    animation: none !important;
+    stroke-dashoffset: -228;
   }
 
   .space-knob:hover,
