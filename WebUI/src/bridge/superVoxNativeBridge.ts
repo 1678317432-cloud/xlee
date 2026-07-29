@@ -70,6 +70,31 @@ export type NativeUiState = {
   canUndo: boolean
   canRedo: boolean
   edition: "lite" | "standard" | "pro"
+  revision: number
+}
+
+export type PresetUiSnapshot = {
+  presetId: string
+  mode: ModeName
+  theme: "blue" | "gold"
+  goAmount: number
+  inputTrim: number
+  outputTrim: number
+  muted: boolean
+  space: number
+  processingMode: ProcessingModeName
+  edition: "lite" | "standard" | "pro"
+  locale: LanguageName
+  canUndo: boolean
+  canRedo: boolean
+  revision: number
+}
+
+export type NativePresetApplyResult = {
+  success: boolean
+  snapshot?: PresetUiSnapshot
+  presetLoadMs: number
+  bridgeMessageCount: number
 }
 
 type NativeAction =
@@ -184,7 +209,7 @@ export const superVoxNativeBridge = {
   },
 
   selectPreset(presetId: string) {
-    return invokeNative<boolean>("supervoxSelectPreset", presetId)
+    return invokeNative<NativePresetApplyResult>("supervoxSelectPreset", presetId)
   },
 
   saveUserPreset(name: string, allowOverwrite = false) {

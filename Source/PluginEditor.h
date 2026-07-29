@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
@@ -49,10 +50,11 @@ private:
     void ensureWebViewLoaded();
 
     juce::var buildUiState() const;
+    juce::var buildPresetUiSnapshot() const;
     juce::var buildMeterState() const;
     juce::var getPresetList(int modeIndex, const juce::String& selectedPresetId) const;
     juce::String currentPresetId(int modeIndex) const;
-    void sendUiState(bool force);
+    void sendUiState();
     void sendMeters();
     void timerCallback() override;
     void parameterChanged(const juce::String& parameterId, float newValue) override;
@@ -71,13 +73,13 @@ private:
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::set<juce::String> activeGestures;
     std::map<juce::String, juce::MemoryBlock> gestureUndoStates;
-    juce::String lastUiStateJson;
     juce::String resourceErrorCode;
     bool resourceContractValid = false;
     bool webViewLoaded = false;
     bool browserReady = false;
     bool shuttingDown = false;
     bool forceStateSync = true;
+    std::uint64_t uiStateRevision = 0;
     std::atomic<bool> parameterStateDirty { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessorEditor)

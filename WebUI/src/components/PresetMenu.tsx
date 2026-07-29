@@ -186,7 +186,7 @@ export function PresetMenu({
               duration={9.8}
               delay={3.4}
               initialOffset={14}
-              borderWidth={1.28}
+              borderWidth={1.46}
             />
             <Select.ScrollUpButton className="preset-scroll-button">
               <ChevronUp size={18} />

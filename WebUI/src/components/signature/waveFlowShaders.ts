@@ -15,6 +15,7 @@ export const waveFlowVertexShader = /* glsl */ `
   varying float vEdge;
   varying float vAlong;
   varying vec4 vMetadata;
+  varying vec2 vClipPosition;
 
   void main() {
     float role = metadata.x;
@@ -29,6 +30,7 @@ export const waveFlowVertexShader = /* glsl */ `
     vEdge = edge;
     vAlong = along;
     vMetadata = metadata;
+    vClipPosition = expanded;
     gl_Position = vec4(expanded, 0.0, 1.0);
   }
 `
@@ -53,10 +55,12 @@ const waveFlowSharedFragment = /* glsl */ `
   uniform float uPacketSpeed;
   uniform float uCoreHaloRatio;
   uniform float uTextureDebugMode;
+  uniform vec2 uCssResolution;
 
   varying float vEdge;
   varying float vAlong;
   varying vec4 vMetadata;
+  varying vec2 vClipPosition;
 
   float hash11(float value) {
     return fract(sin(value * 127.1) * 43758.5453123);
@@ -96,6 +100,21 @@ const waveFlowSharedFragment = /* glsl */ `
       along * 5.2 - uTime * (0.38 + uFlowSpeed * 0.46) + vMetadata.w;
     float leakPulse = 0.9 + 0.1 * smoothNoise1(transportCoordinate);
     return source * leakPulse;
+  }
+
+  float orbNormalizedRadius() {
+    float aspect = uCssResolution.x / max(uCssResolution.y, 1.0);
+    return length(vec2(vClipPosition.x * aspect, vClipPosition.y)) / 0.772;
+  }
+
+  float orbOcclusionMask(float radial) {
+    return smoothstep(0.994, 1.026, radial);
+  }
+
+  float orbEdgeCoupling(float radial) {
+    float outside = smoothstep(0.992, 1.008, radial);
+    float edgeShell = exp(-pow((radial - 1.024) / 0.04, 2.0));
+    return outside * edgeShell;
   }
 
   float activeLineMask(float order) {
@@ -148,6 +167,9 @@ export const waveCoreFragmentShader = /* glsl */ `
     float localPeakCenter = fract(uTime * (0.13 + uFlowSpeed * 0.095) + hash11(seed) * 0.82);
     float localPeak = uAudioPeak * exp(-pow((vAlong - localPeakCenter) * 23.0, 2.0));
     float transfer = sourceTransfer(vAlong);
+    float orbRadial = orbNormalizedRadius();
+    float occlusion = orbOcclusionMask(orbRadial);
+    float edgeCoupling = orbEdgeCoupling(orbRadial);
     float alpha = edgeAlpha
       * endpointFade(vAlong)
       * spatialProfile(vAlong)
@@ -157,10 +179,12 @@ export const waveCoreFragmentShader = /* glsl */ `
       * (0.66 + uGoAmount * 0.34)
       * (outwardFlow + transfer * (0.08 + uReactiveEnergy * 0.07))
       * uPower;
+    alpha *= occlusion * (1.0 + edgeCoupling * 0.26);
     alpha *= mix(1.0, 0.86, uMuted);
     alpha = min(alpha, 0.94);
     vec3 color = linearColor(role, vAlong, outwardFlow + localPeak + transfer * 0.42);
     color = mix(color, uHighlightColor, transfer * (0.05 + uReactiveEnergy * 0.04));
+    color = mix(color, uHighlightColor, edgeCoupling * 0.12);
     alpha *= clamp(uCoreHaloRatio / 4.35, 0.82, 1.18) + localPeak * 0.15;
     gl_FragColor = vec4(color * alpha, alpha);
   }
@@ -188,6 +212,9 @@ export const waveHaloFragmentShader = /* glsl */ `
     float scatterShape = lightCore * 0.18
       + volumetricScatter * atmosphericVariation * 0.82;
     float energy = 0.13 + uReactiveEnergy * 0.87;
+    float orbRadial = orbNormalizedRadius();
+    float occlusion = orbOcclusionMask(orbRadial);
+    float edgeCoupling = orbEdgeCoupling(orbRadial);
     float alpha = scatterShape
       * endpointFade(vAlong)
       * spatialProfile(vAlong)
@@ -198,10 +225,11 @@ export const waveHaloFragmentShader = /* glsl */ `
       * (1.0 + transfer * (0.62 + uReactiveEnergy * 0.32))
       * (0.72 + uGoAmount * 0.28)
       * uPower;
+    alpha *= occlusion * (1.0 + edgeCoupling * 0.42);
     alpha = min(alpha * 1.12, 0.32);
     alpha *= mix(1.0, 0.84, uMuted);
     vec3 color = linearColor(role, vAlong, 0.2 + transfer * 0.34) * 0.7;
-    color = mix(color, uHighlightColor, transfer * 0.075);
+    color = mix(color, uHighlightColor, transfer * 0.075 + edgeCoupling * 0.1);
     gl_FragColor = vec4(color * alpha, alpha);
   }
 `
@@ -238,6 +266,9 @@ export const wavePacketFragmentShader = /* glsl */ `
     float across = exp(-pow(abs(vEdge) * 2.3, 2.0));
     float energy = 0.1 + uReactiveEnergy * 0.9 + uAudioPeak * 0.34;
     float transfer = sourceTransfer(vAlong);
+    float orbRadial = orbNormalizedRadius();
+    float occlusion = orbOcclusionMask(orbRadial);
+    float edgeCoupling = orbEdgeCoupling(orbRadial);
     float alpha = transportSheen
       * across
       * endpointFade(vAlong)
@@ -246,6 +277,7 @@ export const wavePacketFragmentShader = /* glsl */ `
       * (1.0 + transfer * 0.16)
       * (0.055 + uGoAmount * 0.075)
       * uPower;
+    alpha *= occlusion * (1.0 + edgeCoupling * 0.18);
     alpha = min(alpha, 0.24);
     vec3 color = linearColor(role, vAlong, 1.0);
     gl_FragColor = vec4(color * alpha, alpha);

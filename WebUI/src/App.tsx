@@ -1,6 +1,13 @@
 import { Power, Redo2, Undo2 } from "lucide-react"
 import { MotionConfig } from "motion/react"
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type SetStateAction,
+} from "react"
 import { BorderBeam } from "./components/BorderBeam"
 import { FooterConsole } from "./components/FooterConsole"
 import type { GoMacroInteractionState } from "./components/GoMacroInteractionLayer"
@@ -23,6 +30,7 @@ import {
   type NativeMeterState,
   type NativePresetActionResult,
   type NativeUiState,
+  type PresetUiSnapshot,
 } from "./bridge/superVoxNativeBridge"
 import { getLocale } from "./i18n"
 import type {
@@ -38,9 +46,27 @@ import type {
 
 const DESIGN_WIDTH = 1920
 const DESIGN_HEIGHT = 1080
+const VISUAL_DIAGNOSTICS_ENABLED =
+  import.meta.env.DEV
+  && new URLSearchParams(window.location.search).has("diagnostics")
 const emptyPresetOptions: Record<ModeName, PresetOption[]> = {
   streamer: [],
   music: [],
+}
+
+type UiStore = {
+  stage: Stage1State
+  presets: Record<ModeName, PresetOption[]>
+  parameterDefaults: {
+    goAmount: number
+    spaceAmount: number
+  }
+  nativeCommands: {
+    powerSupported: boolean
+    canUndo: boolean
+    canRedo: boolean
+  }
+  revision: number
 }
 const WAVE_TUNING_CONTROLS: {
   key: keyof WaveFlowTuning
@@ -75,7 +101,7 @@ function initialLanguage(): LanguageName {
 
 function initialEdition(): EditionName {
   const requested = new URLSearchParams(window.location.search).get("edition")
-  return requested === "standard" || requested === "pro" ? requested : "lite"
+  return requested === "lite" || requested === "standard" ? requested : "pro"
 }
 
 function initialMode(theme: ThemeName): ModeName {
@@ -148,31 +174,45 @@ function initialState(theme: ThemeName): Stage1State {
 export function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
   const productPanelRef = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState<Stage1State>(() => initialState(initialTheme()))
-  const [runtimePresetOptions, setRuntimePresetOptions] =
-    useState<Record<ModeName, PresetOption[]>>(emptyPresetOptions)
-  const [meterState, setMeterState] = useState<NativeMeterState>({
-    inputRms: 0,
-    inputPeak: 0,
-    outputRms: 0,
-    outputPeak: 0,
-    inputRmsDb: -90,
-    inputPeakDb: -90,
-    outputRmsDb: -90,
-    outputPeakDb: -90,
-    audioLevel: 0,
-    audioPeak: 0,
+  const renderCountRef = useRef(0)
+  const commitCountRef = useRef(0)
+  const presetMetricsRef = useRef({
+    presetLoadMs: 0,
+    bridgeMessageCount: 0,
+    authoritativeCommits: 0,
   })
-  const [parameterDefaults, setParameterDefaults] = useState({
-    goAmount: 0,
-    spaceAmount: 0,
-  })
+  const acceptedRevisionRef = useRef(0)
+  const presetRequestRef = useRef(0)
+  renderCountRef.current += 1
+  const [uiStore, setUiStore] = useState<UiStore>(() => ({
+    stage: initialState(initialTheme()),
+    presets: emptyPresetOptions,
+    parameterDefaults: {
+      goAmount: 0,
+      spaceAmount: 0,
+    },
+    nativeCommands: {
+      powerSupported: !superVoxNativeBridge.isAvailable,
+      canUndo: false,
+      canRedo: false,
+    },
+    revision: 0,
+  }))
+  const state = uiStore.stage
+  const runtimePresetOptions = uiStore.presets
+  const parameterDefaults = uiStore.parameterDefaults
+  const nativeCommands = uiStore.nativeCommands
+  function setState(action: SetStateAction<Stage1State>) {
+    setUiStore((current) => {
+      const nextStage = typeof action === "function"
+        ? action(current.stage)
+        : action
+      return nextStage === current.stage
+        ? current
+        : { ...current, stage: nextStage }
+    })
+  }
   const theme = state.theme
-  const [nativeCommands, setNativeCommands] = useState({
-    powerSupported: !superVoxNativeBridge.isAvailable,
-    canUndo: false,
-    canRedo: false,
-  })
   const [scale, setScale] = useState(1)
   const search = useMemo(() => new URLSearchParams(window.location.search), [])
   const [overlayVisible, setOverlayVisible] = useState(search.get("overlay") === "1")
@@ -274,8 +314,10 @@ export function App() {
     panel.style.setProperty("--orb-light-intensity", next.orbEnergy.toFixed(4))
     panel.style.setProperty("--audio-light-level", next.audioLevel.toFixed(4))
     panel.style.setProperty("--audio-light-peak", next.audioPeak.toFixed(4))
-    panel.dataset.audioLightingLevel = next.audioLevel.toFixed(3)
-    panel.dataset.audioLightingPeak = next.audioPeak.toFixed(3)
+    if (VISUAL_DIAGNOSTICS_ENABLED) {
+      panel.dataset.audioLightingLevel = next.audioLevel.toFixed(3)
+      panel.dataset.audioLightingPeak = next.audioPeak.toFixed(3)
+    }
   }
 
   function applyWaveFlowVariant(variant: WaveFlowVariant) {
@@ -288,14 +330,18 @@ export function App() {
   }
 
   function applyNativeState(nativeState: NativeUiState) {
-    setRuntimePresetOptions(nativeState.presets)
-    setParameterDefaults(nativeState.parameterDefaults)
-    setNativeCommands({
-      powerSupported: nativeState.powerSupported,
-      canUndo: nativeState.canUndo,
-      canRedo: nativeState.canRedo,
-    })
-    setState((current) => {
+    const revision = Number.isFinite(nativeState.revision)
+      ? nativeState.revision
+      : acceptedRevisionRef.current + 1
+    if (revision > 0 && revision <= acceptedRevisionRef.current)
+      return
+    acceptedRevisionRef.current = revision
+
+    setUiStore((currentStore) => {
+      if (revision > 0 && revision <= currentStore.revision)
+        return currentStore
+
+      const current = currentStore.stage
       const mode = nativeState.mode
       const selectedPreset =
         nativeState.presets[mode].find(
@@ -309,7 +355,7 @@ export function App() {
         },
       }
 
-      return {
+      const nextStage: Stage1State = {
         ...current,
         mode,
         theme: nativeState.theme,
@@ -322,6 +368,60 @@ export function App() {
         goValue: nativeState.parameters.goAmount,
         spaceValue: nativeState.parameters.spaceAmount,
         edition: nativeState.edition,
+      }
+      return {
+        stage: nextStage,
+        presets: nativeState.presets,
+        parameterDefaults: nativeState.parameterDefaults,
+        nativeCommands: {
+          powerSupported: nativeState.powerSupported,
+          canUndo: nativeState.canUndo,
+          canRedo: nativeState.canRedo,
+        },
+        revision,
+      }
+    })
+  }
+
+  function applyPresetSnapshot(snapshot: PresetUiSnapshot) {
+    if (snapshot.revision <= acceptedRevisionRef.current)
+      return
+    acceptedRevisionRef.current = snapshot.revision
+    presetMetricsRef.current.authoritativeCommits += 1
+
+    setUiStore((currentStore) => {
+      if (snapshot.revision <= currentStore.revision)
+        return currentStore
+
+      const current = currentStore.stage
+      const modeStates = {
+        ...current.modeStates,
+        [snapshot.mode]: {
+          selectedPresetId: snapshot.presetId,
+          processingMode: snapshot.processingMode,
+        },
+      }
+      return {
+        ...currentStore,
+        stage: {
+          ...current,
+          mode: snapshot.mode,
+          theme: snapshot.theme,
+          modeStates,
+          language: snapshot.locale,
+          muted: snapshot.muted,
+          input: snapshot.inputTrim * 100,
+          output: snapshot.outputTrim * 100,
+          goValue: snapshot.goAmount,
+          spaceValue: snapshot.space,
+          edition: snapshot.edition,
+        },
+        nativeCommands: {
+          ...currentStore.nativeCommands,
+          canUndo: snapshot.canUndo,
+          canRedo: snapshot.canRedo,
+        },
+        revision: snapshot.revision,
       }
     })
   }
@@ -343,21 +443,13 @@ export function App() {
   useEffect(() => {
     if (!superVoxNativeBridge.isAvailable) return
 
-    const applyMeters = (meters: NativeMeterState) => {
-      setMeterState(meters)
-      setSignatureAudioLevel(clampSignatureValue(meters.audioLevel))
-      setSignatureAudioPeak(clampSignatureValue(meters.audioPeak))
-    }
-
     const unsubscribeState = superVoxNativeBridge.subscribeState(applyNativeState)
-    const unsubscribeMeters = superVoxNativeBridge.subscribeMeters(applyMeters)
     void superVoxNativeBridge.ready().then((nativeState) => {
       if (nativeState) applyNativeState(nativeState)
     })
 
     return () => {
       unsubscribeState()
-      unsubscribeMeters()
     }
   }, [])
 
@@ -365,7 +457,10 @@ export function App() {
     if (!import.meta.env.DEV) return
     const handleMeterDemo = (event: Event) => {
       const detail = (event as CustomEvent<Partial<NativeMeterState>>).detail
-      setMeterState((current) => ({ ...current, ...detail }))
+      if (typeof detail.audioLevel === "number")
+        setSignatureAudioLevel(clampSignatureValue(detail.audioLevel))
+      if (typeof detail.audioPeak === "number")
+        setSignatureAudioPeak(clampSignatureValue(detail.audioPeak))
     }
     const handleNativeStateDemo = (event: Event) => {
       const detail = (event as CustomEvent<NativeUiState>).detail
@@ -383,6 +478,20 @@ export function App() {
     document.title = locale.metadata.documentTitle
     document.documentElement.lang = locale.metadata.htmlLanguage
   }, [locale])
+
+  useEffect(() => {
+    commitCountRef.current += 1
+    const panel = productPanelRef.current
+    if (!panel) return
+    panel.dataset.appRenderCount = String(renderCountRef.current)
+    panel.dataset.appCommitCount = String(commitCountRef.current)
+    panel.dataset.uiRevision = String(uiStore.revision)
+    panel.dataset.presetLoadMs = presetMetricsRef.current.presetLoadMs.toFixed(3)
+    panel.dataset.presetBridgeMessages =
+      String(presetMetricsRef.current.bridgeMessageCount)
+    panel.dataset.presetAuthoritativeCommits =
+      String(presetMetricsRef.current.authoritativeCommits)
+  })
 
   useEffect(() => {
     return () => {
@@ -502,10 +611,23 @@ export function App() {
       })
       return
     }
-    void superVoxNativeBridge.selectPreset(selectedPresetId).then(async (success) => {
-      if (!success) return
-      const nativeState = await superVoxNativeBridge.ready()
-      if (nativeState) applyNativeState(nativeState)
+    const panel = productPanelRef.current
+    const requestId = ++presetRequestRef.current
+    if (panel) {
+      panel.dataset.presetPending = "true"
+      panel.dataset.pendingPresetId = selectedPresetId
+    }
+    void superVoxNativeBridge.selectPreset(selectedPresetId).then((result) => {
+      if (panel && requestId === presetRequestRef.current) {
+        panel.dataset.presetPending = "false"
+        delete panel.dataset.pendingPresetId
+      }
+      if (!result?.success || !result.snapshot) {
+        return
+      }
+      presetMetricsRef.current.presetLoadMs = result.presetLoadMs
+      presetMetricsRef.current.bridgeMessageCount = result.bridgeMessageCount
+      applyPresetSnapshot(result.snapshot)
     })
   }
 
@@ -621,7 +743,7 @@ export function App() {
               duration={14}
               delay={0.8}
               initialOffset={7}
-              borderWidth={1.56}
+              borderWidth={2.15}
             />
             <header className="brand-header">
               <div className="brand-kicker">{locale.brand.kicker}</div>
@@ -690,8 +812,6 @@ export function App() {
               locale={locale}
               learnMoreUnavailable={learnMoreUnavailable}
               productLearnMoreUrl={productLearnMoreUrl}
-              inputMeterDb={meterState.inputPeakDb}
-              outputMeterDb={meterState.outputPeakDb}
               onInputChange={(input) => {
                 updateState({ input })
                 superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)

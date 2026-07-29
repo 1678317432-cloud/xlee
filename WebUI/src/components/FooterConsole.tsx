@@ -13,6 +13,10 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react"
+import {
+  superVoxNativeBridge,
+  type NativeMeterState,
+} from "../bridge/superVoxNativeBridge"
 import type { LocaleDictionary } from "../i18n"
 import type { EditionName, Stage1State } from "../types"
 import { BorderBeam } from "./BorderBeam"
@@ -24,8 +28,6 @@ type FooterConsoleProps = {
   locale: LocaleDictionary
   learnMoreUnavailable: boolean
   productLearnMoreUrl: string
-  inputMeterDb: number
-  outputMeterDb: number
   onInputChange: (value: number) => void
   onOutputChange: (value: number) => void
   onMutedChange: (value: boolean) => void
@@ -60,7 +62,7 @@ function LevelModule({
   copy,
   ariaLabel,
   meterLabel,
-  meterDb,
+  meterSource,
   value,
   onChange,
   onGestureStart,
@@ -69,7 +71,7 @@ function LevelModule({
   copy: LocalizedCopy
   ariaLabel: string
   meterLabel: string
-  meterDb: number
+  meterSource: "input" | "output"
   value: number
   onChange: (value: number) => void
   onGestureStart?: () => void
@@ -98,7 +100,7 @@ function LevelModule({
       <div className="level-content">
         <div className="module-title">
           <LocalizedTitle copy={copy} />
-          <MiniDbfsBadge value={meterDb} label={meterLabel} />
+          <LiveMiniDbfsBadge source={meterSource} label={meterLabel} />
         </div>
         <Slider.Root
           className="level-slider"
@@ -151,6 +153,39 @@ const METER_CLIP_THRESHOLD_DB = -1
 const METER_CLIP_HOLD_MS = 900
 const METER_ATTACK_SECONDS = 0.035
 const METER_RELEASE_SECONDS = 0.32
+
+function LiveMiniDbfsBadge({
+  source,
+  label,
+}: {
+  source: "input" | "output"
+  label: string
+}) {
+  const [peakDb, setPeakDb] = useState(METER_FLOOR_DB)
+
+  useEffect(() => {
+    const applyMeters = (meters: NativeMeterState) => {
+      setPeakDb(source === "input" ? meters.inputPeakDb : meters.outputPeakDb)
+    }
+    const unsubscribe = superVoxNativeBridge.isAvailable
+      ? superVoxNativeBridge.subscribeMeters(applyMeters)
+      : () => undefined
+    const handleMeterDemo = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<NativeMeterState>>).detail
+      const next = source === "input" ? detail.inputPeakDb : detail.outputPeakDb
+      if (typeof next === "number") setPeakDb(next)
+    }
+    if (import.meta.env.DEV)
+      window.addEventListener("supervox-meter-demo", handleMeterDemo)
+    return () => {
+      unsubscribe()
+      if (import.meta.env.DEV)
+        window.removeEventListener("supervox-meter-demo", handleMeterDemo)
+    }
+  }, [source])
+
+  return <MiniDbfsBadge value={peakDb} label={label} />
+}
 
 function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
   const targetRef = useRef(METER_FLOOR_DB)
@@ -418,12 +453,12 @@ function SpaceKnob({
       shiftHeldRef.current = false
     }
 
-    window.addEventListener("wheel", handleWheel, { passive: false, capture: true })
+    knob.addEventListener("wheel", handleWheel, { passive: false })
     window.addEventListener("keydown", handleWindowKeyDown)
     window.addEventListener("keyup", handleWindowKeyUp)
     window.addEventListener("blur", handleWindowBlur)
     return () => {
-      window.removeEventListener("wheel", handleWheel, true)
+      knob.removeEventListener("wheel", handleWheel)
       window.removeEventListener("keydown", handleWindowKeyDown)
       window.removeEventListener("keyup", handleWindowKeyUp)
       window.removeEventListener("blur", handleWindowBlur)
@@ -680,7 +715,7 @@ function EditionModule({
           delay={4.6}
           initialOffset={31}
           size={104}
-          borderWidth={1.2}
+          borderWidth={1.4}
           reverse
         />
         <span className="edition-trigger-copy">
@@ -705,7 +740,7 @@ function EditionModule({
             delay={2.7}
             initialOffset={22}
             size={112}
-            borderWidth={1.28}
+            borderWidth={1.46}
           />
           <div className="edition-popover-kicker">{locale.edition.currentTitle}</div>
           <strong>{locale.edition.productNames[edition]}</strong>
@@ -736,8 +771,6 @@ export function FooterConsole({
   locale,
   learnMoreUnavailable,
   productLearnMoreUrl,
-  inputMeterDb,
-  outputMeterDb,
   onInputChange,
   onOutputChange,
   onMutedChange,
@@ -765,14 +798,14 @@ export function FooterConsole({
         delay: 5.1,
         reverse: true,
         initialOffset: 38,
-        borderWidth: 1.44,
+        borderWidth: 1.9,
       }}
     >
       <LevelModule
         copy={locale.footer.input}
         ariaLabel={locale.aria.input}
         meterLabel={locale.aria.inputMeter}
-        meterDb={inputMeterDb}
+        meterSource="input"
         value={state.input}
         onChange={onInputChange}
         onGestureStart={onInputGestureStart}
@@ -782,7 +815,7 @@ export function FooterConsole({
         copy={locale.footer.output}
         ariaLabel={locale.aria.output}
         meterLabel={locale.aria.outputMeter}
-        meterDb={outputMeterDb}
+        meterSource="output"
         value={state.output}
         onChange={onOutputChange}
         onGestureStart={onOutputGestureStart}

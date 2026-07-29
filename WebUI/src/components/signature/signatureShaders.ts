@@ -45,6 +45,19 @@ export const signatureFragmentShader = /* glsl */ `
     return exp(-normalized * normalized);
   }
 
+  float angularDistance(float angle, float center) {
+    float delta = angle - center;
+    return abs(atan(sin(delta), cos(delta)));
+  }
+
+  float brokenArcWindow(float angle, float center, float halfLength, float feather) {
+    return 1.0 - smoothstep(
+      halfLength,
+      halfLength + feather,
+      angularDistance(angle, center)
+    );
+  }
+
   vec3 drawOrb(vec2 p, float time, out float orbAlpha) {
     float radius = 0.386;
     vec2 orbUv = p / radius;
@@ -122,84 +135,122 @@ export const signatureFragmentShader = /* glsl */ `
       * bottomCaustic
       * (0.16 + uGoAmount * 0.24 + uAudioLevel * 0.22);
 
-    float ringNoise = signatureFbm3(vec3(
+    float shellNoise = signatureFbm3(vec3(
       vec2(cos(angle), sin(angle)) * 1.7,
       time * 0.035
     ));
-    float arcMaskA = smoothstep(0.56, 0.9,
-      sin(angle * 1.45 - time * 0.048 + ringNoise * 0.36));
-    float arcMaskB = smoothstep(0.6, 0.92,
-      sin(angle * 2.08 + time * 0.036 + 1.82 - ringNoise * 0.25));
-    float arcMaskC = smoothstep(0.68, 0.95,
-      sin(angle * 2.72 - time * 0.029 - 0.64 + ringNoise * 0.21));
-    float shellWarp = ringNoise * 0.024
-      + sin(angle * 1.62 + time * 0.024) * 0.007;
-    float exteriorDistance = max(radial - 0.99, 0.0);
-    float atmosphericWindow = 0.18
-      + arcMaskA * 0.38
-      + arcMaskB * 0.21
-      + smoothstep(-0.2, 0.82, ringNoise) * 0.07;
-    float atmosphericGlow = exp(-pow(exteriorDistance / 0.24, 2.0))
-      * (1.0 - smoothstep(1.0, 1.58, radial))
-      * atmosphericWindow
-      * (0.034 + uGlow * 0.074);
-    float fresnelNeedle = softLine(
-      abs(radial - (1.012 + shellWarp * 0.14)),
-      max(radialAa * 2.4, 0.0065)
-    ) * (arcMaskA * 0.62 + arcMaskC * 0.22);
-    float refractedVolume = exp(
-      -pow((radial - (1.14 + shellWarp)) / 0.12, 2.0)
-    ) * (0.011 + uGlow * 0.01) * (arcMaskB * 0.72 + arcMaskA * 0.24);
+    float shellWarp = shellNoise * 0.018
+      + sin(angle * 1.37 + time * 0.021) * 0.005;
+    float exteriorMask = smoothstep(0.998, 1.018, radial);
+    float exteriorFade = 1.0 - smoothstep(1.03, 1.48, radial);
+    vec2 angularNormal = vec2(cos(angle), sin(angle));
+    float sourceFacing = smoothstep(
+      -0.62,
+      0.92,
+      dot(angularNormal, normalize(vec2(-0.48, -0.88)))
+    );
+    float fresnelVisibility = smoothstep(
+      0.16,
+      0.68,
+      sourceFacing
+        + shellNoise * 0.24
+        + sin(angle * 1.73 - time * 0.014) * 0.11
+    );
+    float fresnelVariation = fresnelVisibility
+      * (0.24 + sourceFacing * 0.58 + smoothstep(-0.2, 0.72, shellNoise) * 0.18);
+    float thinFresnelRim = softLine(
+      abs(radial - (1.001 + shellWarp * 0.08)),
+      max(radialAa * 1.28, 0.0038)
+    ) * fresnelVariation;
+
+    float shellCenter = 1.105 + shellWarp;
+    float shellScatter = exp(-pow((radial - shellCenter) / 0.112, 2.0))
+      * exteriorMask
+      * exteriorFade;
+    float shellVariation = smoothstep(
+      -0.08,
+      0.62,
+      shellNoise + sin(angle * 1.17 - time * 0.017) * 0.27
+    ) * (0.34 + sourceFacing * 0.21);
+    float atmosphericShell = shellScatter
+      * shellVariation
+      * (0.012 + uGlow * 0.019);
+
+    float arcWindowA = brokenArcWindow(
+      angle,
+      -0.88 + time * 0.024,
+      0.66 + shellNoise * 0.035,
+      0.19
+    );
+    float arcWindowB = brokenArcWindow(
+      angle,
+      2.18 - time * 0.017,
+      0.43 - shellNoise * 0.024,
+      0.15
+    );
+    float arcWindowC = brokenArcWindow(
+      angle,
+      0.64 + time * 0.011,
+      0.28 + shellNoise * 0.018,
+      0.12
+    );
     float innerArc = softLine(
-      abs(radial - (1.105 + shellWarp * 0.46 + uAudioPeak * 0.006)),
-      0.017
-    ) * arcMaskA;
+      abs(radial - (1.075 + shellWarp * 0.34)),
+      max(radialAa * 1.6, 0.0072)
+    ) * arcWindowA;
     float middleArc = softLine(
-      abs(radial - (1.235 - shellWarp * 0.62)),
-      0.026
-    ) * arcMaskB;
+      abs(radial - (1.205 - shellWarp * 0.46)),
+      max(radialAa * 2.0, 0.0105)
+    ) * arcWindowB;
     float outerArc = softLine(
-      abs(radial - (1.355 + shellWarp * 0.78)),
-      0.041
-    ) * arcMaskC;
-    float localArcs = (
-      innerArc * 0.078 +
-      middleArc * 0.034 +
-      outerArc * 0.013 +
-      fresnelNeedle * (0.055 + uAudioPeak * 0.025)
-    ) * (0.34 + uGoAmount * 0.44) * uPower;
-    vec3 atmosphereColor = mix(uThemeColor, uSecondaryColor, 0.28)
-      * atmosphericGlow
+      abs(radial - (1.335 + shellWarp * 0.58)),
+      max(radialAa * 2.35, 0.0145)
+    ) * arcWindowC;
+    float localArcEnergy = (
+      innerArc * (0.056 + uAudioLevel * 0.016 + uAudioPeak * 0.025)
+      + middleArc * (0.029 + uAudioLevel * 0.011)
+      + outerArc * (0.012 + uAudioPeak * 0.011)
+    ) * (0.36 + uGoAmount * 0.44) * uPower;
+    float localFresnelEnergy = thinFresnelRim
+      * (0.044 + uGlow * 0.038 + sourceFacing * uAudioPeak * 0.02)
       * uPower;
-    vec3 sharpRefractionColor = mix(uSecondaryColor, uHighlightColor, 0.38)
-      * localArcs;
-    vec3 haloColor = atmosphereColor
-      + mix(uSecondaryColor, uHighlightColor, 0.28) * refractedVolume * uPower;
+
+    vec3 atmosphericColor = mix(uThemeColor, uSecondaryColor, 0.24)
+      * atmosphericShell
+      * uPower;
+    vec3 fresnelColor = mix(uSecondaryColor, uHighlightColor, 0.64)
+      * localFresnelEnergy;
+    vec3 energyArcColor = mix(uSecondaryColor, uHighlightColor, 0.42)
+      * localArcEnergy;
 
     vec3 body = (deepColor + flowColor + edgeColor + shellHighlight + causticColor)
       * inside
       * uPower;
-    vec3 sharpCore = body + sharpRefractionColor;
+    vec3 sharpOrb = body;
+    vec3 opticalShell = atmosphericColor + fresnelColor + energyArcColor;
     float sharpAlpha = clamp(
-      max(inside * (0.24 + rim * 0.62), localArcs),
+      inside * (0.24 + rim * 0.62),
       0.0,
       0.94
     ) * uPower;
-    float haloAlpha = clamp(
-      max(atmosphericGlow, refractedVolume),
+    float opticalAlpha = clamp(
+      max(
+        atmosphericShell * 0.58,
+        max(localFresnelEnergy, localArcEnergy)
+      ),
       0.0,
-      0.32
+      0.24
     ) * uPower;
     if (uTextureDebugMode > 1.5) {
-      orbAlpha = haloAlpha;
-      return haloColor;
+      orbAlpha = opticalAlpha;
+      return opticalShell;
     }
     if (uTextureDebugMode > 0.5) {
       orbAlpha = sharpAlpha;
-      return sharpCore;
+      return sharpOrb;
     }
-    orbAlpha = clamp(max(sharpAlpha, haloAlpha), 0.0, 0.94);
-    return sharpCore + haloColor;
+    orbAlpha = clamp(max(sharpAlpha, opticalAlpha), 0.0, 0.94);
+    return opticalShell + sharpOrb;
   }
 
   void main() {

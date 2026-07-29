@@ -169,7 +169,7 @@ export function TopControlStrip({
         duration: 10.5,
         delay: 2.7,
         initialOffset: 21,
-        borderWidth: 1.45,
+        borderWidth: 1.98,
       }}
     >
       <div className="top-control-cell top-control-cell--mode">

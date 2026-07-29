@@ -106,15 +106,15 @@
     "badges": {
       "lite": "精简版",
       "standard": "标准版",
-      "pro": "专业版"
+      "pro": "PRO"
     },
     "productNames": {
       "lite": "SuperVox 精简版",
       "standard": "SuperVox 标准版",
-      "pro": "SuperVox 专业版"
+      "pro": "SuperVox Pro"
     },
     "currentTitle": "当前版本",
-    "description": "查看当前版本权益，以及其他可用版本。",
+    "description": "完整专业功能开发版本。",
     "learnMore": "了解更多",
     "unavailable": "产品页面地址尚未配置"
   },

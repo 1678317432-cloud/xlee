@@ -219,8 +219,11 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                             [this] (const juce::Array<juce::var>&, NativeCompletion complete)
                             {
                                 browserReady = true;
-                                forceStateSync = true;
-                                complete(buildUiState());
+                                parameterStateDirty.exchange(false, std::memory_order_acq_rel);
+                                forceStateSync = false;
+                                ++uiStateRevision;
+                                const auto state = buildUiState();
+                                complete(state);
                             })
         .withNativeFunction("supervoxBeginGesture",
                             [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
@@ -247,7 +250,32 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
         .withNativeFunction("supervoxSelectPreset",
                             [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
                             {
-                                complete(args.size() == 1 && selectPreset(args[0].toString()));
+                                const auto startedAt = juce::Time::getMillisecondCounterHiRes();
+                                const auto success = args.size() == 1
+                                    && selectPreset(args[0].toString());
+                                const auto elapsedMs =
+                                    juce::Time::getMillisecondCounterHiRes() - startedAt;
+
+                                if (! success)
+                                {
+                                    complete(object({
+                                        { "success", false },
+                                        { "presetLoadMs", elapsedMs },
+                                        { "bridgeMessageCount", 1 },
+                                    }));
+                                    return;
+                                }
+
+                                parameterStateDirty.exchange(false, std::memory_order_acq_rel);
+                                forceStateSync = false;
+                                ++uiStateRevision;
+                                const auto snapshot = buildPresetUiSnapshot();
+                                complete(object({
+                                    { "success", true },
+                                    { "snapshot", snapshot },
+                                    { "presetLoadMs", elapsedMs },
+                                    { "bridgeMessageCount", 1 },
+                                }));
                             })
         .withNativeFunction("supervoxGetPresetList",
                             [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
@@ -436,7 +464,43 @@ juce::var SuperVoxAudioProcessorEditor::buildUiState() const
         { "powerSupported", true },
         { "canUndo", processorRef.canUndoUiCommand() },
         { "canRedo", processorRef.canRedoUiCommand() },
-        { "edition", "lite" },
+        { "edition", "pro" },
+        { "revision", static_cast<juce::int64>(uiStateRevision) },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::buildPresetUiSnapshot() const
+{
+    auto value = [this] (const char* id)
+    {
+        if (auto* parameter = processorRef.getApvts().getParameter(id))
+            return parameter->getValue();
+        return 0.0f;
+    };
+    auto plainValue = [this] (const char* id)
+    {
+        if (auto* parameter = processorRef.getApvts().getRawParameterValue(id))
+            return parameter->load(std::memory_order_relaxed);
+        return 0.0f;
+    };
+
+    const auto modeIndex = value(supervox::params::MODE_SELECT) >= 0.5f ? 1 : 0;
+    return object({
+        { "presetId", currentPresetId(modeIndex) },
+        { "mode", modeIndex == 1 ? "music" : "streamer" },
+        { "theme", modeIndex == 1 ? "gold" : "blue" },
+        { "goAmount", plainValue(supervox::params::GO_AMOUNT) },
+        { "inputTrim", value(supervox::params::INPUT_GAIN_DB) },
+        { "outputTrim", value(supervox::params::OUTPUT_GAIN_DB) },
+        { "muted", value(supervox::params::GLOBAL_INPUT_MUTE) >= 0.5f },
+        { "space", plainValue(supervox::params::SPACE_AMOUNT) },
+        { "processingMode", value(supervox::params::BEAST_MODE) >= 0.5f
+                                ? "low-latency" : "ai-enhance" },
+        { "edition", "pro" },
+        { "locale", value(supervox::params::LANGUAGE_CN) >= 0.5f ? "cn" : "en" },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
+        { "revision", static_cast<juce::int64>(uiStateRevision) },
     });
 }
 
@@ -464,15 +528,12 @@ juce::var SuperVoxAudioProcessorEditor::buildMeterState() const
     });
 }
 
-void SuperVoxAudioProcessorEditor::sendUiState(bool force)
+void SuperVoxAudioProcessorEditor::sendUiState()
 {
     if (! browserReady || shuttingDown || ! resourceErrorCode.isEmpty())
         return;
+    ++uiStateRevision;
     const auto state = buildUiState();
-    const auto json = juce::JSON::toString(state, false);
-    if (! force && json == lastUiStateJson)
-        return;
-    lastUiStateJson = json;
     if (webView)
         webView->emitEventIfBrowserIsVisible("supervox-state", state);
 }
@@ -486,7 +547,8 @@ void SuperVoxAudioProcessorEditor::sendMeters()
 void SuperVoxAudioProcessorEditor::timerCallback()
 {
     const auto stateChanged = parameterStateDirty.exchange(false, std::memory_order_acq_rel);
-    sendUiState(forceStateSync || stateChanged);
+    if (forceStateSync || stateChanged)
+        sendUiState();
     forceStateSync = false;
     sendMeters();
 }
@@ -601,7 +663,6 @@ bool SuperVoxAudioProcessorEditor::selectPreset(const juce::String& presetId)
             if (language != nullptr)
                 language->setValueNotifyingHost(languageValue);
             processorRef.commitUiCommand("Load preset", undoState);
-            forceStateSync = true;
             return true;
         }
         return false;
@@ -619,7 +680,6 @@ bool SuperVoxAudioProcessorEditor::selectPreset(const juce::String& presetId)
         processorRef.applyCurrentPresetToParameters();
         presetParameter->endChangeGesture();
         processorRef.commitUiCommand("Load preset", undoState);
-        forceStateSync = true;
         return true;
     }
     return false;

@@ -6,8 +6,6 @@ const CURVE_SAMPLES = 96
 const VERTICES_PER_SEGMENT = 6
 const TAU = Math.PI * 2
 
-type Point = { x: number; y: number }
-
 type FilamentDescriptor = {
   side: -1 | 1
   role: 0 | 1 | 2
@@ -101,14 +99,15 @@ function descriptors() {
   return result
 }
 
-function curveForFilament(
+function fillCurveScratch(
   descriptor: FilamentDescriptor,
   time: number,
   tuning: WaveFlowTuning,
   audioEnergy: number,
+  pointX: Float32Array,
+  pointY: Float32Array,
 ) {
   const { side, role, bundle, offset, seed } = descriptor
-  const points: Point[] = []
   const sidePhase = side < 0 ? 0.34 : -0.21
   const idleAmplitude = 0.034
   const activeAmplitude = 0.068 * audioEnergy
@@ -188,34 +187,26 @@ function curveForFilament(
       strandDrift +
       sourceRelease +
       asymmetry * (0.35 + gather * 0.65)
-    points.push({ x, y })
+    pointX[index] = x
+    pointY[index] = y
   }
-  return points
 }
 
-function writeVertex(
+function writeDynamicVertex(
   positions: Float32Array,
   normals: Float32Array,
-  edges: Float32Array,
-  alongs: Float32Array,
-  metadata: Float32Array,
   vertexIndex: number,
-  point: Point,
-  normal: Point,
-  edge: number,
-  along: number,
-  descriptor: FilamentDescriptor,
+  pointIndex: number,
+  pointX: Float32Array,
+  pointY: Float32Array,
+  normalX: Float32Array,
+  normalY: Float32Array,
 ) {
-  positions[vertexIndex * 2] = point.x
-  positions[vertexIndex * 2 + 1] = point.y
-  normals[vertexIndex * 2] = normal.x
-  normals[vertexIndex * 2 + 1] = normal.y
-  edges[vertexIndex] = edge
-  alongs[vertexIndex] = along
-  metadata[vertexIndex * 4] = descriptor.role
-  metadata[vertexIndex * 4 + 1] = descriptor.order
-  metadata[vertexIndex * 4 + 2] = descriptor.side
-  metadata[vertexIndex * 4 + 3] = descriptor.seed
+  const offset = vertexIndex * 2
+  positions[offset] = pointX[pointIndex]
+  positions[offset + 1] = pointY[pointIndex]
+  normals[offset] = normalX[pointIndex]
+  normals[offset + 1] = normalY[pointIndex]
 }
 
 export function createWaveFlowGeometry(gl: OGLRenderingContext): WaveFlowGeometryData {
@@ -227,6 +218,31 @@ export function createWaveFlowGeometry(gl: OGLRenderingContext): WaveFlowGeometr
   const edges = new Float32Array(vertexCount)
   const alongs = new Float32Array(vertexCount)
   const metadata = new Float32Array(vertexCount * 4)
+  const pointX = new Float32Array(CURVE_SAMPLES)
+  const pointY = new Float32Array(CURVE_SAMPLES)
+  const normalX = new Float32Array(CURVE_SAMPLES)
+  const normalY = new Float32Array(CURVE_SAMPLES)
+
+  let staticVertexIndex = 0
+  for (let descriptorIndex = 0; descriptorIndex < filamentDescriptors.length; descriptorIndex += 1) {
+    const descriptor = filamentDescriptors[descriptorIndex]
+    for (let segment = 0; segment < CURVE_SAMPLES - 1; segment += 1) {
+      const along0 = segment / (CURVE_SAMPLES - 1)
+      const along1 = (segment + 1) / (CURVE_SAMPLES - 1)
+      const edgePattern = [-1, 1, -1, -1, 1, 1]
+      const alongPattern = [along0, along0, along1, along1, along0, along1]
+      for (let localVertex = 0; localVertex < VERTICES_PER_SEGMENT; localVertex += 1) {
+        edges[staticVertexIndex] = edgePattern[localVertex]
+        alongs[staticVertexIndex] = alongPattern[localVertex]
+        const metadataOffset = staticVertexIndex * 4
+        metadata[metadataOffset] = descriptor.role
+        metadata[metadataOffset + 1] = descriptor.order
+        metadata[metadataOffset + 2] = descriptor.side
+        metadata[metadataOffset + 3] = descriptor.seed
+        staticVertexIndex += 1
+      }
+    }
+  }
 
   const geometry = new Geometry(gl, {
     position: { size: 2, data: positions, usage: gl.DYNAMIC_DRAW },
@@ -235,61 +251,39 @@ export function createWaveFlowGeometry(gl: OGLRenderingContext): WaveFlowGeometr
     along: { size: 1, data: alongs },
     metadata: { size: 4, data: metadata },
   })
-  let staticAttributesUploaded = false
-
   const update = (time: number, tuning: WaveFlowTuning, audioEnergy: number) => {
     let vertexIndex = 0
-    filamentDescriptors.forEach((descriptor) => {
-      const points = curveForFilament(descriptor, time, tuning, audioEnergy)
-      const pointNormals = points.map((_, pointIndex) => {
-        const previous = points[Math.max(0, pointIndex - 1)]
-        const next = points[Math.min(points.length - 1, pointIndex + 1)]
-        const tangentX = next.x - previous.x
-        const tangentY = next.y - previous.y
+    for (let descriptorIndex = 0; descriptorIndex < filamentDescriptors.length; descriptorIndex += 1) {
+      const descriptor = filamentDescriptors[descriptorIndex]
+      fillCurveScratch(
+        descriptor,
+        time,
+        tuning,
+        audioEnergy,
+        pointX,
+        pointY,
+      )
+      for (let pointIndex = 0; pointIndex < CURVE_SAMPLES; pointIndex += 1) {
+        const previousIndex = Math.max(0, pointIndex - 1)
+        const nextIndex = Math.min(CURVE_SAMPLES - 1, pointIndex + 1)
+        const tangentX = pointX[nextIndex] - pointX[previousIndex]
+        const tangentY = pointY[nextIndex] - pointY[previousIndex]
         const tangentLength = Math.hypot(tangentX, tangentY) || 1
-        return { x: -tangentY / tangentLength, y: tangentX / tangentLength }
-      })
-      for (let segment = 0; segment < CURVE_SAMPLES - 1; segment += 1) {
-        const current = points[segment]
-        const next = points[segment + 1]
-        const currentNormal = pointNormals[segment]
-        const nextNormal = pointNormals[segment + 1]
-        const along0 = segment / (CURVE_SAMPLES - 1)
-        const along1 = (segment + 1) / (CURVE_SAMPLES - 1)
-        const vertices = [
-          [current, currentNormal, -1, along0],
-          [current, currentNormal, 1, along0],
-          [next, nextNormal, -1, along1],
-          [next, nextNormal, -1, along1],
-          [current, currentNormal, 1, along0],
-          [next, nextNormal, 1, along1],
-        ] as const
-        vertices.forEach(([point, normal, edge, along]) => {
-          writeVertex(
-            positions,
-            normals,
-            edges,
-            alongs,
-            metadata,
-            vertexIndex,
-            point,
-            normal,
-            edge,
-            along,
-            descriptor,
-          )
-          vertexIndex += 1
-        })
+        normalX[pointIndex] = -tangentY / tangentLength
+        normalY[pointIndex] = tangentX / tangentLength
       }
-    })
+      for (let segment = 0; segment < CURVE_SAMPLES - 1; segment += 1) {
+        const nextPoint = segment + 1
+        writeDynamicVertex(positions, normals, vertexIndex++, segment, pointX, pointY, normalX, normalY)
+        writeDynamicVertex(positions, normals, vertexIndex++, segment, pointX, pointY, normalX, normalY)
+        writeDynamicVertex(positions, normals, vertexIndex++, nextPoint, pointX, pointY, normalX, normalY)
+        writeDynamicVertex(positions, normals, vertexIndex++, nextPoint, pointX, pointY, normalX, normalY)
+        writeDynamicVertex(positions, normals, vertexIndex++, segment, pointX, pointY, normalX, normalY)
+        writeDynamicVertex(positions, normals, vertexIndex++, nextPoint, pointX, pointY, normalX, normalY)
+      }
+    }
     geometry.attributes.position.needsUpdate = true
     geometry.attributes.normal.needsUpdate = true
-    if (!staticAttributesUploaded) {
-      geometry.attributes.edge.needsUpdate = true
-      geometry.attributes.along.needsUpdate = true
-      geometry.attributes.metadata.needsUpdate = true
-      staticAttributesUploaded = true
-    }
   }
 
   return { geometry, update }

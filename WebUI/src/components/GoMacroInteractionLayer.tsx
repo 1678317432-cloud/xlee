@@ -102,12 +102,12 @@ export function GoMacroInteractionLayer({
       shiftHeldRef.current = false
     }
 
-    window.addEventListener("wheel", handleWheel, { passive: false, capture: true })
+    layer.addEventListener("wheel", handleWheel, { passive: false })
     window.addEventListener("keydown", handleWindowKeyDown)
     window.addEventListener("keyup", handleWindowKeyUp)
     window.addEventListener("blur", handleWindowBlur)
     return () => {
-      window.removeEventListener("wheel", handleWheel, true)
+      layer.removeEventListener("wheel", handleWheel)
       window.removeEventListener("keydown", handleWindowKeyDown)
       window.removeEventListener("keyup", handleWindowKeyUp)
       window.removeEventListener("blur", handleWindowBlur)
