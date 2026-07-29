@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react"
 import type { LocaleDictionary } from "../i18n"
-import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
+import { GlowButton } from "../visual-engine/Controls/GlowButton"
+import { GlowFrame } from "../visual-engine/Glass/GlassPanel"
 
 export function AdvancedHeader({
   locale,
@@ -10,7 +11,7 @@ export function AdvancedHeader({
   onBack: () => void
 }) {
   return (
-    <GlassPanel className="ui2-advanced-header" quiet beam beamOptions={{
+    <GlowFrame className="ui2-advanced-header" quiet beam beamOptions={{
       size: 58,
       duration: 14,
       delay: 0,
@@ -18,7 +19,7 @@ export function AdvancedHeader({
       borderWidth: 0.82,
       className: "ui2-header-border-beam",
     }}>
-      <button
+      <GlowButton
         type="button"
         className="ui2-back-button"
         aria-label={locale.ui2.aria.back}
@@ -26,10 +27,10 @@ export function AdvancedHeader({
       >
         <ArrowLeft size={26} strokeWidth={1.7} />
         <span>{locale.ui2.header.back}</span>
-      </button>
+      </GlowButton>
       <div className="ui2-header-title">
         <strong>{locale.ui2.header.title}</strong>
       </div>
-    </GlassPanel>
+    </GlowFrame>
   )
 }

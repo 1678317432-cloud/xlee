@@ -1,5 +1,5 @@
 import type { ComponentType, MouseEventHandler } from "react"
-import { motion } from "motion/react"
+import { GlowButton } from "../visual-engine/Controls/GlowButton"
 
 type IconButtonProps = {
   label: string
@@ -19,7 +19,7 @@ export function IconButton({
   onClick,
 }: IconButtonProps) {
   return (
-    <motion.button
+    <GlowButton
       type="button"
       className={`icon-button icon-button--${size} ${active ? "is-active" : ""}`}
       aria-label={label}
@@ -31,6 +31,6 @@ export function IconButton({
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
     >
       <Icon size={size === "power" ? 56 : size === "round" ? 42 : 38} strokeWidth={1.6} />
-    </motion.button>
+    </GlowButton>
   )
 }

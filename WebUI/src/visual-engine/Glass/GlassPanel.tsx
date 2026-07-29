@@ -23,3 +23,5 @@ export function GlassPanel({
     </div>
   )
 }
+
+export const GlowFrame = GlassPanel

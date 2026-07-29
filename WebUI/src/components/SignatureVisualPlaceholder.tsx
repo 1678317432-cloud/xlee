@@ -50,7 +50,8 @@ export function SignatureVisualPlaceholder({
   return (
     <section
       className="signature-zone"
-      aria-label={locale.signature.ariaLabel}
+      aria-label={interfaceMode === "ui1" ? locale.signature.ariaLabel : undefined}
+      aria-hidden={interfaceMode === "ui2" ? true : undefined}
       data-go-interaction-state={interactionState}
       data-interface-mode={interfaceMode}
     >

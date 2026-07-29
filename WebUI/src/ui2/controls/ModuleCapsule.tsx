@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { GlassPanel } from "../../visual-engine/Glass/GlassPanel"
+import { GlowFrame } from "../../visual-engine/Glass/GlassPanel"
 
 export type ModuleCapsuleScale = "large" | "medium"
 export type ModuleGlassLevel = "module" | "active"
@@ -26,7 +26,7 @@ export function ModuleCapsule({
   const activeGlass = glassLevel === "active"
 
   return (
-    <GlassPanel
+    <GlowFrame
       className={[
         "ui2-module-capsule",
         "ui2-premium-glass-panel",
@@ -54,10 +54,6 @@ export function ModuleCapsule({
         ].join(" "),
       }}
     >
-      <div aria-hidden="true" className="ui2-module-glass__body glass-body" />
-      <div aria-hidden="true" className="ui2-module-glass__refraction glass-refraction" />
-      <div aria-hidden="true" className="ui2-module-glass__reflection glass-inner-reflection" />
-      <div aria-hidden="true" className="ui2-module-glass__specular glass-specular" />
       <div className="ui2-module-glass__content glass-content">
         <header className="ui2-module-header">
           <div>
@@ -68,6 +64,6 @@ export function ModuleCapsule({
         </header>
         <div className="ui2-module-content">{children}</div>
       </div>
-    </GlassPanel>
+    </GlowFrame>
   )
 }

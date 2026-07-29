@@ -1,0 +1,139 @@
+.glow-knob-control {
+  position: relative;
+}
+
+.glow-knob-surface {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.glow-knob-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.glow-knob-track,
+.glow-knob-progress {
+  fill: none;
+  stroke-width: 5;
+  transition:
+    stroke-width 190ms var(--ease-premium),
+    stroke 190ms var(--ease-premium),
+    filter 190ms var(--ease-premium);
+}
+
+.glow-knob-track {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-linecap: round;
+}
+
+.glow-knob-progress {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  filter:
+    drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.95))
+    drop-shadow(0 0 10px rgba(var(--accent-rgb), 0.38));
+}
+
+.glow-knob-face {
+  position: absolute;
+  inset: 9.677%;
+  z-index: 1;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%),
+      rgba(255, 255, 255, 0.14),
+      transparent 28%
+    ),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.055), transparent 46%),
+    rgba(0, 0, 0, 0.92);
+  box-shadow:
+    inset 0 0 26px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 10px rgba(var(--accent-rgb), 0.16);
+  transition:
+    border-color 220ms var(--ease-premium),
+    box-shadow 220ms var(--ease-premium),
+    background 220ms var(--ease-premium);
+}
+
+.glow-knob-pointer {
+  stroke: var(--warm-neutral);
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.72));
+  transition: filter 190ms var(--ease-premium);
+}
+
+.glow-knob-hotspot {
+  fill: #fff;
+  filter:
+    drop-shadow(0 0 4px #fff)
+    drop-shadow(0 0 9px rgba(var(--accent-rgb), 0.95));
+  transition: filter 190ms var(--ease-premium);
+}
+
+.glow-knob-control:hover,
+.glow-knob-control:focus-visible {
+  filter: brightness(1.08);
+}
+
+.glow-knob-control:hover .glow-knob-progress,
+.glow-knob-control:focus-visible .glow-knob-progress {
+  filter:
+    drop-shadow(0 0 5px rgba(var(--accent-rgb), 1))
+    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.52));
+}
+
+.glow-knob-control:hover .glow-knob-track,
+.glow-knob-control:focus-visible .glow-knob-track {
+  stroke: rgba(var(--accent-rgb), 0.18);
+}
+
+.glow-knob-control:hover .glow-knob-face,
+.glow-knob-control:focus-visible .glow-knob-face {
+  border-color: rgba(var(--accent-rgb), 0.26);
+  box-shadow:
+    inset 0 0 26px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 0 14px rgba(var(--accent-rgb), 0.24);
+}
+
+.glow-knob-control[data-dragging="true"] .glow-knob-progress {
+  stroke-width: 6.5;
+  filter:
+    drop-shadow(0 0 6px rgba(var(--accent-rgb), 1))
+    drop-shadow(0 0 18px rgba(var(--accent-rgb), 0.72));
+}
+
+.glow-knob-control[data-dragging="true"] .glow-knob-pointer,
+.glow-knob-control[data-dragging="true"] .glow-knob-hotspot {
+  filter:
+    drop-shadow(0 0 5px #fff)
+    drop-shadow(0 0 12px rgba(var(--accent-rgb), 1));
+}
+
+.glow-knob-control[data-dragging="true"] .glow-knob-face {
+  border-color: rgba(var(--accent-rgb), 0.46);
+  background:
+    radial-gradient(
+      circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%),
+      rgba(255, 255, 255, 0.2),
+      transparent 30%
+    ),
+    linear-gradient(155deg, rgba(var(--accent-rgb), 0.09), transparent 48%),
+    rgba(0, 0, 0, 0.94);
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 18px rgba(var(--accent-rgb), 0.36);
+}

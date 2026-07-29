@@ -9,7 +9,6 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type {
-  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react"
@@ -20,6 +19,11 @@ import {
 import type { LocaleDictionary } from "../i18n"
 import type { EditionName, Stage1State } from "../types"
 import { BorderBeam } from "../visual-engine/BorderBeam/BorderBeam"
+import {
+  GLOW_KNOB_VISUAL_ROTATION_OFFSET_DEG,
+  GlowKnobSurface,
+  glowKnobGeometry,
+} from "../visual-engine/Controls/GlowKnob"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 
 type FooterConsoleProps = {
@@ -272,31 +276,6 @@ function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
   )
 }
 
-const SPACE_START_ANGLE = -135
-const SPACE_END_ANGLE = 135
-const SPACE_SWEEP_ANGLE = SPACE_END_ANGLE - SPACE_START_ANGLE
-const SPACE_VISUAL_ROTATION_OFFSET_DEG = -90
-const SPACE_ARC_PATH_PERCENT = 75
-const SPACE_CENTER = 62
-const SPACE_RING_RADIUS = 53
-const SPACE_POINTER_INNER_RADIUS = 25
-const SPACE_POINTER_OUTER_RADIUS = 43
-
-function polarPoint(angle: number, radius: number) {
-  const radians = angle * Math.PI / 180
-  return {
-    x: SPACE_CENTER + Math.cos(radians) * radius,
-    y: SPACE_CENTER + Math.sin(radians) * radius,
-  }
-}
-
-function spaceGeometry(value: number) {
-  const baseAngle = SPACE_START_ANGLE + value * SPACE_SWEEP_ANGLE
-  const displayStartAngle = SPACE_START_ANGLE + SPACE_VISUAL_ROTATION_OFFSET_DEG
-  const displayAngle = baseAngle + SPACE_VISUAL_ROTATION_OFFSET_DEG
-  return { baseAngle, displayAngle, displayStartAngle }
-}
-
 const SPACE_DRAG_RANGE_PX = 320
 const SPACE_DRAG_THRESHOLD_PX = 4
 const SPACE_DISPLAY_TIME_CONSTANT_SECONDS = 0.085
@@ -347,11 +326,7 @@ function SpaceKnob({
   const targetSpaceValue = clampSpaceValue(value)
   const visualSpaceValue = isDragging ? targetSpaceValue : displaySpaceValue
   const percent = Math.round(targetSpaceValue * 100)
-  const { baseAngle, displayAngle, displayStartAngle } = spaceGeometry(visualSpaceValue)
-  const pointerInner = polarPoint(displayAngle, SPACE_POINTER_INNER_RADIUS)
-  const pointerOuter = polarPoint(displayAngle, SPACE_POINTER_OUTER_RADIUS)
-  const hotspot = polarPoint(displayAngle, SPACE_RING_RADIUS)
-  const progressLength = SPACE_ARC_PATH_PERCENT * visualSpaceValue
+  const { baseAngle, displayAngle } = glowKnobGeometry(visualSpaceValue)
   valueRef.current = targetSpaceValue
   onChangeRef.current = onChange
 
@@ -568,14 +543,14 @@ function SpaceKnob({
       ref={knobRef}
       type="button"
       role="slider"
-      className="space-knob"
+      className="space-knob glow-knob-control"
       data-dragging={isDragging ? "true" : "false"}
       data-space-value={targetSpaceValue.toFixed(3)}
       data-space-target-value={targetSpaceValue.toFixed(3)}
       data-space-display-value={visualSpaceValue.toFixed(4)}
       data-space-base-angle={baseAngle.toFixed(3)}
       data-space-display-angle={displayAngle.toFixed(3)}
-      data-space-visual-offset={SPACE_VISUAL_ROTATION_OFFSET_DEG}
+      data-space-visual-offset={GLOW_KNOB_VISUAL_ROTATION_OFFSET_DEG}
       aria-label={ariaLabel}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -614,45 +589,8 @@ function SpaceKnob({
         endGesture()
       }}
       title={resetTitle}
-      style={{
-        "--knob-light-x": `${(hotspot.x / 124) * 100}%`,
-        "--knob-light-y": `${(hotspot.y / 124) * 100}%`,
-      } as CSSProperties}
     >
-      <span className="space-knob-face" />
-      <svg className="space-knob-ring" viewBox="0 0 124 124" aria-hidden="true">
-        <circle
-          className="space-knob-track"
-          cx={SPACE_CENTER}
-          cy={SPACE_CENTER}
-          r={SPACE_RING_RADIUS}
-          pathLength="100"
-          strokeDasharray={`${SPACE_ARC_PATH_PERCENT} ${100 - SPACE_ARC_PATH_PERCENT}`}
-          transform={`rotate(${displayStartAngle} ${SPACE_CENTER} ${SPACE_CENTER})`}
-        />
-        <circle
-          className="space-knob-progress"
-          cx={SPACE_CENTER}
-          cy={SPACE_CENTER}
-          r={SPACE_RING_RADIUS}
-          pathLength="100"
-          strokeDasharray={`${progressLength} ${100 - progressLength}`}
-          transform={`rotate(${displayStartAngle} ${SPACE_CENTER} ${SPACE_CENTER})`}
-        />
-        <line
-          className="space-pointer-line"
-          x1={pointerInner.x}
-          y1={pointerInner.y}
-          x2={pointerOuter.x}
-          y2={pointerOuter.y}
-        />
-        <circle
-          className="space-progress-hotspot"
-          cx={hotspot.x}
-          cy={hotspot.y}
-          r="3.2"
-        />
-      </svg>
+      <GlowKnobSurface value={visualSpaceValue} />
     </button>
   )
 }

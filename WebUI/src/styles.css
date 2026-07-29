@@ -2027,59 +2027,6 @@ button {
     filter 220ms var(--ease-premium);
 }
 
-.space-knob-ring {
-  position: absolute;
-  inset: 0;
-  width: 124px;
-  height: 124px;
-  overflow: visible;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.space-knob-track,
-.space-knob-progress {
-  fill: none;
-  stroke-width: 5;
-  transition:
-    stroke-width 190ms var(--ease-premium),
-    stroke 190ms var(--ease-premium);
-}
-
-.space-knob-track {
-  stroke: rgba(255, 255, 255, 0.1);
-  stroke-linecap: round;
-}
-
-.space-knob-progress {
-  stroke: var(--accent);
-  stroke-linecap: round;
-  filter:
-    drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.95))
-    drop-shadow(0 0 10px rgba(var(--accent-rgb), 0.38));
-  transition: filter 190ms var(--ease-premium);
-}
-
-.space-knob-face {
-  position: absolute;
-  inset: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 50%;
-  z-index: 1;
-  background:
-    radial-gradient(circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%), rgba(255, 255, 255, 0.14), transparent 28%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.055), transparent 46%),
-    rgba(0, 0, 0, 0.92);
-  box-shadow:
-    inset 0 0 26px rgba(0, 0, 0, 0.92),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 0 10px rgba(var(--accent-rgb), 0.16);
-  transition:
-    border-color 220ms var(--ease-premium),
-    box-shadow 220ms var(--ease-premium),
-    background 220ms var(--ease-premium);
-}
-
 .space-module::before,
 .edition-module::before {
   content: "";
@@ -2098,47 +2045,9 @@ button {
   );
 }
 
-.space-pointer-line {
-  stroke: var(--warm-neutral);
-  stroke-width: 2;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.72));
-  transition: filter 190ms var(--ease-premium);
-}
-
-.space-progress-hotspot {
-  fill: #fff;
-  filter:
-    drop-shadow(0 0 4px #fff)
-    drop-shadow(0 0 9px rgba(var(--accent-rgb), 0.95));
-  transition: filter 190ms var(--ease-premium);
-}
-
 .space-knob:hover,
 .space-knob:focus-visible {
   transform: none;
-  filter: brightness(1.08);
-}
-
-.space-knob:hover .space-knob-progress,
-.space-knob:focus-visible .space-knob-progress {
-  filter:
-    drop-shadow(0 0 5px rgba(var(--accent-rgb), 1))
-    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.52));
-}
-
-.space-knob:hover .space-knob-track,
-.space-knob:focus-visible .space-knob-track {
-  stroke: rgba(var(--accent-rgb), 0.18);
-}
-
-.space-knob:hover .space-knob-face,
-.space-knob:focus-visible .space-knob-face {
-  border-color: rgba(var(--accent-rgb), 0.26);
-  box-shadow:
-    inset 0 0 26px rgba(0, 0, 0, 0.92),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 0 14px rgba(var(--accent-rgb), 0.24);
 }
 
 .space-knob:focus-visible {
@@ -2150,32 +2059,6 @@ button {
   cursor: ns-resize;
   transform: scale(1.018);
   filter: brightness(1.16);
-}
-
-.space-knob[data-dragging="true"] .space-knob-progress {
-  stroke-width: 6.5;
-  filter:
-    drop-shadow(0 0 6px rgba(var(--accent-rgb), 1))
-    drop-shadow(0 0 18px rgba(var(--accent-rgb), 0.72));
-}
-
-.space-knob[data-dragging="true"] .space-pointer-line,
-.space-knob[data-dragging="true"] .space-progress-hotspot {
-  filter:
-    drop-shadow(0 0 5px #fff)
-    drop-shadow(0 0 12px rgba(var(--accent-rgb), 1));
-}
-
-.space-knob[data-dragging="true"] .space-knob-face {
-  border-color: rgba(var(--accent-rgb), 0.46);
-  background:
-    radial-gradient(circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%), rgba(255, 255, 255, 0.2), transparent 30%),
-    linear-gradient(155deg, rgba(var(--accent-rgb), 0.09), transparent 48%),
-    rgba(0, 0, 0, 0.94);
-  box-shadow:
-    inset 0 0 24px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 0 18px rgba(var(--accent-rgb), 0.36);
 }
 
 .space-value {
