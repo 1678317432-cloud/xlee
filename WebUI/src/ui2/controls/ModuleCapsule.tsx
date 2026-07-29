@@ -4,12 +4,6 @@ import { GlassPanel } from "../../visual-engine/Glass/GlassPanel"
 export type ModuleCapsuleScale = "large" | "medium"
 export type ModuleGlassLevel = "module" | "active"
 
-function beamSeed(value: string) {
-  return [...value].reduce((seed, character) => (
-    (seed * 31 + character.charCodeAt(0)) % 997
-  ), 17)
-}
-
 export function ModuleCapsule({
   title,
   eyebrow,
@@ -29,7 +23,6 @@ export function ModuleCapsule({
   scale?: ModuleCapsuleScale
   glassLevel?: ModuleGlassLevel
 }) {
-  const seed = beamSeed(className || title)
   const activeGlass = glassLevel === "active"
 
   return (
@@ -37,6 +30,7 @@ export function ModuleCapsule({
       className={[
         "ui2-module-capsule",
         "ui2-premium-glass-panel",
+        "module-glass",
         `ui2-module-capsule--${scale}`,
         `ui2-module-capsule--${glassLevel}-glass`,
         controls ? "ui2-module-capsule--has-controls" : "",
@@ -46,12 +40,12 @@ export function ModuleCapsule({
       data-module-scale={scale}
       beam={beam}
       beamOptions={{
-        size: activeGlass ? 82 : 68,
-        duration: (activeGlass ? 14.5 : 16.5) + (seed % 4) * 0.35,
-        delay: (seed % 9) * 0.31,
-        initialOffset: (seed * 17) % 100,
-        borderWidth: activeGlass ? 1.05 : 0.82,
-        reverse: seed % 2 === 0,
+        size: 74,
+        duration: 16,
+        delay: 0,
+        initialOffset: 28,
+        borderWidth: activeGlass ? 0.95 : 0.78,
+        reverse: false,
         className: [
           "ui2-module-border-beam",
           activeGlass
@@ -60,14 +54,20 @@ export function ModuleCapsule({
         ].join(" "),
       }}
     >
-      <header className="ui2-module-header">
-        <div>
-          {eyebrow && <span>{eyebrow}</span>}
-          <h2>{title}</h2>
-        </div>
-        {controls && <div className="ui2-module-header__controls">{controls}</div>}
-      </header>
-      <div className="ui2-module-content">{children}</div>
+      <div aria-hidden="true" className="ui2-module-glass__body glass-body" />
+      <div aria-hidden="true" className="ui2-module-glass__refraction glass-refraction" />
+      <div aria-hidden="true" className="ui2-module-glass__reflection glass-inner-reflection" />
+      <div aria-hidden="true" className="ui2-module-glass__specular glass-specular" />
+      <div className="ui2-module-glass__content glass-content">
+        <header className="ui2-module-header">
+          <div>
+            {eyebrow && <span>{eyebrow}</span>}
+            <h2>{title}</h2>
+          </div>
+          {controls && <div className="ui2-module-header__controls">{controls}</div>}
+        </header>
+        <div className="ui2-module-content">{children}</div>
+      </div>
     </GlassPanel>
   )
 }

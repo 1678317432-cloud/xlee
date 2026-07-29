@@ -180,7 +180,7 @@
       "mic": "电子管麦克风",
       "crush": "电子管压碎",
       "none": "关闭",
-      "invalid": "兼容状态警告"
+      "invalid": "兼容状态"
     },
     "output": {
       "inputPeak": "输入峰值",

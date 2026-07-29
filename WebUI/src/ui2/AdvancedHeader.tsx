@@ -10,12 +10,13 @@ export function AdvancedHeader({
   onBack: () => void
 }) {
   return (
-    <GlassPanel className="ui2-advanced-header" beam beamOptions={{
-      size: 112,
-      duration: 12,
-      delay: 0.4,
-      initialOffset: 31,
-      borderWidth: 1.15,
+    <GlassPanel className="ui2-advanced-header" quiet beam beamOptions={{
+      size: 58,
+      duration: 14,
+      delay: 0,
+      initialOffset: 28,
+      borderWidth: 0.82,
+      className: "ui2-header-border-beam",
     }}>
       <button
         type="button"

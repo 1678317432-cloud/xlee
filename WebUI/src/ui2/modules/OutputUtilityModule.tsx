@@ -19,7 +19,6 @@ export function OutputUtilityModule({
       title={locale.ui2.modules.output}
       beam
       scale="large"
-      glassLevel="active"
     >
       <div className="ui2-output-knobs">
         <PremiumGlassKnob

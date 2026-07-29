@@ -3,7 +3,6 @@ import type { LanguageName } from "../../types"
 import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
-import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
 
 export function TubeWidthUtilityModule({
   locale,
@@ -15,6 +14,13 @@ export function TubeWidthUtilityModule({
   const { snapshot } = useUI2ReadOnly()
   const mic = snapshot.tube.mic.value >= 0.5
   const crush = snapshot.tube.crush.value >= 0.5
+  const tubeState = mic && crush
+    ? "invalid"
+    : mic
+      ? "mic"
+      : crush
+        ? "crush"
+        : "off"
   return (
     <ModuleCapsule
       className="ui2-module--utility"
@@ -42,19 +48,35 @@ export function TubeWidthUtilityModule({
         />
       </div>
       <div
-        className={`ui2-tube-mode-row ${mic && crush ? "is-invalid" : ""}`}
-        data-tube-state={mic && crush ? "invalid" : mic ? "mic" : crush ? "crush" : "off"}
+        className={`ui2-tube-mode ${tubeState === "invalid" ? "is-invalid" : ""}`}
+        data-tube-state={tubeState}
+        role="group"
+        aria-label={locale.ui2.tube.state}
       >
-        <ReadOnlyToggle
-          parameterId="TUBE_MOD1"
-          reading={snapshot.tube.mic}
-          language={language}
-        />
-        <ReadOnlyToggle
-          parameterId="TUBE_MOD2"
-          reading={snapshot.tube.crush}
-          language={language}
-        />
+        <span className="ui2-tube-mode__label">{locale.ui2.tube.state}</span>
+        <span
+          className="ui2-tube-mode__choice"
+          aria-readonly="true"
+          data-parameter-ids="TUBE_MOD1,TUBE_MOD2"
+        >
+          <span
+            className={tubeState === "mic" ? "is-active" : ""}
+            data-parameter-id="TUBE_MOD1"
+          >
+            {locale.ui2.tube.mic}
+          </span>
+          <span
+            className={tubeState === "crush" ? "is-active" : ""}
+            data-parameter-id="TUBE_MOD2"
+          >
+            {locale.ui2.tube.crush}
+          </span>
+        </span>
+        {(tubeState === "invalid" || tubeState === "off") && (
+          <span className="ui2-tube-mode__compatibility" role="status">
+            {tubeState === "invalid" ? locale.ui2.tube.invalid : locale.ui2.tube.none}
+          </span>
+        )}
       </div>
     </ModuleCapsule>
   )

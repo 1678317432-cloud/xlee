@@ -180,7 +180,7 @@
       "mic": "Tube Mic",
       "crush": "Tube Crush",
       "none": "Off",
-      "invalid": "Compatibility Warning"
+      "invalid": "Compatibility State"
     },
     "output": {
       "inputPeak": "Input Peak",
