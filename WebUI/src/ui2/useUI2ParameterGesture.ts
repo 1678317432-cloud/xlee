@@ -18,6 +18,7 @@ import {
 } from "./UI2ParameterSchema"
 import { useUI2ParameterContext } from "./UI2ParameterContext"
 import type { UI2ParameterStore } from "./UI2ParameterStore"
+import { getHostViewportState } from "../layout/HostViewportState"
 
 type GestureKind = "keyboard" | "pointer" | "wheel"
 
@@ -30,19 +31,39 @@ type ActiveGesture = {
   gestureId: string
   sequence: number
   normalized: number
+  canonicalNormalized: number
   stepOffset: number
   pending: PendingUpdate | null
   rafId: number
+  inFlight: Promise<void> | null
+  beginPromise: Promise<boolean>
+  nativeStarted: boolean
   pointerId: number | null
   startY: number
   startNormalized: number
+  pointerScale: number
   wheelTimer: number
-  nativeChain: Promise<void>
   closing: boolean
   failed: boolean
+  activityRegistered: boolean
 }
 
 let gestureCounter = 0
+const activeParameterGestures = new Set<string>()
+
+export function isUI2ParameterGestureActive() {
+  return activeParameterGestures.size > 0
+}
+
+function registerGestureActivity(gestureId: string) {
+  activeParameterGestures.add(gestureId)
+}
+
+function releaseGestureActivity(gesture: ActiveGesture) {
+  if (!gesture.activityRegistered) return
+  gesture.activityRegistered = false
+  activeParameterGestures.delete(gesture.gestureId)
+}
 
 function makeGestureId(parameterId: UI2ParameterId, kind: string) {
   gestureCounter = (gestureCounter + 1) >>> 0
@@ -135,6 +156,7 @@ export async function performUI2DiscreteGesture(
   const normalized = clamp01(normalizedValue)
   const originalNormalized = store.getNormalizedValue(parameterId)
   const gestureId = makeGestureId(parameterId, "discrete")
+  activeParameterGestures.add(gestureId)
   store.beginLocalGesture(parameterId)
   let nativeGestureActive = false
   let committed = false
@@ -184,6 +206,7 @@ export async function performUI2DiscreteGesture(
       })
     }
     if (!committed) store.releaseLocalGesture(parameterId)
+    activeParameterGestures.delete(gestureId)
   }
 }
 
@@ -216,22 +239,73 @@ export function useUI2ParameterGesture({
     if (dial) dial.dataset.dragging = dragging ? "true" : "false"
   }
 
-  const applyNativeResult = (
+  const recordNativeResult = (
     gesture: ActiveGesture,
+    pendingUpdate: PendingUpdate | null,
     result: UI2NativeResult | undefined,
   ) => {
     if (!result?.success || !Number.isFinite(result.normalizedValue)) {
       gesture.failed = true
       return
     }
-    gesture.normalized = clamp01(result.normalizedValue!)
-    applyKnobDomValue(
-      rootRef.current,
-      parameterId,
-      gesture.normalized,
-      languageRef.current,
-      result.value,
+    gesture.canonicalNormalized = clamp01(result.normalizedValue!)
+
+    // Pointer gestures own their transient display until release. A delayed
+    // host echo must never pull the dial back under the user's pointer.
+    if (pendingUpdate?.kind === "steps" && !gesture.pending && !gesture.closing) {
+      gesture.normalized = gesture.canonicalNormalized
+      applyKnobDomValue(
+        rootRef.current,
+        parameterId,
+        gesture.normalized,
+        languageRef.current,
+        result.value,
+      )
+    }
+  }
+
+  const sendPending = async (
+    gesture: ActiveGesture,
+    pendingUpdate: PendingUpdate,
+  ) => {
+    const begun = await gesture.beginPromise
+    if (!begun || gesture.failed) return
+    gesture.sequence += 1
+    const sequence = gesture.sequence
+    const result = pendingUpdate.kind === "normalized"
+      ? await superVoxNativeBridge.setUI2ParameterNormalized({
+          parameterId,
+          normalizedValue: pendingUpdate.normalizedValue,
+          gestureId: gesture.gestureId,
+          sequence,
+        })
+      : await superVoxNativeBridge.stepUI2Parameter({
+          parameterId,
+          stepOffset: pendingUpdate.stepOffset,
+          gestureId: gesture.gestureId,
+          sequence,
+        })
+    recordNativeResult(gesture, pendingUpdate, result)
+  }
+
+  const pumpPending = (gesture: ActiveGesture) => {
+    if (
+      gesture.inFlight
+      || !gesture.pending
+      || gesture.failed
+      || gesture.closing
     )
+      return
+
+    const pendingUpdate = gesture.pending
+    gesture.pending = null
+    let request: Promise<void>
+    request = sendPending(gesture, pendingUpdate).finally(() => {
+      if (gesture.inFlight === request) gesture.inFlight = null
+      if (gesture.pending && !gesture.closing && !gesture.failed)
+        scheduleFlush(gesture)
+    })
+    gesture.inFlight = request
   }
 
   const flushPending = (gesture: ActiveGesture) => {
@@ -239,28 +313,7 @@ export function useUI2ParameterGesture({
       cancelAnimationFrame(gesture.rafId)
       gesture.rafId = 0
     }
-    const pending = gesture.pending
-    if (!pending || gesture.failed) return
-    gesture.pending = null
-    gesture.sequence += 1
-    const sequence = gesture.sequence
-    gesture.nativeChain = gesture.nativeChain.then(async () => {
-      if (gesture.failed) return
-      const result = pending.kind === "normalized"
-        ? await superVoxNativeBridge.setUI2ParameterNormalized({
-            parameterId,
-            normalizedValue: pending.normalizedValue,
-            gestureId: gesture.gestureId,
-            sequence,
-          })
-        : await superVoxNativeBridge.stepUI2Parameter({
-            parameterId,
-            stepOffset: pending.stepOffset,
-            gestureId: gesture.gestureId,
-            sequence,
-          })
-      applyNativeResult(gesture, result)
-    })
+    pumpPending(gesture)
   }
 
   const scheduleFlush = (gesture: ActiveGesture) => {
@@ -308,29 +361,47 @@ export function useUI2ParameterGesture({
       gestureId: makeGestureId(parameterId, kind),
       sequence: 0,
       normalized: clamp01(normalizedValue),
+      canonicalNormalized: clamp01(normalizedValue),
       stepOffset: 0,
       pending: null,
       rafId: 0,
+      inFlight: null,
+      beginPromise: Promise.resolve(false),
+      nativeStarted: false,
       pointerId: null,
       startY: 0,
       startNormalized: clamp01(normalizedValue),
+      pointerScale: 1,
       wheelTimer: 0,
-      nativeChain: Promise.resolve(),
       closing: false,
       failed: false,
+      activityRegistered: true,
     }
     activeRef.current = gesture
+    registerGestureActivity(gesture.gestureId)
     store.beginLocalGesture(parameterId)
     setDraggingVisual(kind === "pointer")
-    gesture.nativeChain = superVoxNativeBridge.beginUI2Gesture({
+    gesture.beginPromise = superVoxNativeBridge.beginUI2Gesture({
       parameterId,
       gestureId: gesture.gestureId,
     }).then((result) => {
-      if (result?.success) return
+      if (result?.success) {
+        gesture.nativeStarted = true
+        return true
+      }
       gesture.failed = true
       if (activeRef.current === gesture) activeRef.current = null
       setDraggingVisual(false)
       store.releaseLocalGesture(parameterId)
+      releaseGestureActivity(gesture)
+      return false
+    }).catch(() => {
+      gesture.failed = true
+      if (activeRef.current === gesture) activeRef.current = null
+      setDraggingVisual(false)
+      store.releaseLocalGesture(parameterId)
+      releaseGestureActivity(gesture)
+      return false
     })
     return gesture
   }
@@ -340,29 +411,59 @@ export function useUI2ParameterGesture({
     if (!gesture || gesture.closing) return
     gesture.closing = true
     if (gesture.wheelTimer) window.clearTimeout(gesture.wheelTimer)
-    flushPending(gesture)
-    await gesture.nativeChain
+    if (gesture.rafId) {
+      cancelAnimationFrame(gesture.rafId)
+      gesture.rafId = 0
+    }
+    const begun = await gesture.beginPromise
+    if (gesture.inFlight) await gesture.inFlight
 
-    gesture.sequence += 1
-    const ended = await superVoxNativeBridge.endUI2Gesture({
-      parameterId,
-      normalizedValue: gesture.failed
-        ? gesture.startNormalized
-        : gesture.normalized,
-      gestureId: gesture.gestureId,
-      sequence: gesture.sequence,
-    })
-    if (!gesture.failed)
-      applyNativeResult(gesture, ended)
+    // Keep only the latest update while a native request is in flight, then
+    // deliver that exact final target before ending the host gesture.
+    while (gesture.pending && !gesture.failed) {
+      const pendingUpdate = gesture.pending
+      gesture.pending = null
+      await sendPending(gesture, pendingUpdate)
+    }
 
-    if (activeRef.current === gesture) activeRef.current = null
-    if (ended?.success && !gesture.failed) {
+    let ended: UI2NativeResult | undefined
+    if (begun && gesture.nativeStarted) {
+      gesture.sequence += 1
+      ended = await superVoxNativeBridge.endUI2Gesture({
+        parameterId,
+        normalizedValue: gesture.failed
+          ? gesture.startNormalized
+          : gesture.canonicalNormalized,
+        gestureId: gesture.gestureId,
+        sequence: gesture.sequence,
+      })
+      gesture.nativeStarted = false
+    }
+
+    const committed = Boolean(
+      !gesture.failed
+      && ended?.success
+      && Number.isFinite(ended.normalizedValue),
+    )
+    if (committed) {
+      gesture.normalized = clamp01(ended!.normalizedValue!)
+      gesture.canonicalNormalized = gesture.normalized
+      applyKnobDomValue(
+        rootRef.current,
+        parameterId,
+        gesture.normalized,
+        languageRef.current,
+        ended?.value,
+      )
       store.endLocalGesture(parameterId, gesture.normalized)
       scheduleGestureRelease(store, parameterId)
     }
     else {
       store.releaseLocalGesture(parameterId)
     }
+
+    if (activeRef.current === gesture) activeRef.current = null
+    releaseGestureActivity(gesture)
     setDraggingVisual(false)
   }
 
@@ -375,6 +476,7 @@ export function useUI2ParameterGesture({
     gesture.pointerId = event.pointerId
     gesture.startY = event.clientY
     gesture.startNormalized = gesture.normalized
+    gesture.pointerScale = Math.max(0.0001, getHostViewportState().scale)
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -385,7 +487,10 @@ export function useUI2ParameterGesture({
     event.preventDefault()
     const fineScale = event.shiftKey || event.altKey ? 0.15 : 1
     const normalized = gesture.startNormalized
-      + ((gesture.startY - event.clientY) / 230) * fineScale
+      + (
+        (gesture.startY - event.clientY)
+        / (230 * gesture.pointerScale)
+      ) * fineScale
     scheduleNativeUpdate(gesture, normalized)
   }
 
@@ -393,6 +498,9 @@ export function useUI2ParameterGesture({
     const gesture = activeRef.current
     if (!gesture || gesture.kind !== "pointer" || gesture.pointerId !== event.pointerId)
       return
+    // Pointer ownership ends synchronously. Native gesture teardown may still
+    // finish asynchronously, but it must not block a new route-surface press.
+    releaseGestureActivity(gesture)
     void finish()
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId)

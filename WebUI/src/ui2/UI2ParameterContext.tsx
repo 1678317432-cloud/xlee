@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useMemo,
   useSyncExternalStore,
   type ReactNode,
 } from "react"
@@ -22,8 +23,12 @@ export function UI2ParameterProvider({
   nativeBridgeAvailable,
   children,
 }: UI2ParameterContextValue & { children: ReactNode }) {
+  const value = useMemo(
+    () => ({ store, nativeBridgeAvailable }),
+    [store, nativeBridgeAvailable],
+  )
   return (
-    <UI2ParameterContext.Provider value={{ store, nativeBridgeAvailable }}>
+    <UI2ParameterContext.Provider value={value}>
       {children}
     </UI2ParameterContext.Provider>
   )

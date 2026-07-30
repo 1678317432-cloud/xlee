@@ -1,3 +1,4 @@
+import { memo } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type {
   LanguageName,
@@ -16,7 +17,7 @@ import { SpaceDelayReverbModule } from "./modules/SpaceDelayReverbModule"
 import { TubeWidthUtilityModule } from "./modules/TubeWidthUtilityModule"
 import "./ui2.css"
 
-export function ProPanelShell({
+function ProPanelShellComponent({
   locale,
   language,
   parameterStore,
@@ -56,3 +57,5 @@ export function ProPanelShell({
     </UI2ParameterProvider>
   )
 }
+
+export const ProPanelShell = memo(ProPanelShellComponent)

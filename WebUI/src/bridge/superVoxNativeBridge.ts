@@ -128,6 +128,15 @@ export type UI2NativeResult = {
   canRedo?: boolean
 }
 
+export type NativeRuntimeProvenance = {
+  sourceCommit: string
+  webUiBuildId: string
+  embeddedArchiveHash: string
+  embeddedArchiveHashShort: string
+  buildType: string
+  parameterContractVersion: string
+}
+
 type NativeAction =
   | "power"
   | "undo"
@@ -215,6 +224,10 @@ export const superVoxNativeBridge = {
 
   ready() {
     return invokeNative<NativeUiState>("supervoxReady")
+  },
+
+  runtimeProvenance() {
+    return invokeNative<NativeRuntimeProvenance>("supervoxRuntimeProvenance")
   },
 
   subscribeState(listener: (state: NativeUiState) => void) {

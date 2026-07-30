@@ -9,6 +9,22 @@
 #include <cmath>
 #include <unordered_map>
 
+#ifndef SUPERVOX_SOURCE_COMMIT
+ #define SUPERVOX_SOURCE_COMMIT "unreported"
+#endif
+#ifndef SUPERVOX_WEBUI_BUILD_ID
+ #define SUPERVOX_WEBUI_BUILD_ID "unreported"
+#endif
+#ifndef SUPERVOX_WEBUI_ARCHIVE_HASH
+ #define SUPERVOX_WEBUI_ARCHIVE_HASH "unreported"
+#endif
+#ifndef SUPERVOX_BUILD_TYPE
+ #define SUPERVOX_BUILD_TYPE "unknown"
+#endif
+#ifndef SUPERVOX_PARAMETER_CONTRACT_VERSION
+ #define SUPERVOX_PARAMETER_CONTRACT_VERSION "v2.003-apvts-68"
+#endif
+
 namespace
 {
 constexpr int editorWidth = 1180;
@@ -271,7 +287,12 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 void SuperVoxAudioProcessorEditor::resized()
 {
     if (webView)
-        webView->setBounds(getLocalBounds());
+    {
+        const auto bounds = getLocalBounds();
+        webView->setBounds(browserReady
+                               ? bounds
+                               : bounds.translated(bounds.getWidth(), 0));
+    }
 }
 
 void SuperVoxAudioProcessorEditor::visibilityChanged()
@@ -299,7 +320,8 @@ void SuperVoxAudioProcessorEditor::ensureWebViewLoaded()
         [this] (const juce::String& error) { handleBrowserError(error); });
     webViewLoaded = true;
     addAndMakeVisible(*webView);
-    webView->setBounds(getLocalBounds());
+    const auto bounds = getLocalBounds();
+    webView->setBounds(bounds.translated(bounds.getWidth(), 0));
     webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
     startTimerHz(30);
 }
@@ -318,6 +340,7 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
     using Options = juce::WebBrowserComponent::Options;
     return Options {}
         .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()
         .withNativeFunction("supervoxReady",
                             [this] (const juce::Array<juce::var>&, NativeCompletion complete)
                             {
@@ -328,7 +351,32 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                 forceStateSync = false;
                                 ++uiStateRevision;
                                 const auto state = buildUiState();
+                                if (webView != nullptr)
+                                    webView->setBounds(getLocalBounds());
                                 complete(state);
+                            })
+        .withNativeFunction("supervoxRuntimeProvenance",
+                            [] (const juce::Array<juce::var>&,
+                                NativeCompletion complete)
+                            {
+                                const juce::String archiveHash {
+                                    SUPERVOX_WEBUI_ARCHIVE_HASH
+                                };
+                                complete(object({
+                                    { "sourceCommit",
+                                      juce::String { SUPERVOX_SOURCE_COMMIT } },
+                                    { "webUiBuildId",
+                                      juce::String { SUPERVOX_WEBUI_BUILD_ID } },
+                                    { "embeddedArchiveHash", archiveHash },
+                                    { "embeddedArchiveHashShort",
+                                      archiveHash.substring(0, 12) },
+                                    { "buildType",
+                                      juce::String { SUPERVOX_BUILD_TYPE } },
+                                    { "parameterContractVersion",
+                                      juce::String {
+                                          SUPERVOX_PARAMETER_CONTRACT_VERSION
+                                      } },
+                                }));
                             })
         .withNativeFunction("supervoxBeginGesture",
                             [this] (const juce::Array<juce::var>& args, NativeCompletion complete)

@@ -1,7 +1,11 @@
 import { Power, Redo2, Undo2 } from "lucide-react"
 import { MotionConfig } from "motion/react"
 import {
+  lazy,
+  Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,17 +37,21 @@ import {
   superVoxNativeBridge,
   type NativeMeterState,
   type NativePresetActionResult,
+  type NativeRuntimeProvenance,
   type NativeUiState,
   type PresetUiSnapshot,
 } from "./bridge/superVoxNativeBridge"
 import { getLocale } from "./i18n"
-import { ProPanelShell } from "./ui2/ProPanelShell"
 import { formatUI2Parameter } from "./ui2/UI2ParameterSchema"
 import {
   UI2ParameterStore,
   type UI2ParameterDeltaBatch,
 } from "./ui2/UI2ParameterStore"
 import { sharedMotionClock } from "./visual-engine/Motion/MotionClock"
+import {
+  getHostViewportState,
+  installHostViewportState,
+} from "./layout/HostViewportState"
 import type {
   EditionName,
   LanguageName,
@@ -61,6 +69,17 @@ const VISUAL_DIAGNOSTICS_ENABLED =
   import.meta.env.DEV
   && new URLSearchParams(window.location.search).has("diagnostics")
 const SOURCE_COMMIT = (import.meta.env.VITE_SUPERVOX_SOURCE_COMMIT ?? "unreported").trim()
+const WEB_UI_BUILD_ID =
+  (import.meta.env.VITE_SUPERVOX_WEBUI_BUILD_ID ?? "unreported").trim()
+const WEB_BUILD_TYPE =
+  (import.meta.env.VITE_SUPERVOX_BUILD_TYPE ?? "production").trim()
+const PARAMETER_CONTRACT_VERSION =
+  (import.meta.env.VITE_SUPERVOX_PARAMETER_CONTRACT_VERSION
+    ?? "v2.003-apvts-68").trim()
+const LazyProPanelShell = lazy(async () => {
+  const module = await import("./ui2/ProPanelShell")
+  return { default: module.ProPanelShell }
+})
 const emptyPresetOptions: Record<ModeName, PresetOption[]> = {
   streamer: [],
   music: [],
@@ -220,6 +239,7 @@ function initialState(theme: ThemeName): Stage1State {
 
 export function App() {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const designCanvasRef = useRef<HTMLDivElement>(null)
   const productPanelRef = useRef<HTMLDivElement>(null)
   const renderCountRef = useRef(0)
   const commitCountRef = useRef(0)
@@ -237,6 +257,8 @@ export function App() {
   )
   renderCountRef.current += 1
   const [page, setPage] = useState<AppPage>(initialPage)
+  const [ui2Prepared, setUi2Prepared] = useState(() => initialPage() === "ui2")
+  const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null)
   const [hostScalePreview, setHostScalePreview] =
     useState<1 | 1.25 | 1.5>(initialHostScalePreview)
   const [devRuntime, setDevRuntime] = useState({
@@ -273,7 +295,6 @@ export function App() {
   }
   const theme = state.theme
   const reducedMotion = useReducedMotionPreference()
-  const [scale, setScale] = useState(1)
   const search = useMemo(() => new URLSearchParams(window.location.search), [])
   const [overlayVisible, setOverlayVisible] = useState(search.get("overlay") === "1")
   const [overlayOpacity, setOverlayOpacity] = useState(Number(search.get("overlayOpacity") ?? 50))
@@ -410,14 +431,14 @@ export function App() {
 
       const current = currentStore.stage
       const mode = nativeState.mode
-      const selectedPreset =
-        nativeState.presets[mode].find(
-          (preset) => preset.id === nativeState.selectedPresetId,
-        ) ?? nativeState.presets[mode][0]
+      const selectedPreset = nativeState.presets[mode].find(
+        (preset) => preset.id === nativeState.selectedPresetId,
+      )
       const modeStates = {
         ...current.modeStates,
         [mode]: {
-          selectedPresetId: selectedPreset?.id ?? current.modeStates[mode].selectedPresetId,
+          selectedPresetId:
+            selectedPreset?.id ?? current.modeStates[mode].selectedPresetId,
           processingMode: nativeState.parameters.processingMode,
         },
       }
@@ -555,19 +576,68 @@ export function App() {
     })
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = viewportRef.current
-    if (!viewport) return
+    const canvas = designCanvasRef.current
+    if (!viewport || !canvas) return
+    return installHostViewportState({
+      viewport,
+      canvas,
+      designWidth: DESIGN_WIDTH,
+      designHeight: DESIGN_HEIGHT,
+    })
+  }, [])
 
-    const update = () => {
-      setScale(Math.min(viewport.clientWidth / DESIGN_WIDTH, viewport.clientHeight / DESIGN_HEIGHT))
+  useEffect(() => {
+    if (ui2Prepared) return
+
+    let firstFrame = 0
+    let secondFrame = 0
+    let idleId = 0
+    let timeoutId = 0
+    let cancelled = false
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (
+        callback: () => void,
+        options?: { timeout: number },
+      ) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    const prepare = () => {
+      if (!cancelled) setUi2Prepared(true)
     }
 
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(viewport)
-    return () => observer.disconnect()
-  }, [])
+    firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        if (idleWindow.requestIdleCallback) {
+          idleId = idleWindow.requestIdleCallback(prepare, { timeout: 1200 })
+          return
+        }
+        timeoutId = window.setTimeout(prepare, 80)
+      })
+    })
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(firstFrame)
+      cancelAnimationFrame(secondFrame)
+      if (idleId) idleWindow.cancelIdleCallback?.(idleId)
+      if (timeoutId) window.clearTimeout(timeoutId)
+    }
+  }, [ui2Prepared])
+
+  useLayoutEffect(() => {
+    const inactivePage = productPanelRef.current?.querySelector<HTMLElement>(
+      `.ui-page-layer[data-page-active="false"]`,
+    )
+    const focusedElement = document.activeElement
+    if (
+      inactivePage
+      && focusedElement instanceof HTMLElement
+      && inactivePage.contains(focusedElement)
+    )
+      focusedElement.blur()
+  }, [page])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -591,6 +661,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (!VISUAL_DIAGNOSTICS_ENABLED) return
     const viewport = viewportRef.current
     const productPanel = productPanelRef.current
     if (!viewport || !productPanel) return
@@ -618,6 +689,7 @@ export function App() {
           }
         }
 
+        const viewportState = getHostViewportState()
         const profile: HostVisualProfile = {
           sourceCommit: SOURCE_COMMIT,
           viewport: {
@@ -632,7 +704,7 @@ export function App() {
               }
             : null,
           devicePixelRatio: window.devicePixelRatio || 1,
-          designScale: scale,
+          designScale: viewportState.scale,
           designCanvas: {
             width: DESIGN_WIDTH,
             height: DESIGN_HEIGHT,
@@ -698,7 +770,7 @@ export function App() {
       observer.disconnect()
       window.visualViewport?.removeEventListener("resize", captureProfile)
     }
-  }, [scale, state.language, theme])
+  }, [state.language, theme])
 
   useEffect(() => {
     if (!superVoxNativeBridge.isAvailable) return
@@ -715,6 +787,30 @@ export function App() {
       unsubscribeState()
       unsubscribeUI2()
     }
+  }, [])
+
+  useEffect(() => {
+    const webProvenance: NativeRuntimeProvenance = {
+      sourceCommit: SOURCE_COMMIT,
+      webUiBuildId: WEB_UI_BUILD_ID,
+      embeddedArchiveHash: "browser-not-embedded",
+      embeddedArchiveHashShort: "browser",
+      buildType: WEB_BUILD_TYPE,
+      parameterContractVersion: PARAMETER_CONTRACT_VERSION,
+    }
+    const runtimeWindow = window as Window & {
+      __SUPERVOX_RUNTIME_PROVENANCE__?: NativeRuntimeProvenance
+    }
+    runtimeWindow.__SUPERVOX_RUNTIME_PROVENANCE__ = webProvenance
+
+    if (!superVoxNativeBridge.isAvailable) return
+    void superVoxNativeBridge.runtimeProvenance().then((nativeProvenance) => {
+      if (!nativeProvenance) return
+      runtimeWindow.__SUPERVOX_RUNTIME_PROVENANCE__ = {
+        ...webProvenance,
+        ...nativeProvenance,
+      }
+    })
   }, [])
 
   useEffect(() => {
@@ -751,6 +847,7 @@ export function App() {
   }, [locale])
 
   useEffect(() => {
+    if (!VISUAL_DIAGNOSTICS_ENABLED) return
     commitCountRef.current += 1
     const panel = productPanelRef.current
     if (!panel) return
@@ -853,22 +950,28 @@ export function App() {
     }))
   }
 
-  function changeMode(mode: ModeName) {
+  async function changeMode(mode: ModeName) {
     if (!superVoxNativeBridge.isAvailable) {
       const nextTheme = mode === "music" ? "gold" : "blue"
       updateState({ mode, theme: nextTheme })
-      return
+      return true
     }
-    void superVoxNativeBridge.switchMode(mode).then(async (success) => {
-      if (!success) return
+    try {
+      const success = await superVoxNativeBridge.switchMode(mode)
+      if (!success) return false
       const nativeState = await superVoxNativeBridge.ready()
-      if (nativeState) applyNativeState(nativeState)
-    })
+      if (!nativeState) return false
+      applyNativeState(nativeState)
+      return true
+    }
+    catch {
+      return false
+    }
   }
 
-  function changePreset(selectedPresetId: string) {
+  async function changePreset(selectedPresetId: string) {
     const preset = presetOptions.find((option) => option.id === selectedPresetId)
-    if (!preset) return
+    if (!preset) return false
 
     if (!superVoxNativeBridge.isAvailable) {
       updateState({
@@ -880,7 +983,7 @@ export function App() {
           },
         },
       })
-      return
+      return true
     }
     const panel = productPanelRef.current
     const requestId = ++presetRequestRef.current
@@ -888,19 +991,38 @@ export function App() {
       panel.dataset.presetPending = "true"
       panel.dataset.pendingPresetId = selectedPresetId
     }
-    void superVoxNativeBridge.selectPreset(selectedPresetId).then((result) => {
+    try {
+      const result = await superVoxNativeBridge.selectPreset(selectedPresetId)
+      if (requestId !== presetRequestRef.current) return false
+      if (!result?.success || !result.snapshot) return false
+      presetMetricsRef.current.presetLoadMs = result.presetLoadMs
+      presetMetricsRef.current.bridgeMessageCount = result.bridgeMessageCount
+      applyPresetSnapshot(result.snapshot)
+      return true
+    }
+    catch {
+      return false
+    }
+    finally {
       if (panel && requestId === presetRequestRef.current) {
         panel.dataset.presetPending = "false"
         delete panel.dataset.pendingPresetId
       }
-      if (!result?.success || !result.snapshot) {
-        return
-      }
-      presetMetricsRef.current.presetLoadMs = result.presetLoadMs
-      presetMetricsRef.current.bridgeMessageCount = result.bridgeMessageCount
-      applyPresetSnapshot(result.snapshot)
-    })
+    }
   }
+
+  const navigateToPage = useCallback((nextPage: AppPage) => {
+    if (nextPage === "ui2") setUi2Prepared(true)
+    setPage(nextPage)
+  }, [])
+  const navigateToUi1 = useCallback(
+    () => navigateToPage("ui1"),
+    [navigateToPage],
+  )
+  const navigateToUi2 = useCallback(
+    () => navigateToPage("ui2"),
+    [navigateToPage],
+  )
 
   async function saveUserPreset(
     name: string,
@@ -995,12 +1117,8 @@ export function App() {
       >
       <div className="stage-viewport" ref={viewportRef}>
         <div
+          ref={designCanvasRef}
           className="design-canvas"
-          style={{
-            width: DESIGN_WIDTH,
-            height: DESIGN_HEIGHT,
-            transform: `translate(-50%, -50%) scale(${scale})`,
-          }}
         >
           <div
             ref={productPanelRef}
@@ -1049,7 +1167,12 @@ export function App() {
               />
             </div>
 
-            {page === "ui1" && (
+            <div
+              className="ui-page-layer ui-page-layer--ui1"
+              data-page-active={page === "ui1" ? "true" : "false"}
+              aria-hidden={page !== "ui1"}
+              inert={page !== "ui1"}
+            >
               <TopControlStrip
                 state={state}
                 theme={theme}
@@ -1063,9 +1186,47 @@ export function App() {
                 onOpenPresetFolder={openPresetFolder}
                 onProcessingModeChange={changeProcessingMode}
                 onLanguageChange={changeLanguage}
-                onNavigateNext={() => setPage("ui2")}
+                onNavigateNext={navigateToUi2}
+                overlayRoot={overlayRoot}
+                active={page === "ui1"}
               />
-            )}
+              <ModeCard theme={theme} locale={locale} language={state.language} />
+              <FooterConsole
+                state={state}
+                defaultSpaceValue={parameterDefaults.spaceAmount}
+                locale={locale}
+                learnMoreUnavailable={learnMoreUnavailable}
+                productLearnMoreUrl={productLearnMoreUrl}
+                overlayRoot={overlayRoot}
+                active={page === "ui1"}
+                onInputChange={(input) => {
+                  updateState({ input })
+                  superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)
+                }}
+                onOutputChange={(output) => {
+                  updateState({ output })
+                  superVoxNativeBridge.setParameter("OUTPUT_GAIN_DB", output / 100)
+                }}
+                onMutedChange={(muted) => {
+                  updateState({ muted })
+                  superVoxNativeBridge.setParameter("GLOBAL_INPUT_MUTE", muted ? 1 : 0)
+                }}
+                onSpaceChange={(spaceValue) => {
+                  updateState({ spaceValue })
+                  superVoxNativeBridge.setParameter("SPACE_AMOUNT", spaceValue)
+                }}
+                onInputGestureStart={() => superVoxNativeBridge.beginGesture("INPUT_GAIN_DB")}
+                onInputGestureEnd={() => superVoxNativeBridge.endGesture("INPUT_GAIN_DB")}
+                onOutputGestureStart={() => superVoxNativeBridge.beginGesture("OUTPUT_GAIN_DB")}
+                onOutputGestureEnd={() => superVoxNativeBridge.endGesture("OUTPUT_GAIN_DB")}
+                onMuteGestureStart={() => superVoxNativeBridge.beginGesture("GLOBAL_INPUT_MUTE")}
+                onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
+                onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
+                onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
+                onSpaceInteractionChange={setSpaceInteractionState}
+                onLearnMore={onLearnMore}
+              />
+            </div>
 
             <SignatureVisualPlaceholder
               interfaceMode={page}
@@ -1080,55 +1241,27 @@ export function App() {
               onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
               onGoGestureEnd={() => superVoxNativeBridge.endGesture("GO_AMOUNT")}
             />
-            {page === "ui1" ? (
-              <>
-                <ModeCard theme={theme} locale={locale} language={state.language} />
-                <FooterConsole
-                  state={state}
-                  defaultSpaceValue={parameterDefaults.spaceAmount}
-                  locale={locale}
-                  learnMoreUnavailable={learnMoreUnavailable}
-                  productLearnMoreUrl={productLearnMoreUrl}
-                  onInputChange={(input) => {
-                    updateState({ input })
-                    superVoxNativeBridge.setParameter("INPUT_GAIN_DB", input / 100)
-                  }}
-                  onOutputChange={(output) => {
-                    updateState({ output })
-                    superVoxNativeBridge.setParameter("OUTPUT_GAIN_DB", output / 100)
-                  }}
-                  onMutedChange={(muted) => {
-                    updateState({ muted })
-                    superVoxNativeBridge.setParameter("GLOBAL_INPUT_MUTE", muted ? 1 : 0)
-                  }}
-                  onSpaceChange={(spaceValue) => {
-                    updateState({ spaceValue })
-                    superVoxNativeBridge.setParameter("SPACE_AMOUNT", spaceValue)
-                  }}
-                  onInputGestureStart={() => superVoxNativeBridge.beginGesture("INPUT_GAIN_DB")}
-                  onInputGestureEnd={() => superVoxNativeBridge.endGesture("INPUT_GAIN_DB")}
-                  onOutputGestureStart={() => superVoxNativeBridge.beginGesture("OUTPUT_GAIN_DB")}
-                  onOutputGestureEnd={() => superVoxNativeBridge.endGesture("OUTPUT_GAIN_DB")}
-                  onMuteGestureStart={() => superVoxNativeBridge.beginGesture("GLOBAL_INPUT_MUTE")}
-                  onMuteGestureEnd={() => superVoxNativeBridge.endGesture("GLOBAL_INPUT_MUTE")}
-                  onSpaceGestureStart={() => superVoxNativeBridge.beginGesture("SPACE_AMOUNT")}
-                  onSpaceGestureEnd={() => superVoxNativeBridge.endGesture("SPACE_AMOUNT")}
-                  onSpaceInteractionChange={setSpaceInteractionState}
-                  onLearnMore={onLearnMore}
-                />
-              </>
-            ) : (
-              <ProPanelShell
-                locale={locale}
-                language={state.language}
-                mode={state.mode}
-                selectedPreset={selectedPreset}
-                processingMode={activeModeState.processingMode}
-                theme={theme}
-                parameterStore={ui2ParameterStore}
-                nativeBridgeAvailable={superVoxNativeBridge.isUI2Available}
-                onBack={() => setPage("ui1")}
-              />
+            {ui2Prepared && (
+              <div
+                className="ui-page-layer ui-page-layer--ui2"
+                data-page-active={page === "ui2" ? "true" : "false"}
+                aria-hidden={page !== "ui2"}
+                inert={page !== "ui2"}
+              >
+                <Suspense fallback={null}>
+                  <LazyProPanelShell
+                    locale={locale}
+                    language={state.language}
+                    mode={state.mode}
+                    selectedPreset={selectedPreset}
+                    processingMode={activeModeState.processingMode}
+                    theme={theme}
+                    parameterStore={ui2ParameterStore}
+                    nativeBridgeAvailable={superVoxNativeBridge.isUI2Available}
+                    onBack={navigateToUi1}
+                  />
+                </Suspense>
+              </div>
             )}
 
             {verificationBuildId && (
@@ -1137,6 +1270,13 @@ export function App() {
               </div>
             )}
           </div>
+          <div
+            ref={setOverlayRoot}
+            id="supervox-overlay-root"
+            className="overlay-root"
+            data-theme={theme}
+            aria-live="off"
+          />
           {page === "ui1" && (
             <ReferenceOverlay
               theme={theme}
@@ -1154,14 +1294,14 @@ export function App() {
             <button
               type="button"
               className={page === "ui1" ? "is-selected" : ""}
-              onClick={() => setPage("ui1")}
+              onClick={() => navigateToPage("ui1")}
             >
               UI1
             </button>
             <button
               type="button"
               className={page === "ui2" ? "is-selected" : ""}
-              onClick={() => setPage("ui2")}
+              onClick={() => navigateToPage("ui2")}
             >
               UI2
             </button>

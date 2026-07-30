@@ -58,6 +58,7 @@ export function SuperVoxPremiumKnob({
       aria-valuenow={Math.round(progress * 1000) / 10}
       tabIndex={gesture.canInteract ? 0 : -1}
       data-parameter-id={parameterId}
+      data-param-control
       data-component="SuperVoxPremiumKnob"
       data-knob-size={size}
       data-interactive={gesture.canInteract ? "true" : "false"}

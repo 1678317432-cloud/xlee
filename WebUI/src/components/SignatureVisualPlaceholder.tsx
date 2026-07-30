@@ -84,8 +84,12 @@ export function SignatureVisualPlaceholder({
           </svg>
         </aside>
       )}
-      {interfaceMode === "ui1" && (
-        <>
+      <div
+        className="signature-ui1-controls"
+        data-page-active={interfaceMode === "ui1" ? "true" : "false"}
+        aria-hidden={interfaceMode !== "ui1"}
+        inert={interfaceMode !== "ui1"}
+      >
           <GoMacroInteractionLayer
             value={normalizedGo}
             defaultValue={defaultGoAmount}
@@ -103,8 +107,7 @@ export function SignatureVisualPlaceholder({
             <div className="signature-subtitle">{locale.signature.subtitle}</div>
             <div className="signature-value">{percent}%</div>
           </div>
-        </>
-      )}
+      </div>
     </section>
   )
 }

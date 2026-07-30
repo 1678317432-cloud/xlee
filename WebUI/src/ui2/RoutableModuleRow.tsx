@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName } from "../types"
 import { superVoxNativeBridge } from "../bridge/superVoxNativeBridge"
+import { getHostViewportState } from "../layout/HostViewportState"
 import {
   useUI2Parameter,
   useUI2ParameterContext,
 } from "./UI2ParameterContext"
 import type { UI2ParameterId, UI2ParameterReading } from "./UI2ParameterSchema"
+import { isUI2ParameterGestureActive } from "./useUI2ParameterGesture"
 import { AirModule } from "./modules/AirModule"
 import { CompressorModule } from "./modules/CompressorModule"
 import { FiveBandEqModule } from "./modules/FiveBandEqModule"
@@ -24,6 +26,28 @@ const routeParameterIds: UI2ParameterId[] = [
   "ROUTE_MODULE_4",
 ]
 const moduleSlugs = ["eq", "compressor", "air", "smart", "tape"] as const
+const routeDragBlockedSelector = [
+  "[data-param-control]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "a",
+  "[role='slider']",
+  "[role='switch']",
+  "[role='button']",
+  "[contenteditable='true']",
+].join(",")
+
+type RouteDragCandidate = {
+  pointerId: number
+  sourceModule: RouteModuleIndex
+  startX: number
+  startY: number
+  startOrder: RouteModuleIndex[]
+  captureElement: HTMLDivElement
+  dragging: boolean
+}
 
 function sanitizeOrder(readings: UI2ParameterReading[]) {
   const used = new Set<RouteModuleIndex>()
@@ -78,7 +102,8 @@ export function RoutableModuleRow({
   const [isCommitting, setIsCommitting] = useState(false)
   const orderRef = useRef(order)
   const draggingRef = useRef<RouteModuleIndex | null>(null)
-  const dropHandledRef = useRef(false)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const routeDragCleanupRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     orderRef.current = order
@@ -90,6 +115,8 @@ export function RoutableModuleRow({
       setOrder(sourceOrder)
     }
   }, [sourceOrderKey])
+
+  useEffect(() => () => routeDragCleanupRef.current?.(), [])
 
   const persistOrder = async (nextOrder: RouteModuleIndex[]) => {
     if (!nativeBridgeAvailable) return
@@ -133,32 +160,121 @@ export function RoutableModuleRow({
     return next
   }
 
-  const finishDrop = (
-    event: React.DragEvent,
-    targetModule?: RouteModuleIndex,
+  const beginRouteCandidate = (
+    event: React.PointerEvent<HTMLDivElement>,
+    moduleIndex: RouteModuleIndex,
   ) => {
-    event.preventDefault()
-    event.stopPropagation()
-    dropHandledRef.current = true
-    const sourceModule = draggingRef.current
-    const committedOrder = targetModule === undefined
-      ? orderRef.current
-      : previewMove(sourceModule, targetModule)
-    draggingRef.current = null
-    setDraggingModule(null)
-    setDropTargetModule(null)
-    void persistOrder(committedOrder)
+    if (
+      !nativeBridgeAvailable
+      || isCommitting
+      || !event.isPrimary
+      || event.button !== 0
+      || isUI2ParameterGestureActive()
+    )
+      return
+
+    const target = event.target
+    if (!(target instanceof Element)) return
+    if (target.closest(routeDragBlockedSelector)) return
+    if (!event.currentTarget.hasAttribute("data-route-drag-surface")) return
+
+    routeDragCleanupRef.current?.()
+    const candidate: RouteDragCandidate = {
+      pointerId: event.pointerId,
+      sourceModule: moduleIndex,
+      startX: event.clientX,
+      startY: event.clientY,
+      startOrder: [...orderRef.current],
+      captureElement: event.currentTarget,
+      dragging: false,
+    }
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handlePointerMove)
+      window.removeEventListener("pointerup", handlePointerUp)
+      window.removeEventListener("pointercancel", handlePointerCancel)
+      if (routeDragCleanupRef.current === cleanup)
+        routeDragCleanupRef.current = null
+    }
+
+    const finishVisualState = () => {
+      draggingRef.current = null
+      setDraggingModule(null)
+      setDropTargetModule(null)
+      if (candidate.captureElement.hasPointerCapture(candidate.pointerId))
+        candidate.captureElement.releasePointerCapture(candidate.pointerId)
+    }
+
+    const moduleUnderPointer = (clientX: number, clientY: number) => {
+      const hit = document.elementFromPoint(clientX, clientY)
+      const module = hit?.closest<HTMLElement>("[data-route-draggable-module]")
+      if (!module || !rowRef.current?.contains(module)) return null
+      const rawIndex = Number(module.dataset.moduleIndex)
+      return Number.isInteger(rawIndex) && rawIndex >= 0 && rawIndex <= 4
+        ? rawIndex as RouteModuleIndex
+        : null
+    }
+
+    const handlePointerMove = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== candidate.pointerId) return
+      const logicalDistance = Math.hypot(
+        pointerEvent.clientX - candidate.startX,
+        pointerEvent.clientY - candidate.startY,
+      ) / Math.max(0.0001, getHostViewportState().scale)
+
+      if (!candidate.dragging) {
+        if (logicalDistance < 5 || isUI2ParameterGestureActive()) return
+        candidate.dragging = true
+        draggingRef.current = candidate.sourceModule
+        setDraggingModule(candidate.sourceModule)
+        candidate.captureElement.setPointerCapture(candidate.pointerId)
+      }
+
+      pointerEvent.preventDefault()
+      const targetModule = moduleUnderPointer(
+        pointerEvent.clientX,
+        pointerEvent.clientY,
+      )
+      if (targetModule === null || targetModule === candidate.sourceModule) {
+        setDropTargetModule(null)
+        return
+      }
+      setDropTargetModule(targetModule)
+      previewMove(candidate.sourceModule, targetModule)
+    }
+
+    const handlePointerUp = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== candidate.pointerId) return
+      cleanup()
+      const shouldCommit = candidate.dragging
+        && orderRef.current.join("-") !== candidate.startOrder.join("-")
+      const committedOrder = [...orderRef.current]
+      finishVisualState()
+      if (shouldCommit) void persistOrder(committedOrder)
+    }
+
+    const handlePointerCancel = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== candidate.pointerId) return
+      cleanup()
+      orderRef.current = candidate.startOrder
+      setOrder(candidate.startOrder)
+      finishVisualState()
+    }
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: false })
+    window.addEventListener("pointerup", handlePointerUp)
+    window.addEventListener("pointercancel", handlePointerCancel)
+    routeDragCleanupRef.current = cleanup
   }
 
   return (
     <div
+      ref={rowRef}
       className="ui2-routable-module-row"
       role="list"
       aria-label={locale.ui2.routing.editor}
       data-route-order={order.join(",")}
       data-route-source={nativeBridgeAvailable ? "apvts" : "preview"}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={finishDrop}
     >
       {order.map((moduleIndex, position) => (
         <div
@@ -171,42 +287,13 @@ export function RoutableModuleRow({
           ].join(" ")}
           key={moduleIndex}
           role="listitem"
-          draggable={nativeBridgeAvailable && !isCommitting}
           aria-grabbed={draggingModule === moduleIndex}
+          data-route-draggable-module
+          data-route-drag-surface
           data-module-index={moduleIndex}
           data-route-position={position}
           data-parameter-id={routeParameterIds[position]}
-          onDragStart={(event) => {
-            dropHandledRef.current = false
-            draggingRef.current = moduleIndex
-            setDraggingModule(moduleIndex)
-            setDropTargetModule(null)
-            event.dataTransfer.effectAllowed = "move"
-            event.dataTransfer.setData("text/plain", String(moduleIndex))
-          }}
-          onDragEnter={() => {
-            if (draggingRef.current !== null && draggingRef.current !== moduleIndex)
-              setDropTargetModule(moduleIndex)
-          }}
-          onDragOver={(event) => {
-            event.preventDefault()
-          }}
-          onDragLeave={(event) => {
-            const nextTarget = event.relatedTarget
-            if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget))
-              setDropTargetModule((current) => current === moduleIndex ? null : current)
-          }}
-          onDrop={(event) => finishDrop(event, moduleIndex)}
-          onDragEnd={() => {
-            if (!dropHandledRef.current) {
-              orderRef.current = sourceOrder
-              setOrder(sourceOrder)
-            }
-            dropHandledRef.current = false
-            draggingRef.current = null
-            setDraggingModule(null)
-            setDropTargetModule(null)
-          }}
+          onPointerDown={(event) => beginRouteCandidate(event, moduleIndex)}
         >
           {renderModule(moduleIndex)}
         </div>

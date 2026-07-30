@@ -42,6 +42,7 @@ export function ReadOnlyToggle({
       }
       aria-label={`${label}: ${formatted.value}`}
       data-parameter-id={parameterId}
+      data-param-control
       data-state={active ? "on" : "off"}
       onClick={() => {
         if (!targetChoice || !Number.isFinite(targetChoice.normalizedValue))

@@ -58,6 +58,7 @@ export function TubeWidthUtilityModule({
         <span
           className="ui2-tube-mode__choice"
           data-parameter-ids="TUBE_MOD1,TUBE_MOD2"
+          data-param-control
         >
           <button
             type="button"

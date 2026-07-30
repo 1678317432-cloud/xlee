@@ -73,6 +73,31 @@ set(SUPER_VOX_WEBUI_DIST "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/dist")
 if(NOT EXISTS "${SUPER_VOX_WEBUI_DIST}/index.html")
     message(FATAL_ERROR "WebUI production build is missing. Run pnpm --dir WebUI build before configuring.")
 endif()
+if(NOT EXISTS "${SUPER_VOX_WEBUI_DIST}/runtime-provenance.json")
+    message(FATAL_ERROR "WebUI runtime provenance is missing. Re-run the WebUI production build.")
+endif()
+
+set(SUPER_VOX_SOURCE_COMMIT "unreported")
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE SUPER_VOX_SOURCE_COMMIT
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+endif()
+if(SUPER_VOX_SOURCE_COMMIT STREQUAL "")
+    set(SUPER_VOX_SOURCE_COMMIT "unreported")
+endif()
+
+file(READ "${SUPER_VOX_WEBUI_DIST}/runtime-provenance.json"
+     SUPER_VOX_WEBUI_PROVENANCE_JSON)
+string(JSON SUPER_VOX_WEBUI_BUILD_ID
+       GET "${SUPER_VOX_WEBUI_PROVENANCE_JSON}" webUiBuildId)
+string(JSON SUPER_VOX_PARAMETER_CONTRACT_VERSION
+       GET "${SUPER_VOX_WEBUI_PROVENANCE_JSON}" parameterContractVersion)
 
 set(SUPER_VOX_WEBUI_STAGE "${CMAKE_CURRENT_BINARY_DIR}/supervox_webui_stage")
 set(SUPER_VOX_WEBUI_ARCHIVE "${CMAKE_CURRENT_BINARY_DIR}/SuperVoxWebUI.zip")
@@ -93,6 +118,7 @@ execute_process(
 if(NOT SUPER_VOX_WEBUI_ARCHIVE_RESULT EQUAL 0)
     message(FATAL_ERROR "Failed to create the embedded SuperVox WebUI archive.")
 endif()
+file(SHA256 "${SUPER_VOX_WEBUI_ARCHIVE}" SUPER_VOX_WEBUI_ARCHIVE_HASH)
 
 juce_add_binary_data(SuperVoxWebUiData
     NAMESPACE SuperVoxWebUIData
@@ -201,6 +227,12 @@ target_compile_definitions(SuperVox
         JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+    PRIVATE
+        SUPERVOX_SOURCE_COMMIT="${SUPER_VOX_SOURCE_COMMIT}"
+        SUPERVOX_WEBUI_BUILD_ID="${SUPER_VOX_WEBUI_BUILD_ID}"
+        SUPERVOX_WEBUI_ARCHIVE_HASH="${SUPER_VOX_WEBUI_ARCHIVE_HASH}"
+        SUPERVOX_BUILD_TYPE="$<CONFIG>"
+        SUPERVOX_PARAMETER_CONTRACT_VERSION="${SUPER_VOX_PARAMETER_CONTRACT_VERSION}"
 )
 
 target_link_libraries(SuperVox

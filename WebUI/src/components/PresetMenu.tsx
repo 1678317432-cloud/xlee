@@ -6,12 +6,10 @@ import {
   FolderOpen,
   Save,
 } from "lucide-react"
-import { motion } from "motion/react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName, PresetOption, ThemeName } from "../types"
 import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
-import { BorderBeam } from "../visual-engine/BorderBeam/BorderBeam"
 
 const SAVE_COMMAND = "__save_user_preset__"
 const OPEN_FOLDER_COMMAND = "__open_preset_folder__"
@@ -22,7 +20,9 @@ type PresetMenuProps = {
   language: LanguageName
   locale: LocaleDictionary
   theme: ThemeName
-  onPresetChange: (presetId: string) => void
+  overlayRoot: HTMLElement | null
+  active: boolean
+  onPresetChange: (presetId: string) => Promise<boolean>
   onSavePreset: (name: string, allowOverwrite: boolean) => Promise<NativePresetActionResult>
   onOpenPresetFolder: () => Promise<NativePresetActionResult>
 }
@@ -66,6 +66,8 @@ export function PresetMenu({
   language,
   locale,
   theme,
+  overlayRoot,
+  active,
   onPresetChange,
   onSavePreset,
   onOpenPresetFolder,
@@ -78,9 +80,14 @@ export function PresetMenu({
   const [saveError, setSaveError] = useState("")
   const [canOverwrite, setCanOverwrite] = useState(false)
   const [folderError, setFolderError] = useState("")
-  const selectedPreset = options.find((preset) => preset.id === value) ?? options[0]
-  const selectedCopy = selectedPreset
-    ? presetCopy(selectedPreset, language)
+  const [open, setOpen] = useState(false)
+  const [pendingPresetId, setPendingPresetId] = useState<string | null>(null)
+  const lastValidPresetRef = useRef<PresetOption | null>(null)
+  const selectedPreset = options.find((preset) => preset.id === value)
+  if (selectedPreset) lastValidPresetRef.current = selectedPreset
+  const stableSelectedPreset = selectedPreset ?? lastValidPresetRef.current
+  const selectedCopy = stableSelectedPreset
+    ? presetCopy(stableSelectedPreset, language)
     : { name: locale.top.preset, description: "" }
   const factoryPresets = useMemo(
     () => options.filter((preset) => preset.source === "factory"),
@@ -90,6 +97,10 @@ export function PresetMenu({
     () => options.filter((preset) => preset.source === "user"),
     [options],
   )
+
+  useEffect(() => {
+    if (!active) setOpen(false)
+  }, [active])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -147,31 +158,38 @@ export function PresetMenu({
         setFolderError(result.message || locale.presetMenu.errors.folderUnavailable)
       return
     }
-    onPresetChange(valueOrCommand)
+    setPendingPresetId(valueOrCommand)
+    try {
+      await onPresetChange(valueOrCommand)
+    }
+    finally {
+      setPendingPresetId((current) =>
+        current === valueOrCommand ? null : current)
+    }
   }
 
   return (
     <>
-      <Select.Root value={selectedPreset?.id ?? ""} onValueChange={choose}>
+      <Select.Root
+        value={stableSelectedPreset?.id ?? ""}
+        open={active && open}
+        onOpenChange={(nextOpen) => active && setOpen(nextOpen)}
+        onValueChange={(nextValue) => void choose(nextValue)}
+      >
         <Select.Trigger
           className="control-select control-select--plain preset-select-trigger"
           aria-label={locale.aria.preset}
+          data-pending={pendingPresetId ? "true" : "false"}
         >
-          <motion.span
-            key={`${selectedPreset?.id ?? "none"}-${language}`}
-            className="control-copy"
-            initial={{ opacity: 0.5, y: 3 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          >
+          <span className="control-copy">
             <span className="control-primary">{selectedCopy.name}</span>
             <span className="control-secondary">{selectedCopy.description}</span>
-          </motion.span>
+          </span>
           <Select.Icon className="control-chevron">
             <ChevronDown size={31} strokeWidth={1.55} />
           </Select.Icon>
         </Select.Trigger>
-        <Select.Portal>
+        <Select.Portal container={overlayRoot}>
           <Select.Content
             className="select-content select-content--preset"
             data-theme={theme}
@@ -180,14 +198,6 @@ export function PresetMenu({
             sideOffset={9}
             collisionPadding={18}
           >
-            <BorderBeam
-              className="preset-panel-border-beam"
-              size={112}
-              duration={9.8}
-              delay={3.4}
-              initialOffset={14}
-              borderWidth={1.46}
-            />
             <Select.ScrollUpButton className="preset-scroll-button">
               <ChevronUp size={18} />
             </Select.ScrollUpButton>

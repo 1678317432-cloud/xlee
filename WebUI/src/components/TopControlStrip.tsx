@@ -2,6 +2,7 @@ import * as Select from "@radix-ui/react-select"
 import * as ToggleGroup from "@radix-ui/react-toggle-group"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { motion } from "motion/react"
+import { useEffect, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type {
   LanguageName,
@@ -22,8 +23,10 @@ type TopControlStripProps = {
   selectedPresetId: string
   presetOptions: readonly PresetOption[]
   processingMode: ProcessingModeName
-  onModeChange: (value: ModeName) => void
-  onPresetChange: (presetId: string) => void
+  overlayRoot: HTMLElement | null
+  active: boolean
+  onModeChange: (value: ModeName) => Promise<boolean>
+  onPresetChange: (presetId: string) => Promise<boolean>
   onSavePreset: (name: string, allowOverwrite: boolean) => Promise<NativePresetActionResult>
   onOpenPresetFolder: () => Promise<NativePresetActionResult>
   onProcessingModeChange: (value: ProcessingModeName) => void
@@ -34,12 +37,14 @@ type TopControlStripProps = {
 type ControlSelectProps = {
   value: string
   options: Array<{ value: string; primary: string; secondary: string }>
-  onChange: (value: string) => void
+  onChange: (value: string) => Promise<boolean>
   variant?: "plain" | "selected"
   label: string
   theme: ThemeName
   selectedSecondary?: string
   contentClassName?: string
+  overlayRoot: HTMLElement | null
+  active: boolean
 }
 
 function ControlSelect({
@@ -51,36 +56,57 @@ function ControlSelect({
   theme,
   selectedSecondary,
   contentClassName = "",
+  overlayRoot,
+  active,
 }: ControlSelectProps) {
-  const selected = options.find((option) => option.value === value) ?? options[0]
-  const selectedCopy = selected ?? { value: "", primary: label, secondary: "" }
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const lastValidRef = useRef<(typeof options)[number] | null>(null)
+  const selected = options.find((option) => option.value === value)
+  if (selected) lastValidRef.current = selected
+  const selectedCopy =
+    selected ?? lastValidRef.current ?? { value: "", primary: label, secondary: "" }
+
+  useEffect(() => {
+    if (!active) setOpen(false)
+  }, [active])
+
+  async function changeValue(nextValue: string) {
+    setPending(true)
+    try {
+      await onChange(nextValue)
+    }
+    finally {
+      setPending(false)
+    }
+  }
 
   return (
-    <Select.Root value={selected?.value ?? ""} onValueChange={onChange}>
+    <Select.Root
+      value={selectedCopy.value}
+      open={active && open}
+      onOpenChange={(nextOpen) => active && setOpen(nextOpen)}
+      onValueChange={(nextValue) => void changeValue(nextValue)}
+    >
       <Select.Trigger
         className={`control-select control-select--${variant}`}
         data-variant={variant}
+        data-pending={pending ? "true" : "false"}
         aria-label={label}
       >
-        <motion.span
-          key={`${selectedCopy.value}-${selectedCopy.primary}`}
-          className="control-copy"
-          initial={{ opacity: 0.5, y: 3 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <span className="control-copy">
           <span className="control-primary">{selectedCopy.primary}</span>
           <span className="control-secondary">
             {selectedSecondary ?? selectedCopy.secondary}
           </span>
-        </motion.span>
+        </span>
         {variant === "plain" && (
           <Select.Icon className="control-chevron">
             <ChevronDown size={31} strokeWidth={1.55} />
           </Select.Icon>
         )}
       </Select.Trigger>
-      <Select.Portal>
+      <Select.Portal container={overlayRoot}>
         <Select.Content
           className={`select-content ${contentClassName}`.trim()}
           data-theme={theme}
@@ -155,6 +181,8 @@ export function TopControlStrip({
   onProcessingModeChange,
   onLanguageChange,
   onNavigateNext,
+  overlayRoot,
+  active,
 }: TopControlStripProps) {
   const modeOptions = [
     { value: "streamer", ...locale.top.mode.streamer },
@@ -179,6 +207,8 @@ export function TopControlStrip({
           onChange={(value) => onModeChange(value as ModeName)}
           label={locale.aria.mode}
           theme={theme}
+          overlayRoot={overlayRoot}
+          active={active}
         />
       </div>
       <div className="top-control-cell top-control-cell--preset">
@@ -188,6 +218,8 @@ export function TopControlStrip({
           language={state.language}
           locale={locale}
           theme={theme}
+          overlayRoot={overlayRoot}
+          active={active}
           onPresetChange={onPresetChange}
           onSavePreset={onSavePreset}
           onOpenPresetFolder={onOpenPresetFolder}

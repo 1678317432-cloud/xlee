@@ -7,6 +7,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react"
+import { createPortal } from "react-dom"
 import { useEffect, useRef, useState } from "react"
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -25,6 +26,7 @@ import {
   glowKnobGeometry,
 } from "../visual-engine/Controls/GlowKnob"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
+import { getHostViewportState } from "../layout/HostViewportState"
 
 type FooterConsoleProps = {
   state: Stage1State
@@ -32,6 +34,8 @@ type FooterConsoleProps = {
   locale: LocaleDictionary
   learnMoreUnavailable: boolean
   productLearnMoreUrl: string
+  overlayRoot: HTMLElement | null
+  active: boolean
   onInputChange: (value: number) => void
   onOutputChange: (value: number) => void
   onMutedChange: (value: boolean) => void
@@ -600,23 +604,57 @@ function EditionModule({
   locale,
   learnMoreUnavailable,
   productLearnMoreUrl,
+  overlayRoot,
+  active,
   onLearnMore,
 }: {
   edition: EditionName
   locale: LocaleDictionary
   learnMoreUnavailable: boolean
   productLearnMoreUrl: string
+  overlayRoot: HTMLElement | null
+  active: boolean
   onLearnMore: () => void
 }) {
   const rootRef = useRef<HTMLElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
+  const [popoverPosition, setPopoverPosition] = useState({ left: 0, top: 0 })
+
+  function updatePopoverPosition() {
+    const trigger = triggerRef.current
+    if (!trigger || !overlayRoot) return
+    const triggerBounds = trigger.getBoundingClientRect()
+    const overlayBounds = overlayRoot.getBoundingClientRect()
+    const scale = Math.max(0.0001, getHostViewportState().scale)
+    const width = 320
+    const estimatedHeight = 208
+    const gap = 14
+    const left = Math.max(
+      18,
+      Math.min(
+        1920 - width - 18,
+        (triggerBounds.right - overlayBounds.left) / scale - width,
+      ),
+    )
+    const top = Math.max(
+      18,
+      (triggerBounds.top - overlayBounds.top) / scale - estimatedHeight - gap,
+    )
+    setPopoverPosition({ left, top })
+  }
 
   useEffect(() => {
     if (!open) return
 
     function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (
+        !rootRef.current?.contains(target)
+        && !popoverRef.current?.contains(target)
+      )
+        setOpen(false)
     }
 
     function onKeyDown(event: KeyboardEvent) {
@@ -633,6 +671,10 @@ function EditionModule({
     }
   }, [open])
 
+  useEffect(() => {
+    if (!active) setOpen(false)
+  }, [active])
+
   return (
     <section ref={rootRef} className="footer-module edition-module">
       <button
@@ -645,7 +687,14 @@ function EditionModule({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="edition-popover"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          if (open) {
+            setOpen(false)
+            return
+          }
+          updatePopoverPosition()
+          setOpen(true)
+        }}
       >
         <BorderBeam
           className="edition-trigger-border-beam"
@@ -664,13 +713,18 @@ function EditionModule({
         </span>
         <ChevronDown className="edition-chevron" size={25} strokeWidth={1.45} />
       </button>
-      {open && (
+      {open && active && overlayRoot && createPortal(
         <div
+          ref={popoverRef}
           id="edition-popover"
           className="edition-popover"
           data-theme-edition={edition}
           role="dialog"
           aria-label={locale.aria.edition}
+          style={{
+            left: popoverPosition.left,
+            top: popoverPosition.top,
+          }}
         >
           <BorderBeam
             className="edition-panel-border-beam"
@@ -697,7 +751,8 @@ function EditionModule({
               {locale.edition.unavailable}
             </div>
           )}
-        </div>
+        </div>,
+        overlayRoot,
       )}
     </section>
   )
@@ -709,6 +764,8 @@ export function FooterConsole({
   locale,
   learnMoreUnavailable,
   productLearnMoreUrl,
+  overlayRoot,
+  active,
   onInputChange,
   onOutputChange,
   onMutedChange,
@@ -815,6 +872,8 @@ export function FooterConsole({
         locale={locale}
         learnMoreUnavailable={learnMoreUnavailable}
         productLearnMoreUrl={productLearnMoreUrl}
+        overlayRoot={overlayRoot}
+        active={active}
         onLearnMore={onLearnMore}
       />
     </GlassPanel>

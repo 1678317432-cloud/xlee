@@ -31,6 +31,7 @@ export function ReadOnlyChoice({
       className="ui2-readonly-choice"
       disabled={!enabled || !nativeBridgeAvailable || choices.length === 0}
       data-parameter-id={parameterId}
+      data-param-control
       onClick={() => {
         const currentIndex = Math.max(
           0,
