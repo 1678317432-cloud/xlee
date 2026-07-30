@@ -557,7 +557,11 @@ bool verifySourceContract()
         && editor.find("parameter->getText") != std::string::npos
         && editor.find("if (isShowing() && webViewLoaded)")
             != std::string::npos
-        && editor.find("if (safeThis == nullptr)\n                return;")
+        && editor.find("browserLifetimeState") != std::string::npos
+        && editor.find("generation.load(std::memory_order_acquire)")
+            != std::string::npos
+        && editor.find("safeThis == nullptr") != std::string::npos
+        && editor.find("shuttingDown.load(std::memory_order_acquire)")
             != std::string::npos
         && editor.find("\"reason\", \"editor_closed\"")
             == std::string::npos
@@ -576,7 +580,8 @@ bool verifySourceContract()
             == std::string::npos
         && gesture.find("stepUI2Parameter") != std::string::npos
         && gesture.find("setPointerCapture") != std::string::npos
-        && gesture.find("requestAnimationFrame") != std::string::npos
+        && gesture.find("sharedMotionClock.subscribe") != std::string::npos
+        && gesture.find("requestAnimationFrame") == std::string::npos
         && gesture.find(
             "addEventListener(\"wheel\", handleWheel, { passive: false })")
             != std::string::npos
