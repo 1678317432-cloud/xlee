@@ -252,17 +252,22 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
 
 SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
 {
-    shuttingDown = true;
+    shuttingDown.store(true, std::memory_order_release);
+    browserLifetimeState->active.store(false, std::memory_order_release);
+    browserLifetimeState->generation.fetch_add(1, std::memory_order_acq_rel);
     for (const auto* parameterId : synchronisedParameterIds)
         processorRef.getApvts().removeParameterListener(parameterId, this);
     stopTimer();
     endAllGestures();
     browserReady = false;
+    webViewLoaded = false;
     if (webView)
     {
         webView->stop();
         webView->setVisible(false);
+        webView.reset();
     }
+    resourceArchive.reset();
 }
 
 void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
@@ -312,12 +317,29 @@ void SuperVoxAudioProcessorEditor::parentHierarchyChanged()
 
 void SuperVoxAudioProcessorEditor::ensureWebViewLoaded()
 {
-    if (webViewLoaded || shuttingDown || ! resourceContractValid || ! isShowing())
+    if (webViewLoaded
+        || shuttingDown.load(std::memory_order_acquire)
+        || ! resourceContractValid
+        || ! isShowing())
         return;
 
+    const auto generation =
+        browserLifetimeState->generation.fetch_add(1, std::memory_order_acq_rel) + 1;
+    browserLifetimeState->active.store(true, std::memory_order_release);
+    const juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
+    const std::weak_ptr<BrowserLifetimeState> weakLifetime(browserLifetimeState);
     webView = std::make_unique<SuperVoxSinglePageBrowser>(
-        createBrowserOptions(),
-        [this] (const juce::String& error) { handleBrowserError(error); });
+        createBrowserOptions(generation),
+        [safeThis, weakLifetime, generation] (const juce::String& error)
+        {
+            const auto lifetime = weakLifetime.lock();
+            if (lifetime == nullptr
+                || ! lifetime->active.load(std::memory_order_acquire)
+                || lifetime->generation.load(std::memory_order_acquire) != generation
+                || safeThis == nullptr)
+                return;
+            safeThis->handleBrowserError(error);
+        });
     webViewLoaded = true;
     addAndMakeVisible(*webView);
     const auto bounds = getLocalBounds();
@@ -335,26 +357,58 @@ std::unique_ptr<juce::ZipFile> SuperVoxAudioProcessorEditor::createResourceArchi
     return std::make_unique<juce::ZipFile>(stream.release(), true);
 }
 
-juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOptions()
+juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOptions(
+    std::uint64_t browserGeneration)
 {
     using Options = juce::WebBrowserComponent::Options;
+    const juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
+    const std::weak_ptr<BrowserLifetimeState> weakLifetime(browserLifetimeState);
+    const auto guardedNativeFunction =
+        [safeThis, weakLifetime, browserGeneration] (auto nativeCallback)
+        {
+            return [safeThis,
+                    weakLifetime,
+                    browserGeneration,
+                    callback = std::move(nativeCallback)]
+                   (const juce::Array<juce::var>& args,
+                    NativeCompletion complete) mutable
+            {
+                const auto lifetime = weakLifetime.lock();
+                if (lifetime == nullptr
+                    || ! lifetime->active.load(std::memory_order_acquire)
+                    || lifetime->generation.load(std::memory_order_acquire)
+                           != browserGeneration
+                    || safeThis == nullptr
+                    || safeThis->shuttingDown.load(std::memory_order_acquire))
+                {
+                    complete(false);
+                    return;
+                }
+                callback(*safeThis, args, std::move(complete));
+            };
+        };
+
     return Options {}
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
         .withNativeFunction("supervoxReady",
-                            [this] (const juce::Array<juce::var>&, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>&,
+                                NativeCompletion complete)
                             {
-                                browserReady = true;
-                                for (auto& mask : parameterDirtyMasks)
+                                editor.browserReady = true;
+                                for (auto& mask : editor.parameterDirtyMasks)
                                     mask.store(0, std::memory_order_release);
-                                fullSnapshotRequested.store(false, std::memory_order_release);
-                                forceStateSync = false;
-                                ++uiStateRevision;
-                                const auto state = buildUiState();
-                                if (webView != nullptr)
-                                    webView->setBounds(getLocalBounds());
+                                editor.fullSnapshotRequested.store(
+                                    false, std::memory_order_release);
+                                editor.forceStateSync = false;
+                                ++editor.uiStateRevision;
+                                const auto state = editor.buildUiState();
+                                if (editor.webView != nullptr)
+                                    editor.webView->setBounds(editor.getLocalBounds());
                                 complete(state);
-                            })
+                            }))
         .withNativeFunction("supervoxRuntimeProvenance",
                             [] (const juce::Array<juce::var>&,
                                 NativeCompletion complete)
@@ -379,33 +433,53 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                 }));
                             })
         .withNativeFunction("supervoxBeginGesture",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
-                                complete(args.size() == 1 && beginGesture(args[0].toString()));
-                            })
+                                complete(args.size() == 1
+                                    && editor.beginGesture(args[0].toString()));
+                            }))
         .withNativeFunction("supervoxSetParameter",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 complete(args.size() == 2
-                                    && setParameter(args[0].toString(),
-                                                    static_cast<float>(static_cast<double>(args[1]))));
-                            })
+                                    && editor.setParameter(
+                                        args[0].toString(),
+                                        static_cast<float>(
+                                            static_cast<double>(args[1]))));
+                            }))
         .withNativeFunction("supervoxEndGesture",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
-                                complete(args.size() == 1 && endGesture(args[0].toString()));
-                            })
+                                complete(args.size() == 1
+                                    && editor.endGesture(args[0].toString()));
+                            }))
         .withNativeFunction("supervoxSwitchMode",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
-                                complete(args.size() == 1 && switchMode(static_cast<int>(args[0])));
-                            })
+                                complete(args.size() == 1
+                                    && editor.switchMode(static_cast<int>(args[0])));
+                            }))
         .withNativeFunction("supervoxSelectPreset",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto startedAt = juce::Time::getMillisecondCounterHiRes();
                                 const auto success = args.size() == 1
-                                    && selectPreset(args[0].toString());
+                                    && editor.selectPreset(args[0].toString());
                                 const auto elapsedMs =
                                     juce::Time::getMillisecondCounterHiRes() - startedAt;
 
@@ -419,134 +493,170 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                     return;
                                 }
 
-                                for (auto& mask : parameterDirtyMasks)
+                                for (auto& mask : editor.parameterDirtyMasks)
                                     mask.store(0, std::memory_order_release);
-                                fullSnapshotRequested.store(false,
-                                                            std::memory_order_release);
-                                forceStateSync = false;
-                                ++uiStateRevision;
-                                const auto snapshot = buildPresetUiSnapshot();
+                                editor.fullSnapshotRequested.store(
+                                    false, std::memory_order_release);
+                                editor.forceStateSync = false;
+                                ++editor.uiStateRevision;
+                                const auto snapshot = editor.buildPresetUiSnapshot();
                                 complete(object({
                                     { "success", true },
                                     { "snapshot", snapshot },
                                     { "presetLoadMs", elapsedMs },
                                     { "bridgeMessageCount", 1 },
                                 }));
-                            })
+                            }))
         .withNativeFunction("supervoxGetPresetList",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto modeIndex = args.size() == 1
                                     ? juce::jlimit(0, 1, static_cast<int>(args[0]))
                                     : 0;
-                                const auto activeMode = processorRef.getApvts()
+                                const auto activeMode = editor.processorRef.getApvts()
                                     .getRawParameterValue(supervox::params::MODE_SELECT);
                                 const auto isActiveMode = activeMode != nullptr
                                     && (activeMode->load(std::memory_order_relaxed) >= 0.5f
                                         ? 1 : 0) == modeIndex;
-                                complete(getPresetList(modeIndex,
-                                                       isActiveMode
-                                                           ? currentPresetId(modeIndex)
-                                                           : juce::String {}));
-                            })
+                                complete(editor.getPresetList(
+                                    modeIndex,
+                                    isActiveMode
+                                        ? editor.currentPresetId(modeIndex)
+                                        : juce::String {}));
+                            }))
         .withNativeFunction("supervoxAction",
-                            [this] (const juce::Array<juce::var>& args, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 complete(args.isEmpty()
-                                    ? performAction({}, {})
-                                    : performAction(args[0].toString(),
-                                                    args.size() > 1 ? args[1] : juce::var {}));
-                            })
+                                    ? editor.performAction({}, {})
+                                    : editor.performAction(
+                                        args[0].toString(),
+                                        args.size() > 1 ? args[1] : juce::var {}));
+                            }))
         .withNativeFunction("ui2RequestSnapshot",
-                            [this] (const juce::Array<juce::var>&, NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>&,
+                                NativeCompletion complete)
                             {
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         ++editor.uiStateRevision;
                                         return editor.buildUi2ParameterSnapshot();
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2BeginGesture",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.beginUi2Gesture(payload);
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2SetParameterNormalized",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.setUi2ParameterNormalised(payload);
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2StepParameter",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.stepUi2Parameter(payload);
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2EndGesture",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.endUi2Gesture(payload);
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2SetTubeMode",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.setUi2TubeMode(payload);
                                     });
-                            })
+                            }))
         .withNativeFunction("ui2SetRoutingPermutation",
-                            [this] (const juce::Array<juce::var>& args,
-                                    NativeCompletion complete)
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
                             {
                                 const auto payload = args.size() == 1
                                     ? args[0] : juce::var {};
-                                runUi2NativeOnMessageThread(
+                                owner.runUi2NativeOnMessageThread(
                                     std::move(complete),
                                     [payload] (SuperVoxAudioProcessorEditor& editor)
                                     {
                                         return editor.setUi2RoutingPermutation(payload);
                                     });
-                            })
-        .withResourceProvider([this] (const juce::String& url) { return getResource(url); });
+                            }))
+        .withResourceProvider(
+            [safeThis, weakLifetime, browserGeneration]
+            (const juce::String& url) -> std::optional<Resource>
+            {
+                const auto lifetime = weakLifetime.lock();
+                if (lifetime == nullptr
+                    || ! lifetime->active.load(std::memory_order_acquire)
+                    || lifetime->generation.load(std::memory_order_acquire)
+                           != browserGeneration
+                    || safeThis == nullptr
+                    || safeThis->shuttingDown.load(std::memory_order_acquire))
+                    return std::nullopt;
+                return safeThis->getResource(url);
+            });
 }
 
 std::optional<SuperVoxAudioProcessorEditor::Resource>
@@ -590,7 +700,7 @@ bool SuperVoxAudioProcessorEditor::verifyResourceContract() const
 
 void SuperVoxAudioProcessorEditor::handleBrowserError(const juce::String& errorInfo)
 {
-    if (shuttingDown)
+    if (shuttingDown.load(std::memory_order_acquire))
         return;
     resourceErrorCode = "SV-WEB-LOAD-002";
     juce::Logger::writeToLog("Super Vox WebUI load error: " + errorInfo);
@@ -924,7 +1034,9 @@ juce::var SuperVoxAudioProcessorEditor::buildMeterState() const
 
 void SuperVoxAudioProcessorEditor::sendUiState()
 {
-    if (! browserReady || shuttingDown || ! resourceErrorCode.isEmpty())
+    if (! browserReady
+        || shuttingDown.load(std::memory_order_acquire)
+        || ! resourceErrorCode.isEmpty())
         return;
     ++uiStateRevision;
     const auto state = buildUiState();
@@ -935,7 +1047,10 @@ void SuperVoxAudioProcessorEditor::sendUiState()
 void SuperVoxAudioProcessorEditor::sendUi2ParameterDeltaBatch(
     const std::array<std::uint64_t, 2>& dirtyMasks)
 {
-    if (! browserReady || shuttingDown || ! resourceErrorCode.isEmpty() || ! webView)
+    if (! browserReady
+        || shuttingDown.load(std::memory_order_acquire)
+        || ! resourceErrorCode.isEmpty()
+        || ! webView)
         return;
 
     ++uiStateRevision;
@@ -946,7 +1061,10 @@ void SuperVoxAudioProcessorEditor::sendUi2ParameterDeltaBatch(
 
 void SuperVoxAudioProcessorEditor::sendMeters()
 {
-    if (browserReady && webView && ! shuttingDown && resourceErrorCode.isEmpty())
+    if (browserReady
+        && webView
+        && ! shuttingDown.load(std::memory_order_acquire)
+        && resourceErrorCode.isEmpty())
         webView->emitEventIfBrowserIsVisible("supervox-meters", buildMeterState());
 }
 
@@ -1073,6 +1191,21 @@ void SuperVoxAudioProcessorEditor::runUi2NativeOnMessageThread(
     NativeCompletion complete,
     std::function<juce::var(SuperVoxAudioProcessorEditor&)> action)
 {
+    const auto generation =
+        browserLifetimeState->generation.load(std::memory_order_acquire);
+    const std::weak_ptr<BrowserLifetimeState> weakLifetime(browserLifetimeState);
+    const auto isCurrentBrowser =
+        [weakLifetime, generation]
+        {
+            const auto lifetime = weakLifetime.lock();
+            return lifetime != nullptr
+                && lifetime->active.load(std::memory_order_acquire)
+                && lifetime->generation.load(std::memory_order_acquire) == generation;
+        };
+
+    if (shuttingDown.load(std::memory_order_acquire) || ! isCurrentBrowser())
+        return;
+
     if (juce::MessageManager::getInstance()->isThisTheMessageThread())
     {
         complete(action(*this));
@@ -1082,10 +1215,17 @@ void SuperVoxAudioProcessorEditor::runUi2NativeOnMessageThread(
     juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
     juce::MessageManager::callAsync(
         [safeThis,
+         weakLifetime,
+         generation,
          completion = std::move(complete),
          task = std::move(action)] () mutable
         {
-            if (safeThis == nullptr)
+            const auto lifetime = weakLifetime.lock();
+            if (lifetime == nullptr
+                || ! lifetime->active.load(std::memory_order_acquire)
+                || lifetime->generation.load(std::memory_order_acquire) != generation
+                || safeThis == nullptr
+                || safeThis->shuttingDown.load(std::memory_order_acquire))
                 return;
             completion(task(*safeThis));
         });

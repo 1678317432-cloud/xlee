@@ -45,7 +45,8 @@ private:
     using NativeCompletion = juce::WebBrowserComponent::NativeFunctionCompletion;
 
     static std::unique_ptr<juce::ZipFile> createResourceArchive();
-    juce::WebBrowserComponent::Options createBrowserOptions();
+    juce::WebBrowserComponent::Options createBrowserOptions(
+        std::uint64_t browserGeneration);
     std::optional<Resource> getResource(const juce::String& url);
     bool verifyResourceContract() const;
     void handleBrowserError(const juce::String& errorInfo);
@@ -93,9 +94,18 @@ private:
         float startPlainValue = 0.0f;
     };
 
+    struct BrowserLifetimeState
+    {
+        std::atomic<bool> active { false };
+        std::atomic<std::uint64_t> generation { 0 };
+    };
+
     static constexpr std::size_t synchronisedParameterCount = 68;
 
     SuperVoxAudioProcessor& processorRef;
+    std::shared_ptr<BrowserLifetimeState> browserLifetimeState {
+        std::make_shared<BrowserLifetimeState>()
+    };
     std::unique_ptr<juce::ZipFile> resourceArchive;
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::map<juce::String, ActiveGesture> activeGestures;
@@ -103,7 +113,7 @@ private:
     bool resourceContractValid = false;
     bool webViewLoaded = false;
     bool browserReady = false;
-    bool shuttingDown = false;
+    std::atomic<bool> shuttingDown { false };
     bool forceStateSync = true;
     bool commandStateDirty = false;
     std::uint64_t uiStateRevision = 0;
