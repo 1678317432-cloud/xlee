@@ -19,6 +19,8 @@ import {
 import { useUI2ParameterContext } from "./UI2ParameterContext"
 import type { UI2ParameterStore } from "./UI2ParameterStore"
 import { getHostViewportState } from "../layout/HostViewportState"
+import { stabilityTelemetry } from "../stability/StabilityTelemetry"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
 type GestureKind = "keyboard" | "pointer" | "wheel"
 
@@ -34,7 +36,7 @@ type ActiveGesture = {
   canonicalNormalized: number
   stepOffset: number
   pending: PendingUpdate | null
-  rafId: number
+  frameCancel: (() => void) | null
   inFlight: Promise<void> | null
   beginPromise: Promise<boolean>
   nativeStarted: boolean
@@ -42,27 +44,80 @@ type ActiveGesture = {
   startY: number
   startNormalized: number
   pointerScale: number
+  pointerY: number
+  pointerFineScale: number
+  pointerDirty: boolean
   wheelTimer: number
   closing: boolean
   failed: boolean
   activityRegistered: boolean
+  domTargets: KnobDomTargets | null
 }
 
 let gestureCounter = 0
-const activeParameterGestures = new Set<string>()
+const activeParameterGestures = new Map<string, () => void>()
+const localGestureReleaseTimers = new Map<
+  UI2ParameterId,
+  { timer: number; store: UI2ParameterStore }
+>()
+let lifecycleListenersInstalled = false
+const supportedGestureKeys = new Set([
+  "ArrowUp",
+  "ArrowRight",
+  "ArrowDown",
+  "ArrowLeft",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+])
+
+type KnobDomTargets = {
+  root: HTMLDivElement
+  surface: HTMLElement | null
+  progress: SVGCircleElement | null
+  pointer: SVGLineElement | null
+  hotspot: SVGCircleElement | null
+  value: HTMLElement | null
+  unit: HTMLElement | null
+}
 
 export function isUI2ParameterGestureActive() {
   return activeParameterGestures.size > 0
 }
 
-function registerGestureActivity(gestureId: string) {
-  activeParameterGestures.add(gestureId)
+function closeAllActiveGestures() {
+  for (const close of [...activeParameterGestures.values()])
+    close()
+  for (const [parameterId, release] of localGestureReleaseTimers) {
+    window.clearTimeout(release.timer)
+    release.store.releaseLocalGesture(parameterId)
+  }
+  localGestureReleaseTimers.clear()
+}
+
+function ensureLifecycleListeners() {
+  if (lifecycleListenersInstalled) return
+  const handleVisibility = () => {
+    if (document.visibilityState === "hidden")
+      closeAllActiveGestures()
+  }
+  window.addEventListener("pagehide", closeAllActiveGestures)
+  document.addEventListener("visibilitychange", handleVisibility)
+  lifecycleListenersInstalled = true
+}
+
+function registerGestureActivity(gestureId: string, close: () => void) {
+  ensureLifecycleListeners()
+  activeParameterGestures.set(gestureId, close)
+  stabilityTelemetry.setPendingGestures(activeParameterGestures.size)
 }
 
 function releaseGestureActivity(gesture: ActiveGesture) {
   if (!gesture.activityRegistered) return
   gesture.activityRegistered = false
   activeParameterGestures.delete(gesture.gestureId)
+  stabilityTelemetry.setPendingGestures(activeParameterGestures.size)
 }
 
 function makeGestureId(parameterId: UI2ParameterId, kind: string) {
@@ -78,14 +133,30 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value)
 }
 
+function captureKnobDomTargets(root: HTMLDivElement | null): KnobDomTargets | null {
+  if (!root) return null
+  return {
+    root,
+    surface: root.querySelector<HTMLElement>(".glow-knob-surface"),
+    progress: root.querySelector<SVGCircleElement>(".glow-knob-progress"),
+    pointer: root.querySelector<SVGLineElement>(".glow-knob-pointer"),
+    hotspot: root.querySelector<SVGCircleElement>(".glow-knob-hotspot"),
+    value: root.querySelector<HTMLElement>(".ui2-parameter-value > span"),
+    unit: root.querySelector<HTMLElement>(".ui2-parameter-value > small"),
+  }
+}
+
 function applyKnobDomValue(
+  targets: KnobDomTargets | null,
   root: HTMLDivElement | null,
   parameterId: UI2ParameterId,
   normalizedValue: number,
   language: LanguageName,
   plainValue?: number,
 ) {
-  if (!root) return
+  const resolvedTargets =
+    targets?.root === root ? targets : captureKnobDomTargets(root)
+  if (!resolvedTargets) return
   const normalized = clamp01(normalizedValue)
   const geometry = glowKnobGeometry(normalized)
   const radians = geometry.displayAngle * Math.PI / 180
@@ -96,12 +167,20 @@ function applyKnobDomValue(
   const pointerInner = point(25)
   const pointerOuter = point(43)
   const hotspot = point(53)
-  const surface = root.querySelector<HTMLElement>(".glow-knob-surface")
-  const progress = root.querySelector<SVGCircleElement>(".glow-knob-progress")
-  const pointer = root.querySelector<SVGLineElement>(".glow-knob-pointer")
-  const hotspotElement = root.querySelector<SVGCircleElement>(".glow-knob-hotspot")
+  const {
+    root: resolvedRoot,
+    surface,
+    progress,
+    pointer,
+    hotspot: hotspotElement,
+    value: valueElement,
+    unit: unitElement,
+  } = resolvedTargets
 
-  root.setAttribute("aria-valuenow", String(Math.round(normalized * 1000) / 10))
+  resolvedRoot.setAttribute(
+    "aria-valuenow",
+    String(Math.round(normalized * 1000) / 10),
+  )
   if (surface) {
     surface.dataset.glowKnobValue = normalized.toFixed(4)
     surface.dataset.glowKnobBaseAngle = geometry.baseAngle.toFixed(3)
@@ -126,13 +205,7 @@ function applyKnobDomValue(
 
   if (!Number.isFinite(plainValue)) return
   const formatted = formatUI2Parameter(parameterId, plainValue!, language)
-  const valueElement = root.querySelector<HTMLElement>(
-    ".ui2-parameter-value > span",
-  )
-  const unitElement = root.querySelector<HTMLElement>(
-    ".ui2-parameter-value > small",
-  )
-  root.setAttribute(
+  resolvedRoot.setAttribute(
     "aria-valuetext",
     `${formatted.value}${formatted.unit ? ` ${formatted.unit}` : ""}`,
   )
@@ -144,7 +217,13 @@ function scheduleGestureRelease(
   store: UI2ParameterStore,
   parameterId: UI2ParameterId,
 ) {
-  window.setTimeout(() => store.releaseLocalGesture(parameterId), 750)
+  const pending = localGestureReleaseTimers.get(parameterId)
+  if (pending) window.clearTimeout(pending.timer)
+  const timer = window.setTimeout(() => {
+    localGestureReleaseTimers.delete(parameterId)
+    store.releaseLocalGesture(parameterId)
+  }, 750)
+  localGestureReleaseTimers.set(parameterId, { timer, store })
 }
 
 export async function performUI2DiscreteGesture(
@@ -156,7 +235,12 @@ export async function performUI2DiscreteGesture(
   const normalized = clamp01(normalizedValue)
   const originalNormalized = store.getNormalizedValue(parameterId)
   const gestureId = makeGestureId(parameterId, "discrete")
-  activeParameterGestures.add(gestureId)
+  const pendingRelease = localGestureReleaseTimers.get(parameterId)
+  if (pendingRelease) {
+    window.clearTimeout(pendingRelease.timer)
+    localGestureReleaseTimers.delete(parameterId)
+  }
+  registerGestureActivity(gestureId, () => undefined)
   store.beginLocalGesture(parameterId)
   let nativeGestureActive = false
   let committed = false
@@ -207,6 +291,7 @@ export async function performUI2DiscreteGesture(
     }
     if (!committed) store.releaseLocalGesture(parameterId)
     activeParameterGestures.delete(gestureId)
+    stabilityTelemetry.setPendingGestures(activeParameterGestures.size)
   }
 }
 
@@ -227,6 +312,7 @@ export function useUI2ParameterGesture({
   const activeRef = useRef<ActiveGesture | null>(null)
   const readingRef = useRef(reading)
   const languageRef = useRef(language)
+  const finishRef = useRef<() => Promise<void>>(async () => undefined)
   readingRef.current = reading
   languageRef.current = language
 
@@ -255,6 +341,7 @@ export function useUI2ParameterGesture({
     if (pendingUpdate?.kind === "steps" && !gesture.pending && !gesture.closing) {
       gesture.normalized = gesture.canonicalNormalized
       applyKnobDomValue(
+        gesture.domTargets,
         rootRef.current,
         parameterId,
         gesture.normalized,
@@ -308,20 +395,43 @@ export function useUI2ParameterGesture({
     gesture.inFlight = request
   }
 
-  const flushPending = (gesture: ActiveGesture) => {
-    if (gesture.rafId) {
-      cancelAnimationFrame(gesture.rafId)
-      gesture.rafId = 0
+  const applyLatestPointerSample = (gesture: ActiveGesture) => {
+    if (!gesture.pointerDirty || gesture.kind !== "pointer") return
+    gesture.pointerDirty = false
+    const normalized = gesture.startNormalized
+      + (
+        (gesture.startY - gesture.pointerY)
+        / (230 * gesture.pointerScale)
+      ) * gesture.pointerFineScale
+    gesture.normalized = clamp01(normalized)
+    gesture.pending = {
+      kind: "normalized",
+      normalizedValue: gesture.normalized,
     }
+    applyKnobDomValue(
+      gesture.domTargets,
+      rootRef.current,
+      parameterId,
+      gesture.normalized,
+      languageRef.current,
+    )
+  }
+
+  const flushPending = (gesture: ActiveGesture) => {
+    applyLatestPointerSample(gesture)
     pumpPending(gesture)
   }
 
   const scheduleFlush = (gesture: ActiveGesture) => {
-    if (gesture.rafId) return
-    gesture.rafId = requestAnimationFrame(() => {
-      gesture.rafId = 0
+    if (gesture.frameCancel) return
+    let unsubscribe: () => void = () => undefined
+    unsubscribe = sharedMotionClock.subscribe(() => {
+      unsubscribe()
+      if (gesture.frameCancel === unsubscribe)
+        gesture.frameCancel = null
       flushPending(gesture)
     })
+    gesture.frameCancel = unsubscribe
   }
 
   const scheduleNativeUpdate = (
@@ -335,6 +445,7 @@ export function useUI2ParameterGesture({
       normalizedValue: gesture.normalized,
     }
     applyKnobDomValue(
+      gesture.domTargets,
       rootRef.current,
       parameterId,
       gesture.normalized,
@@ -356,6 +467,11 @@ export function useUI2ParameterGesture({
     if (current)
       return current.kind === kind && !current.closing ? current : null
 
+    const pendingRelease = localGestureReleaseTimers.get(parameterId)
+    if (pendingRelease) {
+      window.clearTimeout(pendingRelease.timer)
+      localGestureReleaseTimers.delete(parameterId)
+    }
     const gesture: ActiveGesture = {
       kind,
       gestureId: makeGestureId(parameterId, kind),
@@ -364,7 +480,7 @@ export function useUI2ParameterGesture({
       canonicalNormalized: clamp01(normalizedValue),
       stepOffset: 0,
       pending: null,
-      rafId: 0,
+      frameCancel: null,
       inFlight: null,
       beginPromise: Promise.resolve(false),
       nativeStarted: false,
@@ -372,13 +488,17 @@ export function useUI2ParameterGesture({
       startY: 0,
       startNormalized: clamp01(normalizedValue),
       pointerScale: 1,
+      pointerY: 0,
+      pointerFineScale: 1,
+      pointerDirty: false,
       wheelTimer: 0,
       closing: false,
       failed: false,
       activityRegistered: true,
+      domTargets: captureKnobDomTargets(rootRef.current),
     }
     activeRef.current = gesture
-    registerGestureActivity(gesture.gestureId)
+    registerGestureActivity(gesture.gestureId, () => void finishRef.current())
     store.beginLocalGesture(parameterId)
     setDraggingVisual(kind === "pointer")
     gesture.beginPromise = superVoxNativeBridge.beginUI2Gesture({
@@ -411,10 +531,11 @@ export function useUI2ParameterGesture({
     if (!gesture || gesture.closing) return
     gesture.closing = true
     if (gesture.wheelTimer) window.clearTimeout(gesture.wheelTimer)
-    if (gesture.rafId) {
-      cancelAnimationFrame(gesture.rafId)
-      gesture.rafId = 0
+    if (gesture.frameCancel) {
+      gesture.frameCancel()
+      gesture.frameCancel = null
     }
+    applyLatestPointerSample(gesture)
     const begun = await gesture.beginPromise
     if (gesture.inFlight) await gesture.inFlight
 
@@ -449,6 +570,7 @@ export function useUI2ParameterGesture({
       gesture.normalized = clamp01(ended!.normalizedValue!)
       gesture.canonicalNormalized = gesture.normalized
       applyKnobDomValue(
+        gesture.domTargets,
         rootRef.current,
         parameterId,
         gesture.normalized,
@@ -466,6 +588,7 @@ export function useUI2ParameterGesture({
     releaseGestureActivity(gesture)
     setDraggingVisual(false)
   }
+  finishRef.current = finish
 
   const onPointerDown: PointerEventHandler<HTMLDivElement> = (event) => {
     if (!canInteract || event.button !== 0) return
@@ -477,6 +600,9 @@ export function useUI2ParameterGesture({
     gesture.startY = event.clientY
     gesture.startNormalized = gesture.normalized
     gesture.pointerScale = Math.max(0.0001, getHostViewportState().scale)
+    gesture.pointerY = event.clientY
+    gesture.pointerFineScale = event.shiftKey || event.altKey ? 0.15 : 1
+    gesture.pointerDirty = false
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -485,19 +611,19 @@ export function useUI2ParameterGesture({
     if (!gesture || gesture.kind !== "pointer" || gesture.pointerId !== event.pointerId)
       return
     event.preventDefault()
-    const fineScale = event.shiftKey || event.altKey ? 0.15 : 1
-    const normalized = gesture.startNormalized
-      + (
-        (gesture.startY - event.clientY)
-        / (230 * gesture.pointerScale)
-      ) * fineScale
-    scheduleNativeUpdate(gesture, normalized)
+    gesture.pointerY = event.clientY
+    gesture.pointerFineScale = event.shiftKey || event.altKey ? 0.15 : 1
+    gesture.pointerDirty = true
+    scheduleFlush(gesture)
   }
 
   const finishPointer: PointerEventHandler<HTMLDivElement> = (event) => {
     const gesture = activeRef.current
     if (!gesture || gesture.kind !== "pointer" || gesture.pointerId !== event.pointerId)
       return
+    gesture.pointerY = event.clientY
+    gesture.pointerFineScale = event.shiftKey || event.altKey ? 0.15 : 1
+    gesture.pointerDirty = true
     // Pointer ownership ends synchronously. Native gesture teardown may still
     // finish asynchronously, but it must not block a new route-surface press.
     releaseGestureActivity(gesture)
@@ -523,19 +649,8 @@ export function useUI2ParameterGesture({
     gesture.wheelTimer = window.setTimeout(() => void finish(), 260)
   }
 
-  const supportedKeys = new Set([
-    "ArrowUp",
-    "ArrowRight",
-    "ArrowDown",
-    "ArrowLeft",
-    "PageUp",
-    "PageDown",
-    "Home",
-    "End",
-  ])
-
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => {
-    if (!canInteract || !supportedKeys.has(event.key)) return
+    if (!canInteract || !supportedGestureKeys.has(event.key)) return
     event.preventDefault()
     const gesture = begin("keyboard", readingRef.current.normalized)
     if (!gesture || gesture.kind !== "keyboard") return
@@ -556,7 +671,10 @@ export function useUI2ParameterGesture({
   }
 
   const onKeyUp: KeyboardEventHandler<HTMLDivElement> = (event) => {
-    if (!supportedKeys.has(event.key) || activeRef.current?.kind !== "keyboard")
+    if (
+      !supportedGestureKeys.has(event.key)
+      || activeRef.current?.kind !== "keyboard"
+    )
       return
     event.preventDefault()
     void finish()
@@ -567,6 +685,7 @@ export function useUI2ParameterGesture({
     const normalized = store.getMetadata(parameterId).defaultNormalizedValue
     if (!Number.isFinite(normalized)) return
     applyKnobDomValue(
+      captureKnobDomTargets(rootRef.current),
       rootRef.current,
       parameterId,
       normalized,
@@ -586,19 +705,12 @@ export function useUI2ParameterGesture({
     return () => root.removeEventListener("wheel", handleWheel)
   }, [rootRef])
 
-  useEffect(() => {
-    const closeGesture = () => void finish()
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") closeGesture()
-    }
-    window.addEventListener("pagehide", closeGesture)
-    document.addEventListener("visibilitychange", handleVisibility)
-    return () => {
-      window.removeEventListener("pagehide", closeGesture)
-      document.removeEventListener("visibilitychange", handleVisibility)
-      closeGesture()
-    }
-  }, [parameterId])
+  useEffect(
+    () => () => {
+      void finishRef.current()
+    },
+    [parameterId],
+  )
 
   return {
     canInteract,

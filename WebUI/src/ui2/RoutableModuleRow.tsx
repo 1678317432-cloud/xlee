@@ -3,6 +3,7 @@ import type { LocaleDictionary } from "../i18n"
 import type { LanguageName } from "../types"
 import { superVoxNativeBridge } from "../bridge/superVoxNativeBridge"
 import { getHostViewportState } from "../layout/HostViewportState"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 import {
   useUI2Parameter,
   useUI2ParameterContext,
@@ -47,6 +48,9 @@ type RouteDragCandidate = {
   startOrder: RouteModuleIndex[]
   captureElement: HTMLDivElement
   dragging: boolean
+  latestX: number
+  latestY: number
+  frameCancel: (() => void) | null
 }
 
 function sanitizeOrder(readings: UI2ParameterReading[]) {
@@ -102,6 +106,7 @@ export function RoutableModuleRow({
   const [isCommitting, setIsCommitting] = useState(false)
   const orderRef = useRef(order)
   const draggingRef = useRef<RouteModuleIndex | null>(null)
+  const dropTargetRef = useRef<RouteModuleIndex | null>(null)
   const rowRef = useRef<HTMLDivElement>(null)
   const routeDragCleanupRef = useRef<(() => void) | null>(null)
 
@@ -155,6 +160,7 @@ export function RoutableModuleRow({
   ) => {
     if (sourceModule === null || sourceModule === targetModule) return orderRef.current
     const next = moveModule(orderRef.current, sourceModule, targetModule)
+    if (next.join("-") === orderRef.current.join("-")) return orderRef.current
     orderRef.current = next
     setOrder(next)
     return next
@@ -187,9 +193,14 @@ export function RoutableModuleRow({
       startOrder: [...orderRef.current],
       captureElement: event.currentTarget,
       dragging: false,
+      latestX: event.clientX,
+      latestY: event.clientY,
+      frameCancel: null,
     }
 
     const cleanup = () => {
+      candidate.frameCancel?.()
+      candidate.frameCancel = null
       window.removeEventListener("pointermove", handlePointerMove)
       window.removeEventListener("pointerup", handlePointerUp)
       window.removeEventListener("pointercancel", handlePointerCancel)
@@ -199,6 +210,7 @@ export function RoutableModuleRow({
 
     const finishVisualState = () => {
       draggingRef.current = null
+      dropTargetRef.current = null
       setDraggingModule(null)
       setDropTargetModule(null)
       if (candidate.captureElement.hasPointerCapture(candidate.pointerId))
@@ -215,11 +227,10 @@ export function RoutableModuleRow({
         : null
     }
 
-    const handlePointerMove = (pointerEvent: PointerEvent) => {
-      if (pointerEvent.pointerId !== candidate.pointerId) return
+    const processLatestPointer = () => {
       const logicalDistance = Math.hypot(
-        pointerEvent.clientX - candidate.startX,
-        pointerEvent.clientY - candidate.startY,
+        candidate.latestX - candidate.startX,
+        candidate.latestY - candidate.startY,
       ) / Math.max(0.0001, getHostViewportState().scale)
 
       if (!candidate.dragging) {
@@ -230,21 +241,51 @@ export function RoutableModuleRow({
         candidate.captureElement.setPointerCapture(candidate.pointerId)
       }
 
-      pointerEvent.preventDefault()
       const targetModule = moduleUnderPointer(
-        pointerEvent.clientX,
-        pointerEvent.clientY,
+        candidate.latestX,
+        candidate.latestY,
       )
       if (targetModule === null || targetModule === candidate.sourceModule) {
-        setDropTargetModule(null)
+        if (dropTargetRef.current !== null) {
+          dropTargetRef.current = null
+          setDropTargetModule(null)
+        }
         return
       }
-      setDropTargetModule(targetModule)
+      if (dropTargetRef.current !== targetModule) {
+        dropTargetRef.current = targetModule
+        setDropTargetModule(targetModule)
+      }
       previewMove(candidate.sourceModule, targetModule)
+    }
+
+    const schedulePointerFrame = () => {
+      if (candidate.frameCancel) return
+      let unsubscribe: () => void = () => undefined
+      unsubscribe = sharedMotionClock.subscribe(() => {
+        unsubscribe()
+        if (candidate.frameCancel === unsubscribe)
+          candidate.frameCancel = null
+        processLatestPointer()
+      })
+      candidate.frameCancel = unsubscribe
+    }
+
+    const handlePointerMove = (pointerEvent: PointerEvent) => {
+      if (pointerEvent.pointerId !== candidate.pointerId) return
+      pointerEvent.preventDefault()
+      candidate.latestX = pointerEvent.clientX
+      candidate.latestY = pointerEvent.clientY
+      schedulePointerFrame()
     }
 
     const handlePointerUp = (pointerEvent: PointerEvent) => {
       if (pointerEvent.pointerId !== candidate.pointerId) return
+      candidate.latestX = pointerEvent.clientX
+      candidate.latestY = pointerEvent.clientY
+      candidate.frameCancel?.()
+      candidate.frameCancel = null
+      processLatestPointer()
       cleanup()
       const shouldCommit = candidate.dragging
         && orderRef.current.join("-") !== candidate.startOrder.join("-")

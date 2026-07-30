@@ -1,6 +1,7 @@
-import { useRef } from "react"
+import { memo, useRef } from "react"
 import type { LanguageName } from "../../types"
 import { GlowKnobSurface } from "../../visual-engine/Controls/GlowKnob"
+import { stabilityTelemetry } from "../../stability/StabilityTelemetry"
 import {
   formatUI2Parameter,
   getUI2ParameterLabel,
@@ -15,7 +16,7 @@ import { ParameterValue } from "./ParameterValue"
 
 export type PremiumGlassKnobSize = "small" | "medium" | "large"
 
-export function SuperVoxPremiumKnob({
+function SuperVoxPremiumKnobComponent({
   parameterId,
   language,
   size = "medium",
@@ -26,6 +27,7 @@ export function SuperVoxPremiumKnob({
   size?: PremiumGlassKnobSize
   enabled?: boolean
 }) {
+  stabilityTelemetry.recordRender("SuperVoxPremiumKnob")
   const rootRef = useRef<HTMLDivElement>(null)
   const reading = useUI2Parameter(parameterId)
   const parameterEnabled = useUI2ParameterEnabled(parameterId)
@@ -90,4 +92,5 @@ export function SuperVoxPremiumKnob({
   )
 }
 
+export const SuperVoxPremiumKnob = memo(SuperVoxPremiumKnobComponent)
 export const PremiumGlassKnob = SuperVoxPremiumKnob

@@ -258,6 +258,9 @@ export function App() {
   renderCountRef.current += 1
   const [page, setPage] = useState<AppPage>(initialPage)
   const [ui2Prepared, setUi2Prepared] = useState(() => initialPage() === "ui2")
+  const ui2ReadyRef = useRef(false)
+  const pendingPageRef = useRef<AppPage | null>(null)
+  const pageTransitionFrameRef = useRef<(() => void) | null>(null)
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null)
   const [hostScalePreview, setHostScalePreview] =
     useState<1 | 1.25 | 1.5>(initialHostScalePreview)
@@ -625,6 +628,14 @@ export function App() {
       if (timeoutId) window.clearTimeout(timeoutId)
     }
   }, [ui2Prepared])
+
+  useEffect(
+    () => () => {
+      pageTransitionFrameRef.current?.()
+      pageTransitionFrameRef.current = null
+    },
+    [],
+  )
 
   useLayoutEffect(() => {
     const inactivePage = productPanelRef.current?.querySelector<HTMLElement>(
@@ -1011,9 +1022,35 @@ export function App() {
     }
   }
 
+  const handleUi2Ready = useCallback(() => {
+    ui2ReadyRef.current = true
+    if (pendingPageRef.current !== "ui2") return
+    pageTransitionFrameRef.current?.()
+    let unsubscribe: () => void = () => undefined
+    unsubscribe = sharedMotionClock.subscribe(() => {
+      unsubscribe()
+      if (pageTransitionFrameRef.current === unsubscribe)
+        pageTransitionFrameRef.current = null
+      if (pendingPageRef.current !== "ui2") return
+      pendingPageRef.current = null
+      setPage("ui2")
+    })
+    pageTransitionFrameRef.current = unsubscribe
+  }, [])
   const navigateToPage = useCallback((nextPage: AppPage) => {
-    if (nextPage === "ui2") setUi2Prepared(true)
-    setPage(nextPage)
+    if (nextPage === "ui1") {
+      pendingPageRef.current = null
+      pageTransitionFrameRef.current?.()
+      pageTransitionFrameRef.current = null
+      setPage("ui1")
+      return
+    }
+    if (ui2ReadyRef.current) {
+      setPage("ui2")
+      return
+    }
+    pendingPageRef.current = "ui2"
+    setUi2Prepared(true)
   }, [])
   const navigateToUi1 = useCallback(
     () => navigateToPage("ui1"),
@@ -1259,6 +1296,7 @@ export function App() {
                     parameterStore={ui2ParameterStore}
                     nativeBridgeAvailable={superVoxNativeBridge.isUI2Available}
                     onBack={navigateToUi1}
+                    onReady={handleUi2Ready}
                   />
                 </Suspense>
               </div>

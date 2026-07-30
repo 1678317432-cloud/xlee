@@ -1,4 +1,4 @@
-import { memo } from "react"
+import { memo, useLayoutEffect } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type {
   LanguageName,
@@ -23,6 +23,7 @@ function ProPanelShellComponent({
   parameterStore,
   nativeBridgeAvailable,
   onBack,
+  onReady,
 }: {
   locale: LocaleDictionary
   language: LanguageName
@@ -33,7 +34,12 @@ function ProPanelShellComponent({
   parameterStore: UI2ParameterStore
   nativeBridgeAvailable: boolean
   onBack: () => void
+  onReady: () => void
 }) {
+  useLayoutEffect(() => {
+    onReady()
+  }, [onReady])
+
   return (
     <UI2ParameterProvider
       store={parameterStore}
