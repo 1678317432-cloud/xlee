@@ -6,8 +6,8 @@ import type {
   ProcessingModeName,
   ThemeName,
 } from "../types"
-import { UI2ReadOnlyProvider } from "./UI2ReadOnlyContext"
-import type { UI2ParameterSnapshot } from "./UI2ParameterSchema"
+import { UI2ParameterProvider } from "./UI2ParameterContext"
+import type { UI2ParameterStore } from "./UI2ParameterStore"
 import { AdvancedHeader } from "./AdvancedHeader"
 import { RoutableModuleRow } from "./RoutableModuleRow"
 import { OutputUtilityModule } from "./modules/OutputUtilityModule"
@@ -19,7 +19,7 @@ import "./ui2.css"
 export function ProPanelShell({
   locale,
   language,
-  snapshot,
+  parameterStore,
   nativeBridgeAvailable,
   onBack,
 }: {
@@ -29,13 +29,13 @@ export function ProPanelShell({
   selectedPreset: PresetOption | undefined
   processingMode: ProcessingModeName
   theme: ThemeName
-  snapshot: UI2ParameterSnapshot
+  parameterStore: UI2ParameterStore
   nativeBridgeAvailable: boolean
   onBack: () => void
 }) {
   return (
-    <UI2ReadOnlyProvider
-      snapshot={snapshot}
+    <UI2ParameterProvider
+      store={parameterStore}
       nativeBridgeAvailable={nativeBridgeAvailable}
     >
       <section className="ui2-pro-panel" aria-label={locale.ui2.aria.panel}>
@@ -53,6 +53,6 @@ export function ProPanelShell({
           </div>
         </div>
       </section>
-    </UI2ReadOnlyProvider>
+    </UI2ParameterProvider>
   )
 }

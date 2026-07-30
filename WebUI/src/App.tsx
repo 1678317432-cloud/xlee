@@ -38,11 +38,11 @@ import {
 } from "./bridge/superVoxNativeBridge"
 import { getLocale } from "./i18n"
 import { ProPanelShell } from "./ui2/ProPanelShell"
+import { formatUI2Parameter } from "./ui2/UI2ParameterSchema"
 import {
-  createDefaultUI2Snapshot,
-  formatUI2Parameter,
-  type UI2ParameterSnapshot,
-} from "./ui2/UI2ParameterSchema"
+  UI2ParameterStore,
+  type UI2ParameterDeltaBatch,
+} from "./ui2/UI2ParameterStore"
 import { sharedMotionClock } from "./visual-engine/Motion/MotionClock"
 import type {
   EditionName,
@@ -79,7 +79,6 @@ type UiStore = {
     canRedo: boolean
   }
   revision: number
-  ui2Snapshot: UI2ParameterSnapshot
 }
 
 type AppPage = "ui1" | "ui2"
@@ -232,6 +231,10 @@ export function App() {
   const hostProfileSignatureRef = useRef("")
   const acceptedRevisionRef = useRef(0)
   const presetRequestRef = useRef(0)
+  const ui2ParameterStore = useMemo(
+    () => new UI2ParameterStore(initialMode(initialTheme())),
+    [],
+  )
   renderCountRef.current += 1
   const [page, setPage] = useState<AppPage>(initialPage)
   const [hostScalePreview, setHostScalePreview] =
@@ -253,13 +256,11 @@ export function App() {
       canRedo: false,
     },
     revision: 0,
-    ui2Snapshot: createDefaultUI2Snapshot(initialMode(initialTheme())),
   }))
   const state = uiStore.stage
   const runtimePresetOptions = uiStore.presets
   const parameterDefaults = uiStore.parameterDefaults
   const nativeCommands = uiStore.nativeCommands
-  const ui2Snapshot = uiStore.ui2Snapshot
   function setState(action: SetStateAction<Stage1State>) {
     setUiStore((current) => {
       const nextStage = typeof action === "function"
@@ -400,6 +401,8 @@ export function App() {
     if (revision > 0 && revision <= acceptedRevisionRef.current)
       return
     acceptedRevisionRef.current = revision
+    if (nativeState.ui2Snapshot)
+      ui2ParameterStore.applyFullSnapshot(nativeState.ui2Snapshot)
 
     setUiStore((currentStore) => {
       if (revision > 0 && revision <= currentStore.revision)
@@ -443,8 +446,6 @@ export function App() {
           canRedo: nativeState.canRedo,
         },
         revision,
-        ui2Snapshot: nativeState.ui2Snapshot
-          ?? createDefaultUI2Snapshot(nativeState.mode),
       }
     })
   }
@@ -454,6 +455,8 @@ export function App() {
       return
     acceptedRevisionRef.current = snapshot.revision
     presetMetricsRef.current.authoritativeCommits += 1
+    if (snapshot.ui2Snapshot)
+      ui2ParameterStore.applyFullSnapshot(snapshot.ui2Snapshot)
 
     setUiStore((currentStore) => {
       if (snapshot.revision <= currentStore.revision)
@@ -488,8 +491,66 @@ export function App() {
           canRedo: snapshot.canRedo,
         },
         revision: snapshot.revision,
-        ui2Snapshot: snapshot.ui2Snapshot
-          ?? currentStore.ui2Snapshot,
+      }
+    })
+  }
+
+  function applyUI2ParameterDelta(batch: UI2ParameterDeltaBatch) {
+    if (!ui2ParameterStore.applyDeltaBatch(batch)) return
+    acceptedRevisionRef.current = Math.max(
+      acceptedRevisionRef.current,
+      batch.revision,
+    )
+
+    setUiStore((currentStore) => {
+      if (batch.revision <= currentStore.revision) return currentStore
+      const values = batch.values
+      const normalized = batch.normalizedValues
+      const current = currentStore.stage
+      let nextStage = current
+      const patch: Partial<Stage1State> = {}
+
+      if (Number.isFinite(values.GO_AMOUNT))
+        patch.goValue = values.GO_AMOUNT
+      if (Number.isFinite(normalized.INPUT_GAIN_DB))
+        patch.input = normalized.INPUT_GAIN_DB * 100
+      if (Number.isFinite(normalized.OUTPUT_GAIN_DB))
+        patch.output = normalized.OUTPUT_GAIN_DB * 100
+      if (Number.isFinite(values.SPACE_AMOUNT))
+        patch.spaceValue = values.SPACE_AMOUNT
+      if (Number.isFinite(values.GLOBAL_INPUT_MUTE))
+        patch.muted = values.GLOBAL_INPUT_MUTE >= 0.5
+      if (Number.isFinite(values.LANGUAGE_CN))
+        patch.language = values.LANGUAGE_CN >= 0.5 ? "cn" : "en"
+      if (Number.isFinite(values.BEAST_MODE)) {
+        patch.modeStates = {
+          ...current.modeStates,
+          [current.mode]: {
+            ...current.modeStates[current.mode],
+            processingMode: values.BEAST_MODE >= 0.5
+              ? "low-latency"
+              : "ai-enhance",
+          },
+        }
+      }
+      if (Object.keys(patch).length > 0)
+        nextStage = { ...current, ...patch }
+
+      const commandStateChanged =
+        currentStore.nativeCommands.canUndo !== batch.canUndo
+        || currentStore.nativeCommands.canRedo !== batch.canRedo
+      if (nextStage === current && !commandStateChanged)
+        return currentStore
+
+      return {
+        ...currentStore,
+        stage: nextStage,
+        nativeCommands: {
+          ...currentStore.nativeCommands,
+          canUndo: batch.canUndo,
+          canRedo: batch.canRedo,
+        },
+        revision: batch.revision,
       }
     })
   }
@@ -643,14 +704,25 @@ export function App() {
     if (!superVoxNativeBridge.isAvailable) return
 
     const unsubscribeState = superVoxNativeBridge.subscribeState(applyNativeState)
+    const unsubscribeUI2 = superVoxNativeBridge.subscribeUI2ParameterDeltas(
+      applyUI2ParameterDelta,
+    )
     void superVoxNativeBridge.ready().then((nativeState) => {
       if (nativeState) applyNativeState(nativeState)
     })
 
     return () => {
       unsubscribeState()
+      unsubscribeUI2()
     }
   }, [])
+
+  useEffect(() => {
+    if (page !== "ui2" || !superVoxNativeBridge.isUI2Available) return
+    void superVoxNativeBridge.requestUI2Snapshot().then((snapshot) => {
+      if (snapshot) ui2ParameterStore.applyFullSnapshot(snapshot)
+    })
+  }, [page, ui2ParameterStore])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -1053,8 +1125,8 @@ export function App() {
                 selectedPreset={selectedPreset}
                 processingMode={activeModeState.processingMode}
                 theme={theme}
-                snapshot={ui2Snapshot}
-                nativeBridgeAvailable={superVoxNativeBridge.isAvailable}
+                parameterStore={ui2ParameterStore}
+                nativeBridgeAvailable={superVoxNativeBridge.isUI2Available}
                 onBack={() => setPage("ui1")}
               />
             )}
@@ -1125,8 +1197,8 @@ export function App() {
             </select>
           </label>
           <div className="development-runtime-readout">
-            <span>Snapshot r{ui2Snapshot.revision}</span>
-            <span>{ui2Snapshot.source}</span>
+            <span>Snapshot r{ui2ParameterStore.getSnapshot().revision}</span>
+            <span>{ui2ParameterStore.getSnapshot().source}</span>
             <span>{superVoxNativeBridge.isAvailable ? "Native" : "Browser"}</span>
             <span>{devRuntime.fps.toFixed(1)} FPS</span>
             <span>{devRuntime.webGlContexts} WebGL</span>
@@ -1136,14 +1208,14 @@ export function App() {
             <span>
               {formatUI2Parameter(
                 "EQ_FREQUENCY",
-                ui2Snapshot.eq.legacyFrequency.value,
+                ui2ParameterStore.getPlainValue("EQ_FREQUENCY"),
                 state.language,
               ).value} kHz
             </span>
             <span>
               {formatUI2Parameter(
                 "EQ_GAIN",
-                ui2Snapshot.eq.legacyGain.value,
+                ui2ParameterStore.getPlainValue("EQ_GAIN"),
                 state.language,
               ).value} dB
             </span>

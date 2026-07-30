@@ -5,6 +5,7 @@
 #include "SuperVoxWebUIData.h"
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <unordered_map>
 
@@ -95,6 +96,32 @@ const std::array synchronisedParameterIds {
     supervox::params::REVERB_DAMP_LOW
 };
 
+static_assert(synchronisedParameterIds.size() == 68);
+
+bool isUi2CompoundOnlyParameter(const juce::String& parameterId)
+{
+    return parameterId == supervox::params::ROUTING_ORDER
+        || parameterId == supervox::params::ROUTE_MODULE_0
+        || parameterId == supervox::params::ROUTE_MODULE_1
+        || parameterId == supervox::params::ROUTE_MODULE_2
+        || parameterId == supervox::params::ROUTE_MODULE_3
+        || parameterId == supervox::params::ROUTE_MODULE_4
+        || parameterId == supervox::params::TUBE_MOD1
+        || parameterId == supervox::params::TUBE_MOD2
+        || parameterId == supervox::params::MODE_SELECT
+        || parameterId == supervox::params::PRESET_SELECT;
+}
+
+bool hasDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
+{
+    return masks[0] != 0 || masks[1] != 0;
+}
+
+int countDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
+{
+    return static_cast<int>(std::popcount(masks[0]) + std::popcount(masks[1]));
+}
+
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> properties)
 {
     auto result = std::make_unique<juce::DynamicObject>();
@@ -103,13 +130,9 @@ juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> p
     return juce::var(result.release());
 }
 
-juce::var array(std::initializer_list<juce::var> values)
+juce::String nativeParameterText(juce::RangedAudioParameter& parameter)
 {
-    juce::Array<juce::var> result;
-    result.ensureStorageAllocated(static_cast<int>(values.size()));
-    for (const auto& value : values)
-        result.add(value);
-    return juce::var(result);
+    return parameter.getText(parameter.getValue(), 128);
 }
 
 std::vector<std::byte> streamToVector(juce::InputStream& stream)
@@ -200,8 +223,15 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
         juce::Logger::writeToLog("Super Vox WebUI resource contract failed: " + resourceErrorCode);
     }
 
-    for (const auto* parameterId : synchronisedParameterIds)
+    for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+    {
+        const auto* parameterId = synchronisedParameterIds[i];
+        const auto* value = processorRef.getApvts().getRawParameterValue(parameterId);
+        parameterValueCache[i].store(
+            value != nullptr ? value->load(std::memory_order_relaxed) : 0.0f,
+            std::memory_order_relaxed);
         processorRef.getApvts().addParameterListener(parameterId, this);
+    }
 }
 
 SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
@@ -246,6 +276,11 @@ void SuperVoxAudioProcessorEditor::resized()
 
 void SuperVoxAudioProcessorEditor::visibilityChanged()
 {
+    if (isShowing() && webViewLoaded)
+    {
+        forceStateSync = true;
+        fullSnapshotRequested.store(true, std::memory_order_release);
+    }
     ensureWebViewLoaded();
 }
 
@@ -287,7 +322,9 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                             [this] (const juce::Array<juce::var>&, NativeCompletion complete)
                             {
                                 browserReady = true;
-                                parameterStateDirty.exchange(false, std::memory_order_acq_rel);
+                                for (auto& mask : parameterDirtyMasks)
+                                    mask.store(0, std::memory_order_release);
+                                fullSnapshotRequested.store(false, std::memory_order_release);
                                 forceStateSync = false;
                                 ++uiStateRevision;
                                 const auto state = buildUiState();
@@ -334,7 +371,10 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                     return;
                                 }
 
-                                parameterStateDirty.exchange(false, std::memory_order_acq_rel);
+                                for (auto& mask : parameterDirtyMasks)
+                                    mask.store(0, std::memory_order_release);
+                                fullSnapshotRequested.store(false,
+                                                            std::memory_order_release);
                                 forceStateSync = false;
                                 ++uiStateRevision;
                                 const auto snapshot = buildPresetUiSnapshot();
@@ -368,6 +408,95 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                     ? performAction({}, {})
                                     : performAction(args[0].toString(),
                                                     args.size() > 1 ? args[1] : juce::var {}));
+                            })
+        .withNativeFunction("ui2RequestSnapshot",
+                            [this] (const juce::Array<juce::var>&, NativeCompletion complete)
+                            {
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        ++editor.uiStateRevision;
+                                        return editor.buildUi2ParameterSnapshot();
+                                    });
+                            })
+        .withNativeFunction("ui2BeginGesture",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.beginUi2Gesture(payload);
+                                    });
+                            })
+        .withNativeFunction("ui2SetParameterNormalized",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.setUi2ParameterNormalised(payload);
+                                    });
+                            })
+        .withNativeFunction("ui2StepParameter",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.stepUi2Parameter(payload);
+                                    });
+                            })
+        .withNativeFunction("ui2EndGesture",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.endUi2Gesture(payload);
+                                    });
+                            })
+        .withNativeFunction("ui2SetTubeMode",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.setUi2TubeMode(payload);
+                                    });
+                            })
+        .withNativeFunction("ui2SetRoutingPermutation",
+                            [this] (const juce::Array<juce::var>& args,
+                                    NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxAudioProcessorEditor& editor)
+                                    {
+                                        return editor.setUi2RoutingPermutation(payload);
+                                    });
                             })
         .withResourceProvider([this] (const juce::String& url) { return getResource(url); });
 }
@@ -576,141 +705,148 @@ juce::var SuperVoxAudioProcessorEditor::buildPresetUiSnapshot() const
 
 juce::var SuperVoxAudioProcessorEditor::buildUi2ParameterSnapshot() const
 {
-    auto reading = [this] (const char* id)
+    auto values = std::make_unique<juce::DynamicObject>();
+    auto normalisedValues = std::make_unique<juce::DynamicObject>();
+    auto texts = std::make_unique<juce::DynamicObject>();
+    auto metadata = std::make_unique<juce::DynamicObject>();
+    auto choices = std::make_unique<juce::DynamicObject>();
+
+    for (const auto* id : synchronisedParameterIds)
     {
         auto* parameter = processorRef.getApvts().getParameter(id);
         auto* rawValue = processorRef.getApvts().getRawParameterValue(id);
-        const auto plain = rawValue != nullptr
-            ? rawValue->load(std::memory_order_relaxed)
-            : 0.0f;
-        const auto normalised = parameter != nullptr
-            ? parameter->convertTo0to1(plain)
-            : 0.0f;
-        return object({
-            { "value", plain },
-            { "normalized", normalised },
-        });
-    };
+        if (parameter == nullptr || rawValue == nullptr)
+            continue;
+
+        const auto plain = rawValue->load(std::memory_order_relaxed);
+        const auto normalised = parameter->convertTo0to1(plain);
+        const auto identifier = juce::Identifier(id);
+        values->setProperty(identifier, plain);
+        normalisedValues->setProperty(identifier, normalised);
+        texts->setProperty(identifier, parameter->getText(normalised, 128));
+
+        const auto& range = parameter->getNormalisableRange();
+        juce::String type = "float";
+        if (dynamic_cast<juce::AudioParameterBool*>(parameter) != nullptr)
+            type = "boolean";
+        else if (dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr)
+            type = "choice";
+        else if (dynamic_cast<juce::AudioParameterInt*>(parameter) != nullptr)
+            type = "integer";
+
+        const auto valueStrings = parameter->getAllValueStrings();
+        juce::Array<juce::var> choiceValues;
+        choiceValues.ensureStorageAllocated(valueStrings.size());
+        for (int i = 0; i < valueStrings.size(); ++i)
+        {
+            const auto choiceNormalised = parameter->convertTo0to1(
+                static_cast<float>(i));
+            choiceValues.add(object({
+                { "value", i },
+                { "normalizedValue", choiceNormalised },
+                { "label", valueStrings[i] },
+            }));
+        }
+        if (! choiceValues.isEmpty())
+            choices->setProperty(identifier, choiceValues);
+
+        metadata->setProperty(identifier, object({
+            { "parameterId", id },
+            { "name", parameter->getName(128) },
+            { "type", type },
+            { "min", range.start },
+            { "max", range.end },
+            { "interval", range.interval },
+            { "skew", range.skew },
+            { "defaultValue",
+                parameter->convertFrom0to1(parameter->getDefaultValue()) },
+            { "defaultNormalizedValue", parameter->getDefaultValue() },
+            { "unit", parameter->getLabel() },
+            { "choiceCount", valueStrings.size() },
+            { "automatable", parameter->isAutomatable() },
+            { "discrete", parameter->isDiscrete() },
+            { "numSteps", parameter->getNumSteps() },
+        }));
+    }
 
     auto* modeValue =
         processorRef.getApvts().getRawParameterValue(supervox::params::MODE_SELECT);
     const auto modeIndex = modeValue != nullptr
         && modeValue->load(std::memory_order_relaxed) >= 0.5f ? 1 : 0;
+    auto plainValue = [this] (const char* id)
+    {
+        if (const auto* value = processorRef.getApvts().getRawParameterValue(id))
+            return value->load(std::memory_order_relaxed);
+        return 0.0f;
+    };
 
-    const auto eq = object({
-        { "enabled", reading(supervox::params::EQ_ENABLE) },
-        { "smart", reading(supervox::params::EQ_SMART) },
-        { "legacyFrequency", reading(supervox::params::EQ_FREQUENCY) },
-        { "legacyGain", reading(supervox::params::EQ_GAIN) },
-        { "frequencies", array({
-            reading(supervox::params::EQ1_FREQ),
-            reading(supervox::params::EQ2_FREQ),
-            reading(supervox::params::EQ3_FREQ),
-            reading(supervox::params::EQ4_FREQ),
-            reading(supervox::params::EQ5_FREQ),
-        }) },
-        { "gains", array({
-            reading(supervox::params::EQ1_GAIN),
-            reading(supervox::params::EQ2_GAIN),
-            reading(supervox::params::EQ3_GAIN),
-            reading(supervox::params::EQ4_GAIN),
-            reading(supervox::params::EQ5_GAIN),
-        }) },
-    });
-    const auto compressor = object({
-        { "enabled", reading(supervox::params::COMP_ENABLE) },
-        { "smart", reading(supervox::params::COMP_SMART) },
-        { "threshold", reading(supervox::params::COMP_THRESHOLD) },
-        { "ratio", reading(supervox::params::COMP_RATIO) },
-        { "attack", reading(supervox::params::COMP_ATTACK) },
-        { "release", reading(supervox::params::COMP_RELEASE) },
-        { "gain", reading(supervox::params::COMP_GAIN) },
-    });
-    const auto air = object({
-        { "enabled", reading(supervox::params::AIR_EXCITER_ENABLE) },
-        { "frequency", reading(supervox::params::AIR_FREQ) },
-        { "mix", reading(supervox::params::AIR_MIX) },
-    });
-    const auto smart = object({
-        { "eqMix", reading(supervox::params::SMART_EQ_MIX) },
-        { "micProfile", reading(supervox::params::SMART_MIC_LEVEL_PROFILE) },
-    });
-    const auto tape = object({
-        { "drive", reading(supervox::params::COLOR_DRIVE) },
-    });
-    const auto tube = object({
-        { "amount", reading(supervox::params::CRUSH_AMOUNT) },
-        { "mic", reading(supervox::params::TUBE_MOD1) },
-        { "crush", reading(supervox::params::TUBE_MOD2) },
-    });
-    const auto parallel = object({
-        { "compression", reading(supervox::params::PARALLEL_COMP_AMOUNT) },
-        { "compressionAttack", reading(supervox::params::PARALLEL_COMP_ATTACK) },
-        { "compressionRelease", reading(supervox::params::PARALLEL_COMP_RELEASE) },
-        { "width", reading(supervox::params::WIDENER_AMOUNT) },
-        { "widthRate", reading(supervox::params::WIDE_RATE) },
-        { "space", reading(supervox::params::SPACE_AMOUNT) },
-        { "tube", reading(supervox::params::CRUSH_AMOUNT) },
-    });
-    const auto space = object({
-        { "amount", reading(supervox::params::SPACE_AMOUNT) },
-        { "routing", reading(supervox::params::SPACE_ROUTING) },
-    });
-    const auto delay = object({
-        { "amount", reading(supervox::params::DELAY_AMOUNT) },
-        { "smart", reading(supervox::params::DELAY_SMART) },
-        { "bpmSync", reading(supervox::params::DELAY_BPM_SYNC) },
-        { "mode", reading(supervox::params::DELAY_MODE) },
-        { "leftMs", reading(supervox::params::DELAY_LEFT_MS) },
-        { "rightMs", reading(supervox::params::DELAY_RIGHT_MS) },
-        { "leftDivision", reading(supervox::params::DELAY_LEFT_DIVISION) },
-        { "rightDivision", reading(supervox::params::DELAY_RIGHT_DIVISION) },
-        { "feedback", reading(supervox::params::DELAY_FEEDBACK) },
-    });
-    const auto reverb = object({
-        { "mix", reading(supervox::params::REVERB_MIX) },
-        { "smart", reading(supervox::params::REVERB_SMART) },
-        { "length", reading(supervox::params::REVERB_LENGTH) },
-        { "predelay", reading(supervox::params::REVERB_PREDELAY) },
-        { "highCut", reading(supervox::params::REVERB_HIGHCUT) },
-        { "lowCut", reading(supervox::params::REVERB_LOWCUT) },
-        { "dampHigh", reading(supervox::params::REVERB_DAMP_HIGH) },
-        { "dampLow", reading(supervox::params::REVERB_DAMP_LOW) },
-    });
-    const auto routing = object({
-        { "order", reading(supervox::params::ROUTING_ORDER) },
-        { "modules", array({
-            reading(supervox::params::ROUTE_MODULE_0),
-            reading(supervox::params::ROUTE_MODULE_1),
-            reading(supervox::params::ROUTE_MODULE_2),
-            reading(supervox::params::ROUTE_MODULE_3),
-            reading(supervox::params::ROUTE_MODULE_4),
-        }) },
-    });
-    const auto output = object({
-        { "inputGain", reading(supervox::params::INPUT_GAIN_DB) },
-        { "outputGain", reading(supervox::params::OUTPUT_GAIN_DB) },
-        { "muted", reading(supervox::params::GLOBAL_INPUT_MUTE) },
-    });
+    juce::Array<juce::var> routingOrder;
+    for (const auto* id : {
+             supervox::params::ROUTE_MODULE_0,
+             supervox::params::ROUTE_MODULE_1,
+             supervox::params::ROUTE_MODULE_2,
+             supervox::params::ROUTE_MODULE_3,
+             supervox::params::ROUTE_MODULE_4 })
+        routingOrder.add(static_cast<int>(plainValue(id) + 0.5f));
+
+    const auto tubeMic = plainValue(supervox::params::TUBE_MOD1) >= 0.5f;
+    const auto tubeCrush = plainValue(supervox::params::TUBE_MOD2) >= 0.5f;
+    const auto tubeMode = tubeMic == tubeCrush
+        ? (tubeMic ? "invalid" : "off")
+        : (tubeMic ? "tubeMic" : "tubeCrush");
 
     return object({
-        { "schemaVersion", 1 },
+        { "schemaVersion", 2 },
         { "source", "apvts" },
         { "revision", static_cast<juce::int64>(uiStateRevision) },
         { "mode", modeIndex == 1 ? "music" : "streamer" },
         { "presetId", currentPresetId(modeIndex) },
-        { "eq", eq },
-        { "compressor", compressor },
-        { "air", air },
-        { "smart", smart },
-        { "tape", tape },
-        { "tube", tube },
-        { "parallel", parallel },
-        { "space", space },
-        { "delay", delay },
-        { "reverb", reverb },
-        { "routing", routing },
-        { "output", output },
+        { "values", juce::var(values.release()) },
+        { "normalizedValues", juce::var(normalisedValues.release()) },
+        { "texts", juce::var(texts.release()) },
+        { "metadata", juce::var(metadata.release()) },
+        { "choices", juce::var(choices.release()) },
+        { "hostBypassed", ! processorRef.isPowerEnabled() },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
+        { "tubeMode", tubeMode },
+        { "routingOrder", routingOrder },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::buildUi2ParameterDeltaBatch(
+    const std::array<std::uint64_t, 2>& dirtyMasks)
+{
+    auto values = std::make_unique<juce::DynamicObject>();
+    auto normalisedValues = std::make_unique<juce::DynamicObject>();
+    auto texts = std::make_unique<juce::DynamicObject>();
+
+    for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+    {
+        const auto bit = std::uint64_t { 1 } << (i % 64);
+        if ((dirtyMasks[i / 64] & bit) == 0)
+            continue;
+
+        const auto* id = synchronisedParameterIds[i];
+        auto* parameter = processorRef.getApvts().getParameter(id);
+        if (parameter == nullptr)
+            continue;
+
+        const auto plain = parameterValueCache[i].load(std::memory_order_acquire);
+        const auto identifier = juce::Identifier(id);
+        values->setProperty(identifier, plain);
+        const auto normalised = parameter->convertTo0to1(plain);
+        normalisedValues->setProperty(identifier, normalised);
+        texts->setProperty(identifier, parameter->getText(normalised, 128));
+    }
+
+    return object({
+        { "revision", static_cast<juce::int64>(uiStateRevision) },
+        { "values", juce::var(values.release()) },
+        { "normalizedValues", juce::var(normalisedValues.release()) },
+        { "texts", juce::var(texts.release()) },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
     });
 }
 
@@ -748,6 +884,18 @@ void SuperVoxAudioProcessorEditor::sendUiState()
         webView->emitEventIfBrowserIsVisible("supervox-state", state);
 }
 
+void SuperVoxAudioProcessorEditor::sendUi2ParameterDeltaBatch(
+    const std::array<std::uint64_t, 2>& dirtyMasks)
+{
+    if (! browserReady || shuttingDown || ! resourceErrorCode.isEmpty() || ! webView)
+        return;
+
+    ++uiStateRevision;
+    webView->emitEventIfBrowserIsVisible(
+        "ui2ParameterDeltaBatch",
+        buildUi2ParameterDeltaBatch(dirtyMasks));
+}
+
 void SuperVoxAudioProcessorEditor::sendMeters()
 {
     if (browserReady && webView && ! shuttingDown && resourceErrorCode.isEmpty())
@@ -756,16 +904,42 @@ void SuperVoxAudioProcessorEditor::sendMeters()
 
 void SuperVoxAudioProcessorEditor::timerCallback()
 {
-    const auto stateChanged = parameterStateDirty.exchange(false, std::memory_order_acq_rel);
-    if (forceStateSync || stateChanged)
+    std::array<std::uint64_t, 2> dirtyMasks {
+        parameterDirtyMasks[0].exchange(0, std::memory_order_acq_rel),
+        parameterDirtyMasks[1].exchange(0, std::memory_order_acq_rel),
+    };
+    const auto fullSnapshot = forceStateSync
+        || fullSnapshotRequested.exchange(false, std::memory_order_acq_rel)
+        || countDirtyParameters(dirtyMasks) >= 12;
+
+    if (fullSnapshot)
         sendUiState();
+    else if (hasDirtyParameters(dirtyMasks) || commandStateDirty)
+        sendUi2ParameterDeltaBatch(dirtyMasks);
+
     forceStateSync = false;
+    commandStateDirty = false;
     sendMeters();
 }
 
-void SuperVoxAudioProcessorEditor::parameterChanged(const juce::String&, float)
+void SuperVoxAudioProcessorEditor::parameterChanged(const juce::String& parameterId,
+                                                    float newValue)
 {
-    parameterStateDirty.store(true, std::memory_order_release);
+    for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+    {
+        if (parameterId != synchronisedParameterIds[i])
+            continue;
+
+        parameterValueCache[i].store(newValue, std::memory_order_release);
+        parameterDirtyMasks[i / 64].fetch_or(
+            std::uint64_t { 1 } << (i % 64),
+            std::memory_order_release);
+
+        if (parameterId == supervox::params::MODE_SELECT
+            || parameterId == supervox::params::PRESET_SELECT)
+            fullSnapshotRequested.store(true, std::memory_order_release);
+        return;
+    }
 }
 
 juce::RangedAudioParameter*
@@ -777,15 +951,39 @@ SuperVoxAudioProcessorEditor::getExposedParameter(const juce::String& parameterI
     return processorRef.getApvts().getParameter(parameterId);
 }
 
+juce::RangedAudioParameter*
+SuperVoxAudioProcessorEditor::getUi2WritableParameter(
+    const juce::String& parameterId) const
+{
+    if (isUi2CompoundOnlyParameter(parameterId))
+        return nullptr;
+    if (std::none_of(synchronisedParameterIds.begin(),
+                     synchronisedParameterIds.end(),
+                     [&parameterId] (const char* id)
+                     {
+                         return parameterId == id;
+                     }))
+        return nullptr;
+    return processorRef.getApvts().getParameter(parameterId);
+}
+
 bool SuperVoxAudioProcessorEditor::beginGesture(const juce::String& parameterId)
 {
     auto* parameter = getExposedParameter(parameterId);
-    if (parameter == nullptr || activeGestures.contains(parameterId))
-        return parameter != nullptr;
+    if (parameter == nullptr)
+        return false;
+
+    const auto gestureId = "ui1:" + parameterId;
+    if (const auto existing = activeGestures.find(parameterId);
+        existing != activeGestures.end())
+        return existing->second.gestureId == gestureId;
+
     parameter->beginChangeGesture();
-    activeGestures.insert(parameterId);
+    ActiveGesture gesture;
+    gesture.gestureId = gestureId;
     if (parameterId != supervox::params::LANGUAGE_CN)
-        gestureUndoStates[parameterId] = processorRef.captureUiCommandState();
+        gesture.undoState = processorRef.captureUiCommandState();
+    activeGestures.emplace(parameterId, std::move(gesture));
     return true;
 }
 
@@ -801,7 +999,6 @@ bool SuperVoxAudioProcessorEditor::setParameter(const juce::String& parameterId,
     const auto hostValue = isPlainAmount ? parameter->convertTo0to1(safeValue) : safeValue;
     if (std::abs(parameter->getValue() - hostValue) > 0.000001f)
         parameter->setValueNotifyingHost(hostValue);
-    forceStateSync = true;
     return true;
 }
 
@@ -810,18 +1007,334 @@ bool SuperVoxAudioProcessorEditor::endGesture(const juce::String& parameterId)
     auto* parameter = getExposedParameter(parameterId);
     if (parameter == nullptr)
         return false;
-    if (activeGestures.erase(parameterId) > 0)
-    {
-        parameter->endChangeGesture();
-        if (const auto snapshot = gestureUndoStates.find(parameterId);
-            snapshot != gestureUndoStates.end())
-        {
-            processorRef.commitUiCommand("Change " + parameterId, snapshot->second);
-            gestureUndoStates.erase(snapshot);
-            forceStateSync = true;
-        }
-    }
+
+    const auto active = activeGestures.find(parameterId);
+    if (active == activeGestures.end())
+        return true;
+
+    parameter->endChangeGesture();
+    if (active->second.undoState.getSize() > 0)
+        processorRef.commitUiCommand("Change " + parameterId,
+                                     active->second.undoState);
+    activeGestures.erase(active);
+    commandStateDirty = true;
     return true;
+}
+
+void SuperVoxAudioProcessorEditor::runUi2NativeOnMessageThread(
+    NativeCompletion complete,
+    std::function<juce::var(SuperVoxAudioProcessorEditor&)> action)
+{
+    if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+    {
+        complete(action(*this));
+        return;
+    }
+
+    juce::Component::SafePointer<SuperVoxAudioProcessorEditor> safeThis(this);
+    juce::MessageManager::callAsync(
+        [safeThis,
+         completion = std::move(complete),
+         task = std::move(action)] () mutable
+        {
+            if (safeThis == nullptr)
+                return;
+            completion(task(*safeThis));
+        });
+}
+
+juce::var SuperVoxAudioProcessorEditor::beginUi2Gesture(const juce::var& payload)
+{
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    auto* parameter = getUi2WritableParameter(parameterId);
+    if (parameter == nullptr || gestureId.isEmpty())
+        return object({ { "success", false }, { "reason", "invalid_request" } });
+
+    if (const auto existing = activeGestures.find(parameterId);
+        existing != activeGestures.end())
+        return object({
+            { "success", existing->second.gestureId == gestureId },
+            { "reason", existing->second.gestureId == gestureId
+                            ? "already_active" : "gesture_conflict" },
+        });
+
+    parameter->beginChangeGesture();
+    ActiveGesture gesture;
+    gesture.gestureId = gestureId;
+    gesture.undoState = processorRef.captureUiCommandState();
+    gesture.startPlainValue = parameter->convertFrom0to1(parameter->getValue());
+    activeGestures.emplace(parameterId, std::move(gesture));
+    return object({ { "success", true } });
+}
+
+juce::var SuperVoxAudioProcessorEditor::setUi2ParameterNormalised(
+    const juce::var& payload)
+{
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    const auto normalisedValue =
+        static_cast<double>(payload.getProperty("normalizedValue", {}));
+    const auto sequenceValue =
+        static_cast<double>(payload.getProperty("sequence", {}));
+    auto* parameter = getUi2WritableParameter(parameterId);
+    auto active = activeGestures.find(parameterId);
+
+    if (parameter == nullptr || active == activeGestures.end()
+        || active->second.gestureId != gestureId
+        || ! std::isfinite(normalisedValue)
+        || ! std::isfinite(sequenceValue)
+        || sequenceValue < 0.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! active->second.sequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return object({ { "success", false }, { "reason", "stale_or_invalid" } });
+
+    const auto safeValue =
+        juce::jlimit(0.0f, 1.0f, static_cast<float>(normalisedValue));
+    if (std::abs(parameter->getValue() - safeValue) > 0.000001f)
+        parameter->setValueNotifyingHost(safeValue);
+
+    return object({
+        { "success", true },
+        { "normalizedValue", parameter->getValue() },
+        { "value", parameter->convertFrom0to1(parameter->getValue()) },
+        { "text", nativeParameterText(*parameter) },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::stepUi2Parameter(const juce::var& payload)
+{
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    const auto stepOffset = static_cast<double>(
+        payload.getProperty("stepOffset", {}));
+    const auto sequenceValue = static_cast<double>(
+        payload.getProperty("sequence", {}));
+    auto* parameter = getUi2WritableParameter(parameterId);
+    auto active = activeGestures.find(parameterId);
+
+    if (parameter == nullptr || active == activeGestures.end()
+        || active->second.gestureId != gestureId
+        || ! std::isfinite(stepOffset)
+        || std::abs(stepOffset) > 100000000.0
+        || ! std::isfinite(sequenceValue)
+        || sequenceValue < 0.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! active->second.sequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return object({ { "success", false }, { "reason", "stale_or_invalid" } });
+
+    const auto& range = parameter->getNormalisableRange();
+    if (! std::isfinite(range.interval) || range.interval <= 0.0f)
+        return object({ { "success", false }, { "reason", "no_native_interval" } });
+
+    const auto requestedPlain = active->second.startPlainValue
+        + static_cast<float>(stepOffset) * range.interval;
+    const auto snappedPlain = range.snapToLegalValue(
+        juce::jlimit(range.start, range.end, requestedPlain));
+    const auto normalisedValue = parameter->convertTo0to1(snappedPlain);
+    if (std::abs(parameter->getValue() - normalisedValue) > 0.000001f)
+        parameter->setValueNotifyingHost(normalisedValue);
+
+    return object({
+        { "success", true },
+        { "normalizedValue", parameter->getValue() },
+        { "value", parameter->convertFrom0to1(parameter->getValue()) },
+        { "text", nativeParameterText(*parameter) },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::endUi2Gesture(const juce::var& payload)
+{
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    const auto normalisedValue =
+        static_cast<double>(payload.getProperty("normalizedValue", {}));
+    const auto sequenceValue =
+        static_cast<double>(payload.getProperty("sequence", {}));
+    auto* parameter = getUi2WritableParameter(parameterId);
+    auto active = activeGestures.find(parameterId);
+
+    if (parameter == nullptr || active == activeGestures.end()
+        || active->second.gestureId != gestureId
+        || ! std::isfinite(normalisedValue)
+        || ! std::isfinite(sequenceValue)
+        || sequenceValue < 0.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! active->second.sequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return object({ { "success", false }, { "reason", "stale_or_invalid" } });
+
+    const auto safeValue =
+        juce::jlimit(0.0f, 1.0f, static_cast<float>(normalisedValue));
+    if (std::abs(parameter->getValue() - safeValue) > 0.000001f)
+        parameter->setValueNotifyingHost(safeValue);
+    parameter->endChangeGesture();
+
+    const auto undoState = active->second.undoState;
+    activeGestures.erase(active);
+    processorRef.commitUiCommand("Change " + parameterId, undoState);
+    commandStateDirty = true;
+
+    return object({
+        { "success", true },
+        { "normalizedValue", parameter->getValue() },
+        { "value", parameter->convertFrom0to1(parameter->getValue()) },
+        { "text", nativeParameterText(*parameter) },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::setUi2TubeMode(const juce::var& payload)
+{
+    const auto requested = payload.getProperty("mode", {}).toString();
+    const auto mode = requested == "tubeMic"
+        ? std::optional<supervox::ui2::TubeMode> { supervox::ui2::TubeMode::tubeMic }
+        : requested == "tubeCrush"
+            ? std::optional<supervox::ui2::TubeMode> {
+                supervox::ui2::TubeMode::tubeCrush }
+            : std::nullopt;
+    if (! mode.has_value())
+        return object({ { "success", false }, { "reason", "invalid_mode" } });
+
+    auto* mic = processorRef.getApvts().getParameter(supervox::params::TUBE_MOD1);
+    auto* crush = processorRef.getApvts().getParameter(supervox::params::TUBE_MOD2);
+    if (mic == nullptr || crush == nullptr)
+        return object({ { "success", false }, { "reason", "parameter_missing" } });
+
+    const auto target = supervox::ui2::tubePairForMode(*mode);
+    const auto undoState = processorRef.captureUiCommandState();
+    const std::array<std::pair<juce::RangedAudioParameter*, bool>, 2> writes {{
+        { mic, target.mic },
+        { crush, target.crush },
+    }};
+    for (const auto& [parameter, enabled] : writes)
+    {
+        const auto targetValue = enabled ? 1.0f : 0.0f;
+        if (std::abs(parameter->getValue() - targetValue) <= 0.000001f)
+            continue;
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost(targetValue);
+        parameter->endChangeGesture();
+    }
+
+    processorRef.commitUiCommand("Change Tube mode", undoState);
+    commandStateDirty = true;
+    return object({
+        { "success", true },
+        { "mode", requested },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
+    });
+}
+
+juce::var SuperVoxAudioProcessorEditor::setUi2RoutingPermutation(
+    const juce::var& payload)
+{
+    auto currentOrder = [this]
+    {
+        juce::Array<juce::var> result;
+        for (const auto* id : {
+                 supervox::params::ROUTE_MODULE_0,
+                 supervox::params::ROUTE_MODULE_1,
+                 supervox::params::ROUTE_MODULE_2,
+                 supervox::params::ROUTE_MODULE_3,
+                 supervox::params::ROUTE_MODULE_4 })
+        {
+            const auto* value = processorRef.getApvts().getRawParameterValue(id);
+            result.add(value != nullptr
+                ? static_cast<int>(value->load(std::memory_order_relaxed) + 0.5f)
+                : 0);
+        }
+        return result;
+    };
+
+    const auto orderValue = payload.getProperty("order", {});
+    const auto* orderArray = orderValue.getArray();
+    if (orderArray == nullptr || orderArray->size() != 5)
+        return object({
+            { "success", false },
+            { "reason", "invalid_permutation" },
+            { "order", currentOrder() },
+        });
+
+    std::array<double, 5> requested {};
+    for (int i = 0; i < orderArray->size(); ++i)
+        requested[static_cast<std::size_t>(i)] =
+            static_cast<double>(orderArray->getReference(i));
+    const auto validated = supervox::ui2::validateRoutingPermutation(requested);
+    if (! validated.has_value())
+    {
+#if JUCE_DEBUG
+        juce::Logger::writeToLog("Super Vox UI2 rejected invalid routing permutation");
+#endif
+        return object({
+            { "success", false },
+            { "reason", "invalid_permutation" },
+            { "order", currentOrder() },
+        });
+    }
+
+    const std::array<const char*, 5> routeIds {{
+        supervox::params::ROUTE_MODULE_0,
+        supervox::params::ROUTE_MODULE_1,
+        supervox::params::ROUTE_MODULE_2,
+        supervox::params::ROUTE_MODULE_3,
+        supervox::params::ROUTE_MODULE_4,
+    }};
+    std::array<juce::RangedAudioParameter*, 5> routeParameters {};
+    for (std::size_t i = 0; i < routeIds.size(); ++i)
+    {
+        routeParameters[i] = processorRef.getApvts().getParameter(routeIds[i]);
+        if (routeParameters[i] == nullptr)
+            return object({
+                { "success", false },
+                { "reason", "parameter_missing" },
+                { "order", currentOrder() },
+            });
+    }
+    auto* compatibility = processorRef.getApvts().getParameter(
+        supervox::params::ROUTING_ORDER);
+    if (compatibility == nullptr)
+        return object({
+            { "success", false },
+            { "reason", "parameter_missing" },
+            { "order", currentOrder() },
+        });
+
+    const auto undoState = processorRef.captureUiCommandState();
+    for (std::size_t i = 0; i < routeIds.size(); ++i)
+    {
+        auto* parameter = routeParameters[i];
+        const auto target = parameter->convertTo0to1(
+            static_cast<float>((*validated)[i]));
+        if (std::abs(parameter->getValue() - target) <= 0.000001f)
+            continue;
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost(target);
+        parameter->endChangeGesture();
+    }
+
+    const auto compatibilityTarget = compatibility->convertTo0to1(
+        static_cast<float>(
+            supervox::ui2::compatibilityRoutingOrder(*validated)));
+    if (std::abs(compatibility->getValue() - compatibilityTarget) > 0.000001f)
+    {
+        compatibility->beginChangeGesture();
+        compatibility->setValueNotifyingHost(compatibilityTarget);
+        compatibility->endChangeGesture();
+    }
+
+    processorRef.commitUiCommand("Change module routing", undoState);
+    commandStateDirty = true;
+    return object({
+        { "success", true },
+        { "order", currentOrder() },
+        { "canUndo", processorRef.canUndoUiCommand() },
+        { "canRedo", processorRef.canRedoUiCommand() },
+    });
 }
 
 bool SuperVoxAudioProcessorEditor::switchMode(int modeIndex)
@@ -962,7 +1475,7 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
 
         processorRef.markCurrentUserPresetSelection(modeIndex, savedName);
         forceStateSync = true;
-        parameterStateDirty.store(true, std::memory_order_release);
+        fullSnapshotRequested.store(true, std::memory_order_release);
         return object({
             { "supported", true },
             { "success", true },
@@ -977,7 +1490,7 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
             : ! processorRef.isPowerEnabled();
         processorRef.setPowerEnabled(requestedPower, true);
         forceStateSync = true;
-        parameterStateDirty.store(true, std::memory_order_release);
+        fullSnapshotRequested.store(true, std::memory_order_release);
         return object({
             { "supported", true },
             { "success", true },
@@ -991,7 +1504,7 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
             ? processorRef.undoUiCommand()
             : processorRef.redoUiCommand();
         forceStateSync = true;
-        parameterStateDirty.store(true, std::memory_order_release);
+        fullSnapshotRequested.store(true, std::memory_order_release);
         return object({
             { "supported", true },
             { "success", success },
@@ -1004,9 +1517,11 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
 
 void SuperVoxAudioProcessorEditor::endAllGestures()
 {
-    for (const auto& id : activeGestures)
-        if (auto* parameter = getExposedParameter(id))
+    for (const auto& [id, gesture] : activeGestures)
+    {
+        juce::ignoreUnused(gesture);
+        if (auto* parameter = processorRef.getApvts().getParameter(id))
             parameter->endChangeGesture();
+    }
     activeGestures.clear();
-    gestureUndoStates.clear();
 }

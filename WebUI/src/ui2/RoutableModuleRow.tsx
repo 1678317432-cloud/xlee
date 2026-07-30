@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName } from "../types"
 import { superVoxNativeBridge } from "../bridge/superVoxNativeBridge"
-import { useUI2ReadOnly } from "./UI2ReadOnlyContext"
+import {
+  useUI2Parameter,
+  useUI2ParameterContext,
+} from "./UI2ParameterContext"
 import type { UI2ParameterId, UI2ParameterReading } from "./UI2ParameterSchema"
 import { AirModule } from "./modules/AirModule"
 import { CompressorModule } from "./modules/CompressorModule"
@@ -59,8 +62,15 @@ export function RoutableModuleRow({
   locale: LocaleDictionary
   language: LanguageName
 }) {
-  const { snapshot, nativeBridgeAvailable } = useUI2ReadOnly()
-  const sourceOrder = sanitizeOrder(snapshot.routing.modules)
+  const { nativeBridgeAvailable } = useUI2ParameterContext()
+  const routeReadings = [
+    useUI2Parameter("ROUTE_MODULE_0"),
+    useUI2Parameter("ROUTE_MODULE_1"),
+    useUI2Parameter("ROUTE_MODULE_2"),
+    useUI2Parameter("ROUTE_MODULE_3"),
+    useUI2Parameter("ROUTE_MODULE_4"),
+  ]
+  const sourceOrder = sanitizeOrder(routeReadings)
   const sourceOrderKey = sourceOrder.join("-")
   const [order, setOrder] = useState<RouteModuleIndex[]>(sourceOrder)
   const [draggingModule, setDraggingModule] = useState<RouteModuleIndex | null>(null)
@@ -84,30 +94,18 @@ export function RoutableModuleRow({
   const persistOrder = async (nextOrder: RouteModuleIndex[]) => {
     if (!nativeBridgeAvailable) return
     setIsCommitting(true)
-    const compatibilityOrder = nextOrder.indexOf(1) < nextOrder.indexOf(0) ? 1 : 0
-    const writes = [
-      ...nextOrder.map((moduleIndex, position) => ({
-        parameterId: routeParameterIds[position],
-        normalized: moduleIndex / 4,
-      })),
-      { parameterId: "ROUTING_ORDER" as UI2ParameterId, normalized: compatibilityOrder },
-    ]
-    const started: UI2ParameterId[] = []
     try {
-      for (const write of writes) {
-        if (await superVoxNativeBridge.beginGesture(write.parameterId))
-          started.push(write.parameterId)
+      const result = await superVoxNativeBridge.setUI2RoutingPermutation(nextOrder)
+      if (!result?.success) {
+        orderRef.current = sourceOrder
+        setOrder(sourceOrder)
       }
-      for (const write of writes)
-        await superVoxNativeBridge.setParameter(write.parameterId, write.normalized)
     }
     catch {
       orderRef.current = sourceOrder
       setOrder(sourceOrder)
     }
     finally {
-      for (const parameterId of started.reverse())
-        await superVoxNativeBridge.endGesture(parameterId).catch(() => false)
       setIsCommitting(false)
     }
   }
@@ -173,7 +171,7 @@ export function RoutableModuleRow({
           ].join(" ")}
           key={moduleIndex}
           role="listitem"
-          draggable={!isCommitting}
+          draggable={nativeBridgeAvailable && !isCommitting}
           aria-grabbed={draggingModule === moduleIndex}
           data-module-index={moduleIndex}
           data-route-position={position}

@@ -1,6 +1,5 @@
 import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
-import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
@@ -20,8 +19,6 @@ export function FiveBandEqModule({
   locale: LocaleDictionary
   language: LanguageName
 }) {
-  const { snapshot } = useUI2ReadOnly()
-  const enabled = snapshot.eq.enabled.value >= 0.5
   return (
     <ModuleCapsule
       className="ui2-module--eq"
@@ -33,38 +30,32 @@ export function FiveBandEqModule({
         <>
           <ReadOnlyToggle
             parameterId="EQ_ENABLE"
-            reading={snapshot.eq.enabled}
             language={language}
             compact
           />
           <ReadOnlyToggle
             parameterId="EQ_SMART"
-            reading={snapshot.eq.smart}
             language={language}
             compact
           />
         </>
       )}
     >
-      <div className="ui2-eq-grid" data-enabled={enabled ? "true" : "false"}>
-        {snapshot.eq.frequencies.map((reading, index) => (
+      <div className="ui2-eq-grid">
+        {frequencyIds.map((parameterId) => (
           <PremiumGlassKnob
-            key={frequencyIds[index]}
-            parameterId={frequencyIds[index]}
-            reading={reading}
+            key={parameterId}
+            parameterId={parameterId}
             language={language}
             size="small"
-            enabled={enabled}
           />
         ))}
-        {snapshot.eq.gains.map((reading, index) => (
+        {gainIds.map((parameterId) => (
           <PremiumGlassKnob
-            key={gainIds[index]}
-            parameterId={gainIds[index]}
-            reading={reading}
+            key={parameterId}
+            parameterId={parameterId}
             language={language}
             size="small"
-            enabled={enabled}
           />
         ))}
       </div>

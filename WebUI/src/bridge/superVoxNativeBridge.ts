@@ -4,7 +4,10 @@ import type {
   PresetOption,
   ProcessingModeName,
 } from "../types"
-import type { UI2ParameterSnapshot } from "../ui2/UI2ParameterSchema"
+import type {
+  UI2FullSnapshot,
+  UI2ParameterDeltaBatch,
+} from "../ui2/UI2ParameterStore"
 
 type JuceBackend = {
   addEventListener: (eventId: string, listener: (payload: unknown) => void) => number
@@ -72,7 +75,7 @@ export type NativeUiState = {
   canRedo: boolean
   edition: "lite" | "standard" | "pro"
   revision: number
-  ui2Snapshot?: UI2ParameterSnapshot
+  ui2Snapshot?: UI2FullSnapshot
 }
 
 export type PresetUiSnapshot = {
@@ -90,7 +93,7 @@ export type PresetUiSnapshot = {
   canUndo: boolean
   canRedo: boolean
   revision: number
-  ui2Snapshot?: UI2ParameterSnapshot
+  ui2Snapshot?: UI2FullSnapshot
 }
 
 export type NativePresetApplyResult = {
@@ -98,6 +101,31 @@ export type NativePresetApplyResult = {
   snapshot?: PresetUiSnapshot
   presetLoadMs: number
   bridgeMessageCount: number
+}
+
+export type UI2GesturePayload = {
+  parameterId: string
+  gestureId: string
+}
+
+export type UI2ParameterUpdatePayload = UI2GesturePayload & {
+  normalizedValue: number
+  sequence: number
+}
+
+export type UI2ParameterStepPayload = UI2GesturePayload & {
+  stepOffset: number
+  sequence: number
+}
+
+export type UI2NativeResult = {
+  success: boolean
+  reason?: string
+  value?: number
+  normalizedValue?: number
+  text?: string
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 type NativeAction =
@@ -172,6 +200,19 @@ export const superVoxNativeBridge = {
     return Boolean(backend() && hasNativeFunction("supervoxReady"))
   },
 
+  get isUI2Available() {
+    return Boolean(
+      backend()
+      && hasNativeFunction("ui2RequestSnapshot")
+      && hasNativeFunction("ui2BeginGesture")
+      && hasNativeFunction("ui2SetParameterNormalized")
+      && hasNativeFunction("ui2StepParameter")
+      && hasNativeFunction("ui2EndGesture")
+      && hasNativeFunction("ui2SetTubeMode")
+      && hasNativeFunction("ui2SetRoutingPermutation"),
+    )
+  },
+
   ready() {
     return invokeNative<NativeUiState>("supervoxReady")
   },
@@ -182,6 +223,58 @@ export const superVoxNativeBridge = {
 
   subscribeMeters(listener: (meters: NativeMeterState) => void) {
     return subscribe("supervox-meters", listener)
+  },
+
+  subscribeUI2ParameterDeltas(
+    listener: (batch: UI2ParameterDeltaBatch) => void,
+  ) {
+    return subscribe("ui2ParameterDeltaBatch", listener)
+  },
+
+  requestUI2Snapshot() {
+    return invokeNative<UI2FullSnapshot>("ui2RequestSnapshot")
+  },
+
+  beginUI2Gesture(payload: UI2GesturePayload) {
+    return invokeNative<UI2NativeResult>("ui2BeginGesture", payload)
+  },
+
+  setUI2ParameterNormalized(payload: UI2ParameterUpdatePayload) {
+    return invokeNative<UI2NativeResult>(
+      "ui2SetParameterNormalized",
+      {
+        ...payload,
+        normalizedValue: Math.max(0, Math.min(1, payload.normalizedValue)),
+      },
+    )
+  },
+
+  stepUI2Parameter(payload: UI2ParameterStepPayload) {
+    return invokeNative<UI2NativeResult>(
+      "ui2StepParameter",
+      payload,
+    )
+  },
+
+  endUI2Gesture(payload: UI2ParameterUpdatePayload) {
+    return invokeNative<UI2NativeResult>(
+      "ui2EndGesture",
+      {
+        ...payload,
+        normalizedValue: Math.max(0, Math.min(1, payload.normalizedValue)),
+      },
+    )
+  },
+
+  setUI2TubeMode(mode: "tubeMic" | "tubeCrush") {
+    return invokeNative<UI2NativeResult>("ui2SetTubeMode", { mode })
+  },
+
+  setUI2RoutingPermutation(order: readonly number[]) {
+    return invokeNative<UI2NativeResult & { order?: number[] }>(
+      "ui2SetRoutingPermutation",
+      { order: [...order] },
+    )
   },
 
   getPresetList(mode: ModeName) {

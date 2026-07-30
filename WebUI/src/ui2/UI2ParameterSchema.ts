@@ -1,4 +1,4 @@
-import type { LanguageName, ModeName } from "../types"
+import type { LanguageName } from "../types"
 
 export type UI2ParameterType = "boolean" | "choice" | "float" | "integer"
 export type UI2ParameterModule =
@@ -46,7 +46,6 @@ export type UI2ParameterDefinition = {
   module: UI2ParameterModule
   enabledState: string | null
   presetSaved: true
-  readOnlyStage: boolean
   choices?: readonly UI2Choice[]
 }
 
@@ -56,19 +55,17 @@ const booleanChoices = [
 ] as const
 
 const definition = (
-  input: Omit<UI2ParameterDefinition, "parameterId" | "presetSaved" | "readOnlyStage">,
+  input: Omit<UI2ParameterDefinition, "parameterId" | "presetSaved">,
 ): Omit<UI2ParameterDefinition, "parameterId"> => ({
   ...input,
   presetSaved: true,
-  readOnlyStage: true,
 })
 
 const routingDefinition = (
-  input: Omit<UI2ParameterDefinition, "parameterId" | "presetSaved" | "readOnlyStage">,
+  input: Omit<UI2ParameterDefinition, "parameterId" | "presetSaved">,
 ): Omit<UI2ParameterDefinition, "parameterId"> => ({
   ...input,
   presetSaved: true,
-  readOnlyStage: false,
 })
 
 export const UI2ParameterSchema = {
@@ -420,91 +417,7 @@ export type UI2ParameterId = keyof typeof UI2ParameterSchema
 export type UI2ParameterReading = {
   value: number
   normalized: number
-}
-
-export type UI2ParameterSnapshot = {
-  schemaVersion: 1
-  source: "apvts" | "schema-defaults"
-  revision: number
-  mode: ModeName
-  presetId: string
-  eq: {
-    enabled: UI2ParameterReading
-    smart: UI2ParameterReading
-    legacyFrequency: UI2ParameterReading
-    legacyGain: UI2ParameterReading
-    frequencies: UI2ParameterReading[]
-    gains: UI2ParameterReading[]
-  }
-  compressor: {
-    enabled: UI2ParameterReading
-    smart: UI2ParameterReading
-    threshold: UI2ParameterReading
-    ratio: UI2ParameterReading
-    attack: UI2ParameterReading
-    release: UI2ParameterReading
-    gain: UI2ParameterReading
-  }
-  air: {
-    enabled: UI2ParameterReading
-    frequency: UI2ParameterReading
-    mix: UI2ParameterReading
-  }
-  smart: {
-    eqMix: UI2ParameterReading
-    micProfile: UI2ParameterReading
-  }
-  tape: {
-    drive: UI2ParameterReading
-  }
-  tube: {
-    amount: UI2ParameterReading
-    mic: UI2ParameterReading
-    crush: UI2ParameterReading
-  }
-  parallel: {
-    compression: UI2ParameterReading
-    compressionAttack: UI2ParameterReading
-    compressionRelease: UI2ParameterReading
-    width: UI2ParameterReading
-    widthRate: UI2ParameterReading
-    space: UI2ParameterReading
-    tube: UI2ParameterReading
-  }
-  space: {
-    amount: UI2ParameterReading
-    routing: UI2ParameterReading
-  }
-  delay: {
-    amount: UI2ParameterReading
-    smart: UI2ParameterReading
-    bpmSync: UI2ParameterReading
-    mode: UI2ParameterReading
-    leftMs: UI2ParameterReading
-    rightMs: UI2ParameterReading
-    leftDivision: UI2ParameterReading
-    rightDivision: UI2ParameterReading
-    feedback: UI2ParameterReading
-  }
-  reverb: {
-    mix: UI2ParameterReading
-    smart: UI2ParameterReading
-    length: UI2ParameterReading
-    predelay: UI2ParameterReading
-    highCut: UI2ParameterReading
-    lowCut: UI2ParameterReading
-    dampHigh: UI2ParameterReading
-    dampLow: UI2ParameterReading
-  }
-  routing: {
-    order: UI2ParameterReading
-    modules: UI2ParameterReading[]
-  }
-  output: {
-    inputGain: UI2ParameterReading
-    outputGain: UI2ParameterReading
-    muted: UI2ParameterReading
-  }
+  nativeText: string
 }
 
 export function getUI2ParameterDefinition(parameterId: UI2ParameterId) {
@@ -559,112 +472,4 @@ export function formatUI2Parameter(
   if (schema.formatter === "hertz")
     return { value: safeValue.toFixed(2), unit: "Hz" }
   return { value: Math.round(safeValue).toString(), unit: schema.unit }
-}
-
-function defaultReading(parameterId: UI2ParameterId): UI2ParameterReading {
-  const schema = UI2ParameterSchema[parameterId]
-  const span = schema.max - schema.min
-  return {
-    value: schema.defaultValue,
-    normalized: span > 0 ? (schema.defaultValue - schema.min) / span : 0,
-  }
-}
-
-export function createDefaultUI2Snapshot(
-  mode: ModeName = "streamer",
-): UI2ParameterSnapshot {
-  return {
-    schemaVersion: 1,
-    source: "schema-defaults",
-    revision: 0,
-    mode,
-    presetId: "",
-    eq: {
-      enabled: defaultReading("EQ_ENABLE"),
-      smart: defaultReading("EQ_SMART"),
-      legacyFrequency: defaultReading("EQ_FREQUENCY"),
-      legacyGain: defaultReading("EQ_GAIN"),
-      frequencies: [
-        defaultReading("EQ1_FREQ"), defaultReading("EQ2_FREQ"),
-        defaultReading("EQ3_FREQ"), defaultReading("EQ4_FREQ"),
-        defaultReading("EQ5_FREQ"),
-      ],
-      gains: [
-        defaultReading("EQ1_GAIN"), defaultReading("EQ2_GAIN"),
-        defaultReading("EQ3_GAIN"), defaultReading("EQ4_GAIN"),
-        defaultReading("EQ5_GAIN"),
-      ],
-    },
-    compressor: {
-      enabled: defaultReading("COMP_ENABLE"),
-      smart: defaultReading("COMP_SMART"),
-      threshold: defaultReading("COMP_THRESHOLD"),
-      ratio: defaultReading("COMP_RATIO"),
-      attack: defaultReading("COMP_ATTACK"),
-      release: defaultReading("COMP_RELEASE"),
-      gain: defaultReading("COMP_GAIN"),
-    },
-    air: {
-      enabled: defaultReading("AIR_EXCITER_ENABLE"),
-      frequency: defaultReading("AIR_FREQ"),
-      mix: defaultReading("AIR_MIX"),
-    },
-    smart: {
-      eqMix: defaultReading("SMART_EQ_MIX"),
-      micProfile: defaultReading("SMART_MIC_LEVEL_PROFILE"),
-    },
-    tape: { drive: defaultReading("COLOR_DRIVE") },
-    tube: {
-      amount: defaultReading("CRUSH_AMOUNT"),
-      mic: defaultReading("TUBE_MOD1"),
-      crush: defaultReading("TUBE_MOD2"),
-    },
-    parallel: {
-      compression: defaultReading("PARALLEL_COMP_AMOUNT"),
-      compressionAttack: defaultReading("PARALLEL_COMP_ATTACK"),
-      compressionRelease: defaultReading("PARALLEL_COMP_RELEASE"),
-      width: defaultReading("WIDENER_AMOUNT"),
-      widthRate: defaultReading("WIDE_RATE"),
-      space: defaultReading("SPACE_AMOUNT"),
-      tube: defaultReading("CRUSH_AMOUNT"),
-    },
-    space: {
-      amount: defaultReading("SPACE_AMOUNT"),
-      routing: defaultReading("SPACE_ROUTING"),
-    },
-    delay: {
-      amount: defaultReading("DELAY_AMOUNT"),
-      smart: defaultReading("DELAY_SMART"),
-      bpmSync: defaultReading("DELAY_BPM_SYNC"),
-      mode: defaultReading("DELAY_MODE"),
-      leftMs: defaultReading("DELAY_LEFT_MS"),
-      rightMs: defaultReading("DELAY_RIGHT_MS"),
-      leftDivision: defaultReading("DELAY_LEFT_DIVISION"),
-      rightDivision: defaultReading("DELAY_RIGHT_DIVISION"),
-      feedback: defaultReading("DELAY_FEEDBACK"),
-    },
-    reverb: {
-      mix: defaultReading("REVERB_MIX"),
-      smart: defaultReading("REVERB_SMART"),
-      length: defaultReading("REVERB_LENGTH"),
-      predelay: defaultReading("REVERB_PREDELAY"),
-      highCut: defaultReading("REVERB_HIGHCUT"),
-      lowCut: defaultReading("REVERB_LOWCUT"),
-      dampHigh: defaultReading("REVERB_DAMP_HIGH"),
-      dampLow: defaultReading("REVERB_DAMP_LOW"),
-    },
-    routing: {
-      order: defaultReading("ROUTING_ORDER"),
-      modules: [
-        defaultReading("ROUTE_MODULE_0"), defaultReading("ROUTE_MODULE_1"),
-        defaultReading("ROUTE_MODULE_2"), defaultReading("ROUTE_MODULE_3"),
-        defaultReading("ROUTE_MODULE_4"),
-      ],
-    },
-    output: {
-      inputGain: defaultReading("INPUT_GAIN_DB"),
-      outputGain: defaultReading("OUTPUT_GAIN_DB"),
-      muted: defaultReading("GLOBAL_INPUT_MUTE"),
-    },
-  }
 }

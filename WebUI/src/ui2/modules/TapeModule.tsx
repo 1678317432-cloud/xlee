@@ -1,6 +1,5 @@
 import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
-import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
@@ -11,7 +10,6 @@ export function TapeModule({
   locale: LocaleDictionary
   language: LanguageName
 }) {
-  const { snapshot } = useUI2ReadOnly()
   return (
     <ModuleCapsule
       className="ui2-module--tape"
@@ -21,7 +19,6 @@ export function TapeModule({
       <div className="ui2-single-knob">
         <PremiumGlassKnob
           parameterId="COLOR_DRIVE"
-          reading={snapshot.tape.drive}
           language={language}
           size="large"
         />

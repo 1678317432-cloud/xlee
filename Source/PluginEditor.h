@@ -2,13 +2,15 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
-#include <set>
 
 #include "PluginProcessor.h"
+#include "UI/SuperVoxUI2BridgeContract.h"
 
 class SuperVoxSinglePageBrowser final : public juce::WebBrowserComponent
 {
@@ -52,10 +54,13 @@ private:
     juce::var buildUiState() const;
     juce::var buildPresetUiSnapshot() const;
     juce::var buildUi2ParameterSnapshot() const;
+    juce::var buildUi2ParameterDeltaBatch(
+        const std::array<std::uint64_t, 2>& dirtyMasks);
     juce::var buildMeterState() const;
     juce::var getPresetList(int modeIndex, const juce::String& selectedPresetId) const;
     juce::String currentPresetId(int modeIndex) const;
     void sendUiState();
+    void sendUi2ParameterDeltaBatch(const std::array<std::uint64_t, 2>& dirtyMasks);
     void sendMeters();
     void timerCallback() override;
     void parameterChanged(const juce::String& parameterId, float newValue) override;
@@ -63,25 +68,48 @@ private:
     bool beginGesture(const juce::String& parameterId);
     bool setParameter(const juce::String& parameterId, float normalisedValue);
     bool endGesture(const juce::String& parameterId);
+    juce::var beginUi2Gesture(const juce::var& payload);
+    juce::var setUi2ParameterNormalised(const juce::var& payload);
+    juce::var stepUi2Parameter(const juce::var& payload);
+    juce::var endUi2Gesture(const juce::var& payload);
+    juce::var setUi2TubeMode(const juce::var& payload);
+    juce::var setUi2RoutingPermutation(const juce::var& payload);
     bool switchMode(int modeIndex);
     bool selectPreset(const juce::String& presetId);
     juce::var performAction(const juce::String& action, const juce::var& value);
     juce::RangedAudioParameter* getExposedParameter(const juce::String& parameterId) const;
+    juce::RangedAudioParameter* getUi2WritableParameter(
+        const juce::String& parameterId) const;
+    void runUi2NativeOnMessageThread(
+        NativeCompletion complete,
+        std::function<juce::var(SuperVoxAudioProcessorEditor&)> action);
     void endAllGestures();
+
+    struct ActiveGesture
+    {
+        juce::String gestureId;
+        juce::MemoryBlock undoState;
+        supervox::ui2::GestureSequenceGuard sequence;
+        float startPlainValue = 0.0f;
+    };
+
+    static constexpr std::size_t synchronisedParameterCount = 68;
 
     SuperVoxAudioProcessor& processorRef;
     std::unique_ptr<juce::ZipFile> resourceArchive;
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
-    std::set<juce::String> activeGestures;
-    std::map<juce::String, juce::MemoryBlock> gestureUndoStates;
+    std::map<juce::String, ActiveGesture> activeGestures;
     juce::String resourceErrorCode;
     bool resourceContractValid = false;
     bool webViewLoaded = false;
     bool browserReady = false;
     bool shuttingDown = false;
     bool forceStateSync = true;
+    bool commandStateDirty = false;
     std::uint64_t uiStateRevision = 0;
-    std::atomic<bool> parameterStateDirty { true };
+    std::array<std::atomic<float>, synchronisedParameterCount> parameterValueCache {};
+    std::array<std::atomic<std::uint64_t>, 2> parameterDirtyMasks {};
+    std::atomic<bool> fullSnapshotRequested { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessorEditor)
 };

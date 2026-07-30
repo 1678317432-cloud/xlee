@@ -402,9 +402,15 @@
   background: transparent;
   box-shadow: none;
   font-size: 13px;
+  font-family: inherit;
   line-height: 1;
+  cursor: pointer;
   transition:
     color 180ms var(--ease-premium);
+}
+
+.ui2-readonly-toggle:disabled {
+  cursor: default;
 }
 
 .ui2-readonly-toggle::before {
@@ -541,6 +547,12 @@
     inset 0 -7px 12px var(--glass-inner-shadow),
     0 0 12px rgba(var(--accent-rgb), 0.025);
   font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ui2-readonly-choice:disabled {
+  cursor: default;
 }
 
 .ui2-readonly-choice > span {
@@ -595,8 +607,21 @@
   gap: 3px;
   isolation: isolate;
   color: var(--theme-text);
-  cursor: default;
+  cursor: ns-resize;
+  touch-action: none;
   user-select: none;
+}
+
+.ui2-premium-knob[data-interactive="false"] {
+  cursor: default;
+}
+
+.ui2-premium-knob:focus-visible {
+  outline: none;
+}
+
+.ui2-premium-knob:focus-visible .ui2-parameter-value {
+  border-color: rgba(var(--accent-rgb), 0.42);
 }
 
 .ui2-premium-knob__label {
@@ -815,7 +840,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.035);
 }
 
-.ui2-tube-mode__choice > span {
+.ui2-tube-mode__choice > button {
   min-width: 0;
   display: grid;
   place-items: center;
@@ -823,11 +848,13 @@
   border: 1px solid transparent;
   border-radius: 9px;
   color: rgba(210, 222, 236, 0.57);
+  font-family: inherit;
   font-size: 13px;
   line-height: 1;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
   transition:
     color 180ms var(--ease-premium),
     border-color 180ms var(--ease-premium),
@@ -835,7 +862,11 @@
     box-shadow 180ms var(--ease-premium);
 }
 
-.ui2-tube-mode__choice > span.is-active {
+.ui2-tube-mode__choice > button:disabled {
+  cursor: default;
+}
+
+.ui2-tube-mode__choice > button.is-active {
   border-color: rgba(var(--accent-rgb), 0.34);
   color: rgba(247, 250, 255, 0.94);
   background:

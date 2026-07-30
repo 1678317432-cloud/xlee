@@ -1,6 +1,5 @@
 import type { LocaleDictionary } from "../../i18n"
 import type { LanguageName } from "../../types"
-import { useUI2ReadOnly } from "../UI2ReadOnlyContext"
 import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 
@@ -11,8 +10,6 @@ export function OutputUtilityModule({
   locale: LocaleDictionary
   language: LanguageName
 }) {
-  const { snapshot } = useUI2ReadOnly()
-
   return (
     <ModuleCapsule
       className="ui2-module--output"
@@ -23,13 +20,11 @@ export function OutputUtilityModule({
       <div className="ui2-output-knobs">
         <PremiumGlassKnob
           parameterId="INPUT_GAIN_DB"
-          reading={snapshot.output.inputGain}
           language={language}
           size="large"
         />
         <PremiumGlassKnob
           parameterId="OUTPUT_GAIN_DB"
-          reading={snapshot.output.outputGain}
           language={language}
           size="large"
         />
