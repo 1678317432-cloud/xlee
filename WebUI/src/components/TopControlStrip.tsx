@@ -15,6 +15,7 @@ import type {
 import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 import { PresetMenu } from "./PresetMenu"
+import { stabilityTelemetry } from "../stability/StabilityTelemetry"
 
 type TopControlStripProps = {
   state: Stage1State
@@ -184,6 +185,7 @@ export function TopControlStrip({
   overlayRoot,
   active,
 }: TopControlStripProps) {
+  stabilityTelemetry.recordRender("TopControlStrip")
   const modeOptions = [
     { value: "streamer", ...locale.top.mode.streamer },
     { value: "music", ...locale.top.mode.music },

@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
+import { stabilityTelemetry } from "../stability/StabilityTelemetry"
 import type { LanguageName, PresetOption, ThemeName } from "../types"
 import type { NativePresetActionResult } from "../bridge/superVoxNativeBridge"
 
@@ -72,6 +73,7 @@ export function PresetMenu({
   onSavePreset,
   onOpenPresetFolder,
 }: PresetMenuProps) {
+  stabilityTelemetry.recordRender("PresetMenu")
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [saveOpen, setSaveOpen] = useState(false)

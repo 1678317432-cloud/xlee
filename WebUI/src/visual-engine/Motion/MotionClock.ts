@@ -24,7 +24,7 @@ class MotionClock {
   private readonly tick = (now: number) => {
     this.frameId = 0
     stabilityTelemetry.recordFrame(now)
-    for (const subscriber of [...this.subscribers])
+    for (const subscriber of this.subscribers)
       subscriber(now)
     this.ensureRunning()
   }

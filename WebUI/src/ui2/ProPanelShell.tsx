@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect } from "react"
 import type { LocaleDictionary } from "../i18n"
+import { stabilityTelemetry } from "../stability/StabilityTelemetry"
 import type {
   LanguageName,
   ModeName,
@@ -36,6 +37,7 @@ function ProPanelShellComponent({
   onBack: () => void
   onReady: () => void
 }) {
+  stabilityTelemetry.recordRender("UI2/ProPanelShell")
   useLayoutEffect(() => {
     onReady()
   }, [onReady])

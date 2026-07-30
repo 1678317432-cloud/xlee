@@ -5,6 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName, ThemeName } from "../types"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
 export function ModeCard({
   theme,
@@ -17,11 +18,12 @@ export function ModeCard({
 }) {
   const blue = theme === "blue"
   const copy = blue ? locale.modeCard.blue : locale.modeCard.gold
-  const frameRef = useRef<number | null>(null)
+  const frameRef = useRef<(() => void) | null>(null)
   const pointerRef = useRef<{ element: HTMLElement; x: number; y: number } | null>(null)
 
   useEffect(() => () => {
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    frameRef.current?.()
+    frameRef.current = null
   }, [])
 
   function updateSpotlight(event: ReactPointerEvent<HTMLDivElement>) {
@@ -32,7 +34,9 @@ export function ModeCard({
     }
     if (frameRef.current !== null) return
 
-    frameRef.current = requestAnimationFrame(() => {
+    let unsubscribe: () => void = () => undefined
+    unsubscribe = sharedMotionClock.subscribe(() => {
+      unsubscribe()
       const pending = pointerRef.current
       if (pending) {
         const bounds = pending.element.getBoundingClientRect()
@@ -41,6 +45,7 @@ export function ModeCard({
       }
       frameRef.current = null
     })
+    frameRef.current = unsubscribe
   }
 
   function resetSpotlight(event: ReactPointerEvent<HTMLDivElement>) {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { stabilityTelemetry } from "../../stability/StabilityTelemetry"
 import { GlowFrame } from "../../visual-engine/Glass/GlassPanel"
 
 export type ModuleCapsuleScale = "large" | "medium"
@@ -23,6 +24,7 @@ export function ModuleCapsule({
   scale?: ModuleCapsuleScale
   glassLevel?: ModuleGlassLevel
 }) {
+  stabilityTelemetry.recordRender(`ModuleCapsule/${title}`)
   const activeGlass = glassLevel === "active"
 
   return (

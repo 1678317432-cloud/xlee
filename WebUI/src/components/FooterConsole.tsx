@@ -27,6 +27,7 @@ import {
 } from "../visual-engine/Controls/GlowKnob"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 import { getHostViewportState } from "../layout/HostViewportState"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
 type FooterConsoleProps = {
   state: Stage1State
@@ -198,7 +199,7 @@ function LiveMiniDbfsBadge({
 function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
   const targetRef = useRef(METER_FLOOR_DB)
   const displayRef = useRef(METER_FLOOR_DB)
-  const frameRef = useRef<number | null>(null)
+  const frameRef = useRef<(() => void) | null>(null)
   const lastFrameRef = useRef(0)
   const clipUntilRef = useRef(0)
   const [displayDb, setDisplayDb] = useState(METER_FLOOR_DB)
@@ -234,20 +235,19 @@ function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
 
       const settled = Math.abs(nextTarget - displayRef.current) < 0.025
       if (settled && !held) {
+        frameRef.current?.()
         frameRef.current = null
         lastFrameRef.current = 0
-        return
       }
-      frameRef.current = requestAnimationFrame(updateDisplay)
     }
 
-    frameRef.current = requestAnimationFrame(updateDisplay)
+    frameRef.current = sharedMotionClock.subscribe(updateDisplay)
   }, [value])
 
   useEffect(() => {
     return () => {
       if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
+        frameRef.current()
         frameRef.current = null
       }
       lastFrameRef.current = 0
@@ -319,7 +319,7 @@ function SpaceKnob({
   const dragRef = useRef<SpaceDragState | null>(null)
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
-  const displayFrameRef = useRef<number | null>(null)
+  const displayFrameRef = useRef<(() => void) | null>(null)
   const displayValueRef = useRef(clampSpaceValue(value))
   const lastDisplayFrameRef = useRef(0)
   const shiftHeldRef = useRef(false)
@@ -378,6 +378,7 @@ function SpaceKnob({
       if (Math.abs(target - next) <= 0.0005) {
         displayValueRef.current = target
         setDisplaySpaceValue(target)
+        displayFrameRef.current?.()
         displayFrameRef.current = null
         lastDisplayFrameRef.current = 0
         return
@@ -385,16 +386,15 @@ function SpaceKnob({
 
       displayValueRef.current = next
       setDisplaySpaceValue(next)
-      displayFrameRef.current = requestAnimationFrame(settleDisplayValue)
     }
 
     if (Math.abs(valueRef.current - displayValueRef.current) > 0.0005
         && displayFrameRef.current === null) {
-      displayFrameRef.current = requestAnimationFrame(settleDisplayValue)
+      displayFrameRef.current = sharedMotionClock.subscribe(settleDisplayValue)
     }
 
     return () => {
-      if (displayFrameRef.current !== null) cancelAnimationFrame(displayFrameRef.current)
+      displayFrameRef.current?.()
       displayFrameRef.current = null
       lastDisplayFrameRef.current = 0
     }
@@ -441,7 +441,8 @@ function SpaceKnob({
       window.removeEventListener("keydown", handleWindowKeyDown)
       window.removeEventListener("keyup", handleWindowKeyUp)
       window.removeEventListener("blur", handleWindowBlur)
-      if (displayFrameRef.current !== null) cancelAnimationFrame(displayFrameRef.current)
+      displayFrameRef.current?.()
+      displayFrameRef.current = null
       if (wheelGestureTimerRef.current !== null)
         window.clearTimeout(wheelGestureTimerRef.current)
       endGesture()

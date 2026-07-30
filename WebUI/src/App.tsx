@@ -52,6 +52,7 @@ import {
   getHostViewportState,
   installHostViewportState,
 } from "./layout/HostViewportState"
+import { stabilityTelemetry } from "./stability/StabilityTelemetry"
 import type {
   EditionName,
   LanguageName,
@@ -238,6 +239,7 @@ function initialState(theme: ThemeName): Stage1State {
 }
 
 export function App() {
+  stabilityTelemetry.recordRender("UI1/App")
   const viewportRef = useRef<HTMLDivElement>(null)
   const designCanvasRef = useRef<HTMLDivElement>(null)
   const productPanelRef = useRef<HTMLDivElement>(null)
@@ -594,8 +596,8 @@ export function App() {
   useEffect(() => {
     if (ui2Prepared) return
 
-    let firstFrame = 0
-    let secondFrame = 0
+    let frameCount = 0
+    let unsubscribeFrame: (() => void) | null = null
     let idleId = 0
     let timeoutId = 0
     let cancelled = false
@@ -610,20 +612,21 @@ export function App() {
       if (!cancelled) setUi2Prepared(true)
     }
 
-    firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
-        if (idleWindow.requestIdleCallback) {
-          idleId = idleWindow.requestIdleCallback(prepare, { timeout: 1200 })
-          return
-        }
-        timeoutId = window.setTimeout(prepare, 80)
-      })
+    unsubscribeFrame = sharedMotionClock.subscribe(() => {
+      frameCount += 1
+      if (frameCount < 2) return
+      unsubscribeFrame?.()
+      unsubscribeFrame = null
+      if (idleWindow.requestIdleCallback) {
+        idleId = idleWindow.requestIdleCallback(prepare, { timeout: 1200 })
+        return
+      }
+      timeoutId = window.setTimeout(prepare, 80)
     })
 
     return () => {
       cancelled = true
-      cancelAnimationFrame(firstFrame)
-      cancelAnimationFrame(secondFrame)
+      unsubscribeFrame?.()
       if (idleId) idleWindow.cancelIdleCallback?.(idleId)
       if (timeoutId) window.clearTimeout(timeoutId)
     }
@@ -677,11 +680,14 @@ export function App() {
     const productPanel = productPanelRef.current
     if (!viewport || !productPanel) return
 
-    let frameId = 0
+    let cancelFrame: (() => void) | null = null
     let timeoutId = 0
 
     const captureProfile = () => {
-      frameId = requestAnimationFrame(() => {
+      if (cancelFrame !== null) return
+      cancelFrame = sharedMotionClock.subscribe(() => {
+        cancelFrame?.()
+        cancelFrame = null
         const signatureCanvas =
           productPanel.querySelector<HTMLCanvasElement>(".signature-canvas")
         const footerFlow =
@@ -776,7 +782,7 @@ export function App() {
     timeoutId = window.setTimeout(captureProfile, 320)
 
     return () => {
-      if (frameId) cancelAnimationFrame(frameId)
+      cancelFrame?.()
       if (timeoutId) window.clearTimeout(timeoutId)
       observer.disconnect()
       window.visualViewport?.removeEventListener("resize", captureProfile)
@@ -907,9 +913,12 @@ export function App() {
 
   function updateState(patch: Partial<Stage1State>) {
     setState((current) => {
-      const next = { ...current, ...patch }
-      if (JSON.stringify(next) === JSON.stringify(current)) return current
-      return next
+      for (const key in patch) {
+        const typedKey = key as keyof Stage1State
+        if (!Object.is(current[typedKey], patch[typedKey]))
+          return { ...current, ...patch }
+      }
+      return current
     })
   }
 
