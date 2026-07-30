@@ -8,6 +8,8 @@ import type {
   UI2FullSnapshot,
   UI2ParameterDeltaBatch,
 } from "../ui2/UI2ParameterStore"
+import { stabilityTelemetry } from "../stability/StabilityTelemetry"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
 type JuceBackend = {
   addEventListener: (eventId: string, listener: (payload: unknown) => void) => number
@@ -148,12 +150,30 @@ type NativeAction =
   | "diagnostic"
 
 const nativeWindow = window as JuceWindow
+type NativePriority = 0 | 1 | 2 | 3
+type PendingNativeCall = {
+  resolve: (value: unknown) => void
+  startedAt: number
+  name: string
+  priority: NativePriority
+}
+
+const NATIVE_CALL_TIMEOUT_MS = 8000
+const MAX_NONCRITICAL_PENDING_CALLS = 128
 let promiseId = 0
-const pending = new Map<
-  number,
-  { resolve: (value: unknown) => void; reject: (reason?: unknown) => void }
->()
-let completionListenerInstalled = false
+const pending = new Map<number, PendingNativeCall>()
+let completionListenerId: number | null = null
+let completionListenerBackend: JuceBackend | null = null
+let pendingSweepTimer = 0
+type LegacyParameterWrite = {
+  latestValue: number
+  version: number
+  sentVersion: number
+  scheduledCancel: (() => void) | null
+  inFlight: Promise<boolean | undefined> | null
+  lastResult: boolean | undefined
+}
+const legacyParameterWrites = new Map<string, LegacyParameterWrite>()
 
 function backend() {
   return nativeWindow.__JUCE__?.backend
@@ -165,17 +185,121 @@ function hasNativeFunction(name: string) {
 
 function ensureCompletionListener() {
   const currentBackend = backend()
-  if (!currentBackend || completionListenerInstalled) return
+  if (!currentBackend) return
+  if (
+    completionListenerBackend === currentBackend
+    && completionListenerId !== null
+  )
+    return
 
-  currentBackend.addEventListener("__juce__complete", (payload) => {
+  if (completionListenerBackend && completionListenerId !== null)
+    completionListenerBackend.removeEventListener(
+      "__juce__complete",
+      completionListenerId,
+    )
+
+  completionListenerId = currentBackend.addEventListener(
+    "__juce__complete",
+    (payload) => {
     const result = payload as { promiseId?: number; result?: unknown }
     if (typeof result.promiseId !== "number") return
     const completion = pending.get(result.promiseId)
     if (!completion) return
     pending.delete(result.promiseId)
+    stabilityTelemetry.recordBridgeComplete(
+      "js-to-native",
+      completion.name,
+      performance.now() - completion.startedAt,
+    )
     completion.resolve(result.result)
-  })
-  completionListenerInstalled = true
+    },
+  )
+  completionListenerBackend = currentBackend
+}
+
+function nativePriority(name: string): NativePriority {
+  if (
+    name === "ui2EndGesture"
+    || name === "ui2BeginGesture"
+    || name === "ui2SetRoutingPermutation"
+    || name === "ui2SetTubeMode"
+    || name === "supervoxEndGesture"
+    || name === "supervoxBeginGesture"
+    || name === "supervoxSelectPreset"
+    || name === "supervoxSwitchMode"
+    || name === "supervoxAction"
+  )
+    return 0
+  if (
+    name === "ui2SetParameterNormalized"
+    || name === "ui2StepParameter"
+    || name === "supervoxSetParameter"
+  )
+    return 1
+  return 2
+}
+
+function completePendingCall(
+  resultId: number,
+  value: unknown,
+  dropped: boolean,
+) {
+  const completion = pending.get(resultId)
+  if (!completion) return
+  pending.delete(resultId)
+  stabilityTelemetry.recordBridgeComplete(
+    "js-to-native",
+    completion.name,
+    performance.now() - completion.startedAt,
+  )
+  if (dropped)
+    stabilityTelemetry.recordBridgeDrop("js-to-native", completion.name)
+  completion.resolve(value)
+}
+
+function schedulePendingSweep() {
+  if (pendingSweepTimer || pending.size === 0) return
+  pendingSweepTimer = window.setTimeout(() => {
+    pendingSweepTimer = 0
+    const now = performance.now()
+    for (const [resultId, completion] of pending) {
+      if (now - completion.startedAt >= NATIVE_CALL_TIMEOUT_MS)
+        completePendingCall(resultId, undefined, true)
+    }
+    if (pending.size > 0) schedulePendingSweep()
+  }, NATIVE_CALL_TIMEOUT_MS)
+}
+
+function makeRoomForNativeCall(priority: NativePriority) {
+  if (pending.size < MAX_NONCRITICAL_PENDING_CALLS) return true
+  const evictable = [...pending.entries()]
+    .filter(([, call]) => call.priority > priority)
+    .sort((first, second) => first[1].startedAt - second[1].startedAt)[0]
+  if (evictable) {
+    completePendingCall(evictable[0], undefined, true)
+    return true
+  }
+  return priority === 0
+}
+
+function cancelPendingNativeCalls() {
+  if (pendingSweepTimer) {
+    window.clearTimeout(pendingSweepTimer)
+    pendingSweepTimer = 0
+  }
+  for (const resultId of [...pending.keys()])
+    completePendingCall(resultId, undefined, true)
+  if (completionListenerBackend && completionListenerId !== null) {
+    completionListenerBackend.removeEventListener(
+      "__juce__complete",
+      completionListenerId,
+    )
+  }
+  completionListenerBackend = null
+  completionListenerId = null
+  for (const write of legacyParameterWrites.values())
+    write.scheduledCancel?.()
+  legacyParameterWrites.clear()
 }
 
 function invokeNative<T>(name: string, ...params: unknown[]): Promise<T | undefined> {
@@ -183,14 +307,30 @@ function invokeNative<T>(name: string, ...params: unknown[]): Promise<T | undefi
   if (!currentBackend || !hasNativeFunction(name)) return Promise.resolve(undefined)
 
   ensureCompletionListener()
+  const priority = nativePriority(name)
+  if (!makeRoomForNativeCall(priority)) {
+    stabilityTelemetry.recordBridgeDrop("js-to-native", name)
+    return Promise.resolve(undefined)
+  }
+
   const resultId = promiseId++
-  const result = new Promise<T>((resolve, reject) => {
+  const startedAt = performance.now()
+  stabilityTelemetry.recordBridgeStart("js-to-native", name)
+  const result = new Promise<T | undefined>((resolve) => {
     pending.set(resultId, {
-      resolve: (value) => resolve(value as T),
-      reject,
+      resolve: (value) => resolve(value as T | undefined),
+      startedAt,
+      name,
+      priority,
     })
   })
-  currentBackend.emitEvent("__juce__invoke", { name, params, resultId })
+  try {
+    currentBackend.emitEvent("__juce__invoke", { name, params, resultId })
+  }
+  catch {
+    completePendingCall(resultId, undefined, true)
+  }
+  schedulePendingSweep()
   return result
 }
 
@@ -199,10 +339,102 @@ function subscribe<T>(eventId: string, listener: (payload: T) => void) {
   if (!currentBackend) return () => undefined
 
   const listenerId = currentBackend.addEventListener(eventId, (payload) =>
-    listener(payload as T),
+  {
+    stabilityTelemetry.recordBridgeStart("native-to-js", eventId)
+    const startedAt = performance.now()
+    listener(payload as T)
+    stabilityTelemetry.recordBridgeComplete(
+      "native-to-js",
+      eventId,
+      performance.now() - startedAt,
+    )
+  },
   )
   return () => currentBackend.removeEventListener(eventId, listenerId)
 }
+
+function getLegacyParameterWrite(parameterId: string) {
+  let write = legacyParameterWrites.get(parameterId)
+  if (!write) {
+    write = {
+      latestValue: 0,
+      version: 0,
+      sentVersion: 0,
+      scheduledCancel: null,
+      inFlight: null,
+      lastResult: undefined,
+    }
+    legacyParameterWrites.set(parameterId, write)
+  }
+  return write
+}
+
+async function pumpLegacyParameterWrite(
+  parameterId: string,
+  write: LegacyParameterWrite,
+) {
+  if (write.inFlight) return write.inFlight
+  const targetVersion = write.version
+  const targetValue = write.latestValue
+  write.inFlight = invokeNative<boolean>(
+    "supervoxSetParameter",
+    parameterId,
+    targetValue,
+  )
+  const result = await write.inFlight
+  write.inFlight = null
+  write.sentVersion = targetVersion
+  write.lastResult = result
+  if (write.version !== targetVersion)
+    scheduleLegacyParameterWrite(parameterId, write)
+  return result
+}
+
+function scheduleLegacyParameterWrite(
+  parameterId: string,
+  write: LegacyParameterWrite,
+) {
+  if (write.scheduledCancel || write.inFlight) return
+  let unsubscribe: () => void = () => undefined
+  unsubscribe = sharedMotionClock.subscribe(() => {
+    unsubscribe()
+    if (write.scheduledCancel === unsubscribe)
+      write.scheduledCancel = null
+    void pumpLegacyParameterWrite(parameterId, write)
+  })
+  write.scheduledCancel = unsubscribe
+}
+
+function queueLegacyParameterWrite(parameterId: string, normalizedValue: number) {
+  const write = getLegacyParameterWrite(parameterId)
+  const value = Math.max(0, Math.min(1, normalizedValue))
+  if (write.version > write.sentVersion)
+    stabilityTelemetry.recordBridgeMerge(
+      "js-to-native",
+      "supervoxSetParameter",
+    )
+  write.latestValue = value
+  write.version += 1
+  scheduleLegacyParameterWrite(parameterId, write)
+}
+
+async function flushLegacyParameterWrite(parameterId: string) {
+  const write = legacyParameterWrites.get(parameterId)
+  if (!write) return undefined
+  if (write.scheduledCancel) {
+    write.scheduledCancel()
+    write.scheduledCancel = null
+  }
+  while (write.inFlight || write.sentVersion !== write.version) {
+    if (write.inFlight)
+      await write.inFlight
+    else
+      await pumpLegacyParameterWrite(parameterId, write)
+  }
+  return write.lastResult
+}
+
+window.addEventListener("pagehide", cancelPendingNativeCalls)
 
 export const superVoxNativeBridge = {
   get isAvailable() {
@@ -302,14 +534,11 @@ export const superVoxNativeBridge = {
   },
 
   setParameter(parameterId: string, normalizedValue: number) {
-    return invokeNative<boolean>(
-      "supervoxSetParameter",
-      parameterId,
-      Math.max(0, Math.min(1, normalizedValue)),
-    )
+    queueLegacyParameterWrite(parameterId, normalizedValue)
   },
 
-  endGesture(parameterId: string) {
+  async endGesture(parameterId: string) {
+    await flushLegacyParameterWrite(parameterId)
     return invokeNative<boolean>("supervoxEndGesture", parameterId)
   },
 

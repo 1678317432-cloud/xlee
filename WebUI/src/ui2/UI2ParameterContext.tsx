@@ -1,4 +1,5 @@
 import {
+  useCallback,
   createContext,
   useContext,
   useMemo,
@@ -43,10 +44,18 @@ export function useUI2ParameterContext() {
 
 export function useUI2Parameter(parameterId: UI2ParameterId) {
   const { store } = useUI2ParameterContext()
+  const subscribe = useCallback(
+    (listener: () => void) => store.subscribeParameter(parameterId, listener),
+    [parameterId, store],
+  )
+  const getSnapshot = useCallback(
+    () => store.getReading(parameterId),
+    [parameterId, store],
+  )
   return useSyncExternalStore(
-    (listener) => store.subscribeParameter(parameterId, listener),
-    () => store.getReading(parameterId),
-    () => store.getReading(parameterId),
+    subscribe,
+    getSnapshot,
+    getSnapshot,
   )
 }
 
@@ -54,12 +63,20 @@ export function useUI2ParameterEnabled(parameterId: UI2ParameterId) {
   const { store } = useUI2ParameterContext()
   const enabledState = UI2ParameterSchema[parameterId]
     .enabledState as UI2ParameterId | null
-  return useSyncExternalStore(
-    (listener) => enabledState
+  const subscribe = useCallback(
+    (listener: () => void) => enabledState
       ? store.subscribeParameter(enabledState, listener)
       : () => undefined,
+    [enabledState, store],
+  )
+  const getSnapshot = useCallback(
     () => enabledState ? store.getPlainValue(enabledState) >= 0.5 : true,
-    () => enabledState ? store.getPlainValue(enabledState) >= 0.5 : true,
+    [enabledState, store],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot,
   )
 }
 

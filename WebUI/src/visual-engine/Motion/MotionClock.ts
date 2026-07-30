@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { stabilityTelemetry } from "../../stability/StabilityTelemetry"
 
 export type MotionFrameSubscriber = (now: number) => void
 
@@ -22,6 +23,7 @@ class MotionClock {
 
   private readonly tick = (now: number) => {
     this.frameId = 0
+    stabilityTelemetry.recordFrame(now)
     for (const subscriber of [...this.subscribers])
       subscriber(now)
     this.ensureRunning()
