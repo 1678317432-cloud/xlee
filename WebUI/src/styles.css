@@ -638,11 +638,12 @@ button {
   z-index: 40;
   border-radius: 35px;
   display: grid;
-  grid-template-columns: 312px 307px 368px 380px 201px;
+  grid-template-columns: 312px minmax(0, 1fr) 368px 380px 201px;
   align-items: center;
 }
 
 .top-control-cell {
+  min-width: 0;
   height: 70px;
   position: relative;
   z-index: 5;
@@ -665,6 +666,8 @@ button {
 }
 
 .top-control-cell--preset {
+  min-width: 0;
+  overflow: hidden;
   padding-left: 17px;
 }
 
@@ -683,6 +686,9 @@ button {
 }
 
 .control-select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   width: 100%;
   height: 70px;
   border: 1px solid transparent;
@@ -726,6 +732,7 @@ button {
 }
 
 .control-chevron {
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
   transition: transform 200ms var(--ease-premium);
@@ -763,8 +770,11 @@ button {
 }
 
 .control-copy {
+  flex: 1 1 auto;
   display: flex;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
@@ -775,18 +785,28 @@ button {
 }
 
 .control-primary {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 24px;
   line-height: 29px;
   font-weight: 400;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .control-secondary {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 18px;
   line-height: 22px;
   font-weight: 350;
   color: var(--theme-muted);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .top-control-cell--mode .control-select {
@@ -794,6 +814,8 @@ button {
 }
 
 .top-control-cell--preset .control-select {
+  min-width: 0;
+  overflow: hidden;
   padding-left: 43px;
 }
 
