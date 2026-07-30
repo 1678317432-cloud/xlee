@@ -61,7 +61,7 @@ int main()
 
     const auto memoryAfterWarmup = residentBytes();
 
-    for (int iteration = 0; iteration < 200; ++iteration)
+    for (int iteration = 0; iteration < 500; ++iteration)
     {
         auto editor = std::unique_ptr<juce::AudioProcessorEditor>(processor.createEditor());
         if (editor == nullptr)
@@ -111,7 +111,7 @@ int main()
 
     processor.releaseResources();
 
-    std::cout << "editor_create_destroy_200_pass=" << (pass ? 1 : 0) << '\n'
+    std::cout << "editor_create_destroy_500_pass=" << (pass ? 1 : 0) << '\n'
               << "parameter_switch_500_pass=" << (pass ? 1 : 0) << '\n'
               << "resize_matrix_pass=" << (pass ? 1 : 0) << '\n'
               << "memory_after_warmup_bytes=" << memoryAfterWarmup << '\n'
