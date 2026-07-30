@@ -73,21 +73,27 @@ public:
     bool moreThanOneInstanceAllowed() override { return true; }
     void anotherInstanceStarted(const juce::String&) override {}
 
-    void initialise(const juce::String&) override
+    void initialise(const juce::String& commandLine) override
     {
-        auto* settings = appProperties.getUserSettings();
+        const auto arguments = juce::StringArray::fromTokens(commandLine, true);
+        const auto noAudio = arguments.contains("--no-audio");
+        auto* settings = noAudio ? nullptr : appProperties.getUserSettings();
         if (settings != nullptr)
         {
             discardInvalidAudioSetup(*settings);
             settings->setValue("shouldMuteInput", false);
         }
 
+        juce::Array<juce::StandalonePluginHolder::PluginInOuts> channelConfiguration;
+        if (noAudio)
+            channelConfiguration.add({ 0, 0 });
+
         auto holder = std::make_unique<juce::StandalonePluginHolder>(
-            settings,
+            noAudio ? nullptr : settings,
             false,
             juce::String{},
             nullptr,
-            juce::Array<juce::StandalonePluginHolder::PluginInOuts>{},
+            channelConfiguration,
             false);
         mainWindow = std::make_unique<juce::StandaloneFilterWindow>(
             getApplicationName(),
