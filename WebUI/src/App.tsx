@@ -855,13 +855,6 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (page !== "ui2" || !superVoxNativeBridge.isUI2Available) return
-    void superVoxNativeBridge.requestUI2Snapshot().then((snapshot) => {
-      if (snapshot) ui2ParameterStore.applyFullSnapshot(snapshot)
-    })
-  }, [page, ui2ParameterStore])
-
-  useEffect(() => {
     if (!import.meta.env.DEV) return
     const handleMeterDemo = (event: Event) => {
       const detail = (event as CustomEvent<Partial<NativeMeterState>>).detail

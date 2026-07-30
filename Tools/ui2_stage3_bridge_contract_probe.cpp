@@ -541,6 +541,7 @@ bool verifySourceContract()
 {
     const auto editor = readSource("Source/PluginEditor.cpp");
     const auto bridge = readSource("WebUI/src/bridge/superVoxNativeBridge.ts");
+    const auto app = readSource("WebUI/src/App.tsx");
     const auto schema = readSource("WebUI/src/ui2/UI2ParameterSchema.ts");
     const auto store = readSource("WebUI/src/ui2/UI2ParameterStore.ts");
     const auto gesture = readSource("WebUI/src/ui2/useUI2ParameterGesture.ts");
@@ -570,6 +571,8 @@ bool verifySourceContract()
             != std::string::npos
         && bridge.find("hasNativeFunction(\"ui2SetRoutingPermutation\")")
             != std::string::npos
+        && app.find("superVoxNativeBridge.requestUI2Snapshot()")
+            == std::string::npos
         && store.find("plainToNormalized") == std::string::npos
         && store.find("normalizedToPlain") == std::string::npos
         && store.find("choice.value /") == std::string::npos
