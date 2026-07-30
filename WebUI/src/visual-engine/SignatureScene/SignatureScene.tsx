@@ -29,6 +29,9 @@ type SignatureRuntime = {
   wake: () => void
 }
 
+let signatureRendererCreations = 0
+let signatureShaderProgramCreations = 0
+
 export function SignatureScene({
   waveFlowTuning,
   textureDebugMode,
@@ -116,6 +119,7 @@ export function SignatureScene({
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         premultipliedAlpha: true,
       })
+      signatureRendererCreations += 1
     } catch (error) {
       host.dataset.contextStatus = "unavailable"
       superVoxNativeBridge.reportDiagnostic(
@@ -159,6 +163,10 @@ export function SignatureScene({
     host.appendChild(canvas)
 
     const programs = [...wave.programs, ["orb", orb.program] as const]
+    signatureShaderProgramCreations += programs.length
+    canvas.dataset.rendererCreations = String(signatureRendererCreations)
+    canvas.dataset.shaderProgramCreations =
+      String(signatureShaderProgramCreations)
     for (const [name, program] of programs) {
       if (gl.getProgramParameter(program.program, gl.LINK_STATUS)) continue
       superVoxNativeBridge.reportDiagnostic(

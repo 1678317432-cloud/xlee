@@ -55,6 +55,7 @@ export type StabilityTelemetrySnapshot = {
     longTaskCount: number
     webGlContexts: number
     rendererCreations: number
+    shaderProgramCreations: number
     memory: MemoryInfo
   }
 }
@@ -234,6 +235,8 @@ class StabilityTelemetry {
         longTaskCount: this.longTaskCount,
         webGlContexts: Number(canvas?.dataset.webglContexts ?? 0),
         rendererCreations: Number(canvas?.dataset.rendererCreations ?? 0),
+        shaderProgramCreations:
+          Number(canvas?.dataset.shaderProgramCreations ?? 0),
         memory,
       },
     }

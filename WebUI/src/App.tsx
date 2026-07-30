@@ -103,6 +103,55 @@ type UiStore = {
 
 type AppPage = "ui1" | "ui2"
 
+function DevelopmentRuntimeReadout({
+  parameterStore,
+  nativeAvailable,
+}: {
+  parameterStore: UI2ParameterStore
+  nativeAvailable: boolean
+}) {
+  const revisionRef = useRef<HTMLSpanElement>(null)
+  const sourceRef = useRef<HTMLSpanElement>(null)
+  const fpsRef = useRef<HTMLSpanElement>(null)
+  const contextRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    let frames = 0
+    let previousReport = sharedMotionClock.now()
+    return sharedMotionClock.subscribe((now) => {
+      frames += 1
+      if (now - previousReport < 1000) return
+      const elapsed = Math.max(1, now - previousReport)
+      const snapshot = parameterStore.getSnapshot()
+      const canvas = document.querySelector<HTMLCanvasElement>(
+        ".signature-canvas",
+      )
+      if (revisionRef.current)
+        revisionRef.current.textContent = `Snapshot r${snapshot.revision}`
+      if (sourceRef.current) sourceRef.current.textContent = snapshot.source
+      if (fpsRef.current)
+        fpsRef.current.textContent = `${(frames * 1000 / elapsed).toFixed(1)} FPS`
+      if (contextRef.current) {
+        contextRef.current.textContent =
+          `${Number(canvas?.dataset.webglContexts ?? 0)} WebGL`
+      }
+      frames = 0
+      previousReport = now
+    })
+  }, [parameterStore])
+
+  const snapshot = parameterStore.getSnapshot()
+  return (
+    <div className="development-runtime-readout">
+      <span ref={revisionRef}>Snapshot r{snapshot.revision}</span>
+      <span ref={sourceRef}>{snapshot.source}</span>
+      <span>{nativeAvailable ? "Native" : "Browser"}</span>
+      <span ref={fpsRef}>0.0 FPS</span>
+      <span ref={contextRef}>0 WebGL</span>
+    </div>
+  )
+}
+
 type HostVisualProfile = {
   sourceCommit: string
   viewport: { width: number; height: number }
@@ -266,10 +315,6 @@ export function App() {
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null)
   const [hostScalePreview, setHostScalePreview] =
     useState<1 | 1.25 | 1.5>(initialHostScalePreview)
-  const [devRuntime, setDevRuntime] = useState({
-    fps: 0,
-    webGlContexts: 0,
-  })
   const [uiStore, setUiStore] = useState<UiStore>(() => ({
     stage: initialState(initialTheme()),
     presets: emptyPresetOptions,
@@ -652,27 +697,6 @@ export function App() {
     )
       focusedElement.blur()
   }, [page])
-
-  useEffect(() => {
-    if (!import.meta.env.DEV) return
-    let frames = 0
-    let previousReport = sharedMotionClock.now()
-    const unsubscribe = sharedMotionClock.subscribe((now) => {
-      frames += 1
-      if (now - previousReport < 1000) return
-      const elapsed = Math.max(1, now - previousReport)
-      const canvas = productPanelRef.current?.querySelector<HTMLCanvasElement>(
-        ".signature-canvas",
-      )
-      setDevRuntime({
-        fps: frames * 1000 / elapsed,
-        webGlContexts: Number(canvas?.dataset.webglContexts ?? 0),
-      })
-      frames = 0
-      previousReport = now
-    })
-    return unsubscribe
-  }, [])
 
   useEffect(() => {
     if (!VISUAL_DIAGNOSTICS_ENABLED) return
@@ -1383,13 +1407,10 @@ export function App() {
               <option value={1.5}>150%</option>
             </select>
           </label>
-          <div className="development-runtime-readout">
-            <span>Snapshot r{ui2ParameterStore.getSnapshot().revision}</span>
-            <span>{ui2ParameterStore.getSnapshot().source}</span>
-            <span>{superVoxNativeBridge.isAvailable ? "Native" : "Browser"}</span>
-            <span>{devRuntime.fps.toFixed(1)} FPS</span>
-            <span>{devRuntime.webGlContexts} WebGL</span>
-          </div>
+          <DevelopmentRuntimeReadout
+            parameterStore={ui2ParameterStore}
+            nativeAvailable={superVoxNativeBridge.isAvailable}
+          />
           <details className="development-legacy-eq">
             <summary>Legacy Focus Parameters</summary>
             <span>
