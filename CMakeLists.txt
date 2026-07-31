@@ -161,7 +161,6 @@ juce_add_binary_data(SuperVoxUiAssets
 
 target_sources(SuperVoxUiAssets PRIVATE
     Source/UI/SuperVoxAssetSkin.cpp
-    Source/UI/SuperVoxVisualState.cpp
 )
 
 target_include_directories(SuperVoxUiAssets PRIVATE

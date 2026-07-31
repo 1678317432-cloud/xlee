@@ -1,7 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Core/SuperVoxPreset.h"
-#include "UI/SuperVoxVisualScene.h"
+#include "UI/SuperVoxWebViewMotionShutdown.h"
 
 #include <cmath>
 #include <cstring>
