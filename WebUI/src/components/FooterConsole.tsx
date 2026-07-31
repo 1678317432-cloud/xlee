@@ -18,6 +18,7 @@ import {
   type NativeMeterState,
 } from "../bridge/superVoxNativeBridge"
 import type { LocaleDictionary } from "../i18n"
+import { diagnosticFeatures } from "../stability/DiagnosticFeatureSet"
 import type { EditionName, Stage1State } from "../types"
 import { BorderBeam } from "../visual-engine/BorderBeam/BorderBeam"
 import {
@@ -176,7 +177,8 @@ function LiveMiniDbfsBadge({
     const applyMeters = (meters: NativeMeterState) => {
       setPeakDb(source === "input" ? meters.inputPeakDb : meters.outputPeakDb)
     }
-    const unsubscribe = superVoxNativeBridge.isAvailable
+    const unsubscribe = diagnosticFeatures.metersEnabled
+      && superVoxNativeBridge.isAvailable
       ? superVoxNativeBridge.subscribeMeters(applyMeters)
       : () => undefined
     const handleMeterDemo = (event: Event) => {

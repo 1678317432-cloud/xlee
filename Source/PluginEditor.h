@@ -110,6 +110,8 @@ private:
     std::unique_ptr<juce::ZipFile> resourceArchive;
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::map<juce::String, ActiveGesture> activeGestures;
+    juce::String diagnosticFeatureSet { "FULL_PRODUCTION" };
+    juce::String runtimeHostKind { "other" };
     juce::String resourceErrorCode;
     bool resourceContractValid = false;
     bool webViewLoaded = false;

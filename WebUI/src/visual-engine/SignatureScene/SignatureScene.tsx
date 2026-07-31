@@ -4,6 +4,7 @@ import {
   superVoxNativeBridge,
   type NativeMeterState,
 } from "../../bridge/superVoxNativeBridge"
+import { diagnosticFeatures } from "../../stability/DiagnosticFeatureSet"
 import {
   createWaveRenderer,
   updateWaveRenderer,
@@ -81,7 +82,8 @@ export function SignatureScene({
   }, [onVisualEnvelopeChange])
 
   useEffect(() => {
-    if (!superVoxNativeBridge.isAvailable) return
+    if (!diagnosticFeatures.metersEnabled || !superVoxNativeBridge.isAvailable)
+      return
     return superVoxNativeBridge.subscribeMeters((meters: NativeMeterState) => {
       nativeAudioRef.current = {
         level: clampVisualValue(meters.audioLevel),

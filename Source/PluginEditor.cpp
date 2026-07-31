@@ -146,6 +146,21 @@ int countDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
     return static_cast<int>(std::popcount(masks[0]) + std::popcount(masks[1]));
 }
 
+juce::String detectRuntimeHostKind()
+{
+#if JucePlugin_Build_Standalone
+    return "standalone";
+#else
+    const auto executable = juce::File::getSpecialLocation(
+        juce::File::currentExecutableFile).getFileNameWithoutExtension().toLowerCase();
+    if (executable.contains("obs"))
+        return "obs-superbridge";
+    if (executable.contains("logic") || executable.contains("auhostingservice"))
+        return "logic-au";
+    return "other";
+#endif
+}
+
 void appendRuntimeDiagnostic(const juce::String& message)
 {
 #if JUCE_MAC
@@ -249,6 +264,14 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
       processorRef(p),
       resourceArchive(createResourceArchive())
 {
+    const auto runtimeDiagnostics = juce::SystemStats::getEnvironmentVariable(
+        "SUPERVOX_RUNTIME_DIAGNOSTICS", {}) == "1";
+    diagnosticFeatureSet = runtimeDiagnostics
+        ? juce::SystemStats::getEnvironmentVariable(
+            "SUPERVOX_DIAGNOSTIC_FEATURE_SET", "FULL_PRODUCTION").trim().toUpperCase()
+        : "FULL_PRODUCTION";
+    runtimeHostKind = detectRuntimeHostKind();
+
     setOpaque(true);
     setColour(juce::ResizableWindow::backgroundColourId, juce::Colours::black);
     setResizable(true, true);
@@ -437,6 +460,10 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
             "supervoxRuntimeDiagnostics",
             juce::SystemStats::getEnvironmentVariable(
                 "SUPERVOX_RUNTIME_DIAGNOSTICS", {}) == "1")
+        .withInitialisationData(
+            "supervoxDiagnosticFeatureSet",
+            diagnosticFeatureSet.toLowerCase().replaceCharacter('_', '-'))
+        .withInitialisationData("supervoxRuntimeHostKind", runtimeHostKind)
         .withNativeFunction("supervoxReady",
                             guardedNativeFunction(
                             [] (SuperVoxAudioProcessorEditor& editor,
@@ -1165,6 +1192,10 @@ void SuperVoxAudioProcessorEditor::sendUi2ParameterDeltaBatch(
 
 void SuperVoxAudioProcessorEditor::sendMeters()
 {
+    if (diagnosticFeatureSet == "NO_METERS"
+        || diagnosticFeatureSet == "BLACK_SHELL_ONLY")
+        return;
+
     if (browserReady
         && webView
         && ! shuttingDown.load(std::memory_order_acquire)

@@ -53,6 +53,10 @@ import {
   installHostViewportState,
 } from "./layout/HostViewportState"
 import { stabilityTelemetry } from "./stability/StabilityTelemetry"
+import {
+  diagnosticFeatures,
+  runtimeHostKind,
+} from "./stability/DiagnosticFeatureSet"
 import { goAmountStore } from "./state/GoAmountStore"
 import type {
   EditionName,
@@ -405,6 +409,7 @@ function initialBooleanState(name: string, fallback: boolean): boolean {
 }
 
 function initialPage(): AppPage {
+  if (diagnosticFeatures.forcePage) return diagnosticFeatures.forcePage
   return new URLSearchParams(window.location.search).get("page") === "ui2"
     ? "ui2"
     : "ui1"
@@ -809,7 +814,8 @@ export function App() {
       const snapshot = stabilityTelemetry.snapshot()
       stabilityTelemetry.reset()
       superVoxNativeBridge.reportDiagnostic(
-        `logic-stability:${JSON.stringify(snapshot)}`,
+        `host-stability:${runtimeHostKind}:${diagnosticFeatures.featureSet}:`
+          + JSON.stringify(snapshot),
       )
     }
     const intervalId = window.setInterval(report, 5000)
@@ -817,7 +823,13 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (ui2Prepared) return
+    if (
+      ui2Prepared
+      || diagnosticFeatures.blackShellOnly
+      || !diagnosticFeatures.controlsEnabled
+      || diagnosticFeatures.forcePage === "ui1"
+    )
+      return
 
     let frameCount = 0
     let unsubscribeFrame: (() => void) | null = null
@@ -1242,6 +1254,7 @@ export function App() {
     pageTransitionFrameRef.current = unsubscribe
   }, [])
   const navigateToPage = useCallback((nextPage: AppPage) => {
+    if (diagnosticFeatures.forcePage) return
     if (nextPage === "ui1") {
       pendingPageRef.current = null
       pageTransitionFrameRef.current?.()
@@ -1372,20 +1385,25 @@ export function App() {
             data-lighting-muted={lightingState.muted ? "true" : "false"}
             style={productPanelLightingStyle}
           >
-            <BorderBeam
-              className="window-border-beam"
-              size={170}
-              duration={14}
-              delay={0.8}
-              initialOffset={7}
-              borderWidth={2.3}
-            />
-            <header className="brand-header">
-              <div className="brand-kicker">{locale.brand.kicker}</div>
-              <h1>{locale.brand.name}</h1>
-              <p key={state.language}>{locale.brand.tagline}</p>
-            </header>
+            {diagnosticFeatures.borderBeamEnabled && (
+              <BorderBeam
+                className="window-border-beam"
+                size={170}
+                duration={14}
+                delay={0.8}
+                initialOffset={7}
+                borderWidth={2.3}
+              />
+            )}
+            {diagnosticFeatures.controlsEnabled && (
+              <header className="brand-header">
+                <div className="brand-kicker">{locale.brand.kicker}</div>
+                <h1>{locale.brand.name}</h1>
+                <p key={state.language}>{locale.brand.tagline}</p>
+              </header>
+            )}
 
+            {diagnosticFeatures.controlsEnabled && (
             <div className="corner-controls">
               <IconButton
                 label={locale.aria.power}
@@ -1408,7 +1426,9 @@ export function App() {
                 onClick={onRedo}
               />
             </div>
+            )}
 
+            {diagnosticFeatures.controlsEnabled && (
             <div
               className="ui-page-layer ui-page-layer--ui1"
               data-page-active={page === "ui1" ? "true" : "false"}
@@ -1469,9 +1489,11 @@ export function App() {
                 onLearnMore={onLearnMore}
               />
             </div>
+            )}
 
+            {diagnosticFeatures.visualEngineEnabled && (
             <SignatureVisualPlaceholder
-              interfaceMode={page}
+              interfaceMode={diagnosticFeatures.controlsEnabled ? page : "ui2"}
               waveFlowTuning={waveFlowTuning}
               textureDebugMode={textureDebugMode}
               crossSectionVisible={crossSectionVisible}
@@ -1494,7 +1516,8 @@ export function App() {
                 })
               }}
             />
-            {ui2Prepared && (
+            )}
+            {diagnosticFeatures.controlsEnabled && ui2Prepared && (
               <div
                 className="ui-page-layer ui-page-layer--ui2"
                 data-page-active={page === "ui2" ? "true" : "false"}
@@ -1518,7 +1541,7 @@ export function App() {
               </div>
             )}
 
-            {verificationBuildId && (
+            {diagnosticFeatures.controlsEnabled && verificationBuildId && (
               <div className="verification-build-badge" aria-label="UI verification build">
                 UI1 Verify {verificationBuildId}
               </div>

@@ -9,6 +9,7 @@ import type {
   UI2ParameterDeltaBatch,
 } from "../ui2/UI2ParameterStore"
 import { stabilityTelemetry } from "../stability/StabilityTelemetry"
+import { diagnosticFeatures } from "../stability/DiagnosticFeatureSet"
 import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
 type JuceBackend = {
@@ -489,7 +490,9 @@ export const superVoxNativeBridge = {
   },
 
   subscribeState(listener: (state: NativeUiState) => void) {
-    return subscribe("supervox-state", listener)
+    return subscribe("supervox-state", (state: NativeUiState) => {
+      if (diagnosticFeatures.nativeEchoEnabled) listener(state)
+    })
   },
 
   subscribeMeters(listener: (meters: NativeMeterState) => void) {
@@ -499,7 +502,9 @@ export const superVoxNativeBridge = {
   subscribeUI2ParameterDeltas(
     listener: (batch: UI2ParameterDeltaBatch) => void,
   ) {
-    return subscribe("ui2ParameterDeltaBatch", listener)
+    return subscribe("ui2ParameterDeltaBatch", (batch: UI2ParameterDeltaBatch) => {
+      if (diagnosticFeatures.nativeEchoEnabled) listener(batch)
+    })
   },
 
   requestUI2Snapshot() {
