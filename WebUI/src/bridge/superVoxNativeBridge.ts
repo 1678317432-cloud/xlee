@@ -139,6 +139,23 @@ export type NativeRuntimeProvenance = {
   parameterContractVersion: string
 }
 
+export type NativeEditorResizeRequest = {
+  phase: "begin" | "update" | "end"
+  width?: number
+  height?: number
+}
+
+export type NativeEditorResizeResult = {
+  supported: boolean
+  success: boolean
+  width: number
+  height: number
+  minWidth: number
+  minHeight: number
+  maxWidth: number
+  maxHeight: number
+}
+
 type NativeAction =
   | "power"
   | "undo"
@@ -227,6 +244,7 @@ function nativePriority(name: string): NativePriority {
     || name === "supervoxBeginGesture"
     || name === "supervoxSelectPreset"
     || name === "supervoxSwitchMode"
+    || name === "supervoxResizeEditor"
     || name === "supervoxAction"
   )
     return 0
@@ -460,6 +478,14 @@ export const superVoxNativeBridge = {
 
   runtimeProvenance() {
     return invokeNative<NativeRuntimeProvenance>("supervoxRuntimeProvenance")
+  },
+
+  get isEditorResizeAvailable() {
+    return Boolean(backend() && hasNativeFunction("supervoxResizeEditor"))
+  },
+
+  resizeEditor(request: NativeEditorResizeRequest) {
+    return invokeNative<NativeEditorResizeResult>("supervoxResizeEditor", request)
   },
 
   subscribeState(listener: (state: NativeUiState) => void) {

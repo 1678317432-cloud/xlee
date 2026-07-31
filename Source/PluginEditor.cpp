@@ -9,6 +9,10 @@
 #include <cmath>
 #include <unordered_map>
 
+#if JUCE_MAC
+ #include <os/log.h>
+#endif
+
 #ifndef SUPERVOX_SOURCE_COMMIT
  #define SUPERVOX_SOURCE_COMMIT "unreported"
 #endif
@@ -140,6 +144,22 @@ bool hasDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
 int countDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
 {
     return static_cast<int>(std::popcount(masks[0]) + std::popcount(masks[1]));
+}
+
+void appendRuntimeDiagnostic(const juce::String& message)
+{
+#if JUCE_MAC
+    if (juce::SystemStats::getEnvironmentVariable(
+            "SUPERVOX_RUNTIME_DIAGNOSTICS", {}) != "1")
+        return;
+
+    os_log_with_type(OS_LOG_DEFAULT,
+                     OS_LOG_TYPE_INFO,
+                     "Super Vox Runtime Diagnostic: %{public}s",
+                     message.toRawUTF8());
+#else
+    juce::ignoreUnused(message);
+#endif
 }
 
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> properties)
@@ -413,6 +433,10 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
     return Options {}
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
+        .withInitialisationData(
+            "supervoxRuntimeDiagnostics",
+            juce::SystemStats::getEnvironmentVariable(
+                "SUPERVOX_RUNTIME_DIAGNOSTICS", {}) == "1")
         .withNativeFunction("supervoxReady",
                             guardedNativeFunction(
                             [] (SuperVoxAudioProcessorEditor& editor,
@@ -455,6 +479,63 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                       } },
                                 }));
                             })
+        .withNativeFunction("supervoxResizeEditor",
+                            guardedNativeFunction(
+                            [] (SuperVoxAudioProcessorEditor& editor,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
+                            {
+                                constexpr int minWidth = 860;
+                                constexpr int minHeight = 484;
+                                constexpr int maxWidth = 1920;
+                                constexpr int maxHeight = 1080;
+
+                                const auto result = [&] (bool success)
+                                {
+                                    return object({
+                                        { "supported", true },
+                                        { "success", success },
+                                        { "width", editor.getWidth() },
+                                        { "height", editor.getHeight() },
+                                        { "minWidth", minWidth },
+                                        { "minHeight", minHeight },
+                                        { "maxWidth", maxWidth },
+                                        { "maxHeight", maxHeight },
+                                    });
+                                };
+
+                                if (args.size() != 1 || ! args[0].isObject())
+                                {
+                                    complete(result(false));
+                                    return;
+                                }
+
+                                const auto* payload = args[0].getDynamicObject();
+                                const auto phase = payload->getProperty("phase").toString();
+                                if (phase == "update")
+                                {
+                                    const auto requestedWidth = static_cast<int>(
+                                        std::lround(static_cast<double>(
+                                            payload->getProperty("width"))));
+                                    const auto requestedHeight = static_cast<int>(
+                                        std::lround(static_cast<double>(
+                                            payload->getProperty("height"))));
+                                    editor.setBoundsConstrained(
+                                        editor.getBounds().withSize(
+                                            juce::jlimit(minWidth, maxWidth,
+                                                        requestedWidth),
+                                            juce::jlimit(minHeight, maxHeight,
+                                                        requestedHeight)));
+                                    editor.bringNativeResizeHandleToFront();
+                                }
+                                else if (phase != "begin" && phase != "end")
+                                {
+                                    complete(result(false));
+                                    return;
+                                }
+
+                                complete(result(true));
+                            }))
         .withNativeFunction("supervoxBeginGesture",
                             guardedNativeFunction(
                             [] (SuperVoxAudioProcessorEditor& editor,
@@ -1625,6 +1706,7 @@ juce::var SuperVoxAudioProcessorEditor::performAction(const juce::String& action
     if (action == "diagnostic")
     {
         juce::Logger::writeToLog("Super Vox WebUI diagnostic: " + value.toString());
+        appendRuntimeDiagnostic(value.toString());
         return object({ { "supported", true } });
     }
     if (action == "navigate-next")

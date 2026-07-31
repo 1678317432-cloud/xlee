@@ -68,8 +68,9 @@ import type {
 const DESIGN_WIDTH = 1920
 const DESIGN_HEIGHT = 1080
 const VISUAL_DIAGNOSTICS_ENABLED =
-  import.meta.env.DEV
-  && new URLSearchParams(window.location.search).has("diagnostics")
+  (import.meta.env.DEV
+    && new URLSearchParams(window.location.search).has("diagnostics"))
+  || (stabilityTelemetry.enabled && superVoxNativeBridge.isAvailable)
 const SOURCE_COMMIT = (import.meta.env.VITE_SUPERVOX_SOURCE_COMMIT ?? "unreported").trim()
 const WEB_UI_BUILD_ID =
   (import.meta.env.VITE_SUPERVOX_WEBUI_BUILD_ID ?? "unreported").trim()
@@ -78,8 +79,19 @@ const WEB_BUILD_TYPE =
 const PARAMETER_CONTRACT_VERSION =
   (import.meta.env.VITE_SUPERVOX_PARAMETER_CONTRACT_VERSION
     ?? "v2.003-apvts-68").trim()
+let proPanelModulePromise: ReturnType<typeof importProPanelModule> | null = null
+
+function importProPanelModule() {
+  return import("./ui2/ProPanelShell")
+}
+
+function preloadProPanelModule() {
+  proPanelModulePromise ??= importProPanelModule()
+  return proPanelModulePromise
+}
+
 const LazyProPanelShell = lazy(async () => {
-  const module = await import("./ui2/ProPanelShell")
+  const module = await preloadProPanelModule()
   return { default: module.ProPanelShell }
 })
 const emptyPresetOptions: Record<ModeName, PresetOption[]> = {
@@ -103,6 +115,149 @@ type UiStore = {
 }
 
 type AppPage = "ui1" | "ui2"
+
+type EditorResizeGesture = {
+  pointerId: number
+  startX: number
+  startY: number
+  startWidth: number
+  startHeight: number
+  pending: { width: number; height: number } | null
+  frameCancel: (() => void) | null
+  inFlight: Promise<void> | null
+  closing: boolean
+}
+
+function NativeEditorResizeHandle() {
+  const gestureRef = useRef<EditorResizeGesture | null>(null)
+  const [resizeAvailable, setResizeAvailable] = useState(
+    () => superVoxNativeBridge.isEditorResizeAvailable,
+  )
+
+  useEffect(() => {
+    if (resizeAvailable) return
+
+    let checks = 0
+    const intervalId = window.setInterval(() => {
+      checks += 1
+      if (superVoxNativeBridge.isEditorResizeAvailable) {
+        window.clearInterval(intervalId)
+        setResizeAvailable(true)
+      }
+      else if (checks >= 40) {
+        window.clearInterval(intervalId)
+      }
+    }, 50)
+    return () => window.clearInterval(intervalId)
+  }, [resizeAvailable])
+
+  const pump = (gesture: EditorResizeGesture) => {
+    if (gesture.inFlight || !gesture.pending || gesture.closing) return
+    const target = gesture.pending
+    gesture.pending = null
+    let request: Promise<void>
+    request = superVoxNativeBridge.resizeEditor({
+      phase: "update",
+      ...target,
+    }).then(() => undefined).finally(() => {
+      if (gesture.inFlight === request) gesture.inFlight = null
+      if (gesture.pending && !gesture.closing) pump(gesture)
+    })
+    gesture.inFlight = request
+  }
+
+  const schedule = (gesture: EditorResizeGesture) => {
+    if (gesture.frameCancel) return
+    let unsubscribe: () => void = () => undefined
+    unsubscribe = sharedMotionClock.subscribe(() => {
+      unsubscribe()
+      if (gesture.frameCancel === unsubscribe) gesture.frameCancel = null
+      pump(gesture)
+    })
+    gesture.frameCancel = unsubscribe
+  }
+
+  const finish = async (gesture: EditorResizeGesture) => {
+    if (gesture.closing) return
+    gesture.closing = true
+    gesture.frameCancel?.()
+    gesture.frameCancel = null
+    if (gesture.inFlight) await gesture.inFlight
+    if (gesture.pending) {
+      const target = gesture.pending
+      gesture.pending = null
+      await superVoxNativeBridge.resizeEditor({ phase: "update", ...target })
+    }
+    await superVoxNativeBridge.resizeEditor({ phase: "end" })
+    if (gestureRef.current === gesture) gestureRef.current = null
+  }
+
+  if (!resizeAvailable) return null
+
+  return (
+    <div
+      data-native-editor-resize-handle="true"
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        right: 0,
+        bottom: 0,
+        width: 30,
+        height: 30,
+        zIndex: 2147483647,
+        cursor: "nwse-resize",
+        touchAction: "none",
+        userSelect: "none",
+        background: "transparent",
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || gestureRef.current) return
+        event.preventDefault()
+        event.stopPropagation()
+        const gesture: EditorResizeGesture = {
+          pointerId: event.pointerId,
+          startX: event.screenX,
+          startY: event.screenY,
+          startWidth: window.innerWidth,
+          startHeight: window.innerHeight,
+          pending: null,
+          frameCancel: null,
+          inFlight: null,
+          closing: false,
+        }
+        gestureRef.current = gesture
+        event.currentTarget.setPointerCapture(event.pointerId)
+        void superVoxNativeBridge.resizeEditor({ phase: "begin" })
+      }}
+      onPointerMove={(event) => {
+        const gesture = gestureRef.current
+        if (!gesture || gesture.pointerId !== event.pointerId) return
+        event.preventDefault()
+        const deltaX = event.screenX - gesture.startX
+        const deltaY = event.screenY - gesture.startY
+        const designAspect = 1180 / 664
+        const widthFromX = gesture.startWidth + deltaX
+        const widthFromY = (gesture.startHeight + deltaY) * designAspect
+        const width = Math.abs(deltaX) >= Math.abs(deltaY * designAspect)
+          ? widthFromX
+          : widthFromY
+        gesture.pending = { width, height: width / designAspect }
+        schedule(gesture)
+      }}
+      onPointerUp={(event) => {
+        const gesture = gestureRef.current
+        if (!gesture || gesture.pointerId !== event.pointerId) return
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          event.currentTarget.releasePointerCapture(event.pointerId)
+        void finish(gesture)
+      }}
+      onPointerCancel={(event) => {
+        const gesture = gestureRef.current
+        if (gesture?.pointerId === event.pointerId) void finish(gesture)
+      }}
+    />
+  )
+}
 
 function DevelopmentRuntimeReadout({
   parameterStore,
@@ -646,6 +801,22 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (!stabilityTelemetry.enabled || !superVoxNativeBridge.isAvailable)
+      return
+
+    stabilityTelemetry.reset()
+    const report = () => {
+      const snapshot = stabilityTelemetry.snapshot()
+      stabilityTelemetry.reset()
+      superVoxNativeBridge.reportDiagnostic(
+        `logic-stability:${JSON.stringify(snapshot)}`,
+      )
+    }
+    const intervalId = window.setInterval(report, 5000)
+    return () => window.clearInterval(intervalId)
+  }, [])
+
+  useEffect(() => {
     if (ui2Prepared) return
 
     let frameCount = 0
@@ -661,7 +832,7 @@ export function App() {
       cancelIdleCallback?: (id: number) => void
     }
     const prepare = () => {
-      if (!cancelled) setUi2Prepared(true)
+      if (!cancelled) void preloadProPanelModule()
     }
 
     unsubscribeFrame = sharedMotionClock.subscribe(() => {
@@ -1177,6 +1348,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider state={signatureVisualState}>
+      <NativeEditorResizeHandle />
       <main
         className="app-shell"
         data-theme={theme}

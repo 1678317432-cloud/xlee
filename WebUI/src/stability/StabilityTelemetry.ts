@@ -65,6 +65,11 @@ type PerformanceWithMemory = Performance & {
 }
 
 type TelemetryWindow = Window & {
+  __JUCE__?: {
+    initialisationData?: {
+      supervoxRuntimeDiagnostics?: boolean[]
+    }
+  }
   __SUPERVOX_STABILITY_TELEMETRY__?: {
     snapshot: () => StabilityTelemetrySnapshot
     reset: () => void
@@ -83,7 +88,12 @@ function percentile(sorted: readonly number[], amount: number) {
 }
 
 class StabilityTelemetry {
-  readonly enabled = import.meta.env.DEV
+  get enabled() {
+    return import.meta.env.DEV || Boolean(
+      (window as TelemetryWindow).__JUCE__?.initialisationData
+        ?.supervoxRuntimeDiagnostics?.[0],
+    )
+  }
 
   private frameSamples: number[] = []
   private refreshSamples: number[] = []
