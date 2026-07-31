@@ -8,18 +8,13 @@ export type DiagnosticFeatureSet =
   | "ui2-only"
   | "full-production"
 
-export type RuntimeHostKind =
-  | "logic-au"
-  | "standalone"
-  | "obs-superbridge"
-  | "other"
+export { runtimeHostKind } from "../runtime/HostRuntimeAdapter"
 
 type DiagnosticWindow = Window & {
   __JUCE__?: {
     initialisationData?: {
       supervoxRuntimeDiagnostics?: boolean[]
       supervoxDiagnosticFeatureSet?: string[]
-      supervoxRuntimeHostKind?: string[]
     }
   }
 }
@@ -33,13 +28,6 @@ const supportedFeatureSets = new Set<DiagnosticFeatureSet>([
   "ui1-only",
   "ui2-only",
   "full-production",
-])
-
-const supportedHostKinds = new Set<RuntimeHostKind>([
-  "logic-au",
-  "standalone",
-  "obs-superbridge",
-  "other",
 ])
 
 const diagnosticWindow = window as DiagnosticWindow
@@ -59,17 +47,8 @@ function normaliseFeatureSet(value: string | null | undefined): DiagnosticFeatur
   return supportedFeatureSets.has(normalised) ? normalised : "full-production"
 }
 
-function normaliseHostKind(value: string | undefined): RuntimeHostKind {
-  const normalised = value?.trim().toLowerCase() as RuntimeHostKind
-  return supportedHostKinds.has(normalised) ? normalised : "other"
-}
-
 export const diagnosticFeatureSet = normaliseFeatureSet(
   browserFeature ?? nativeFeature,
-)
-
-export const runtimeHostKind = normaliseHostKind(
-  initialisationData?.supervoxRuntimeHostKind?.[0],
 )
 
 export const diagnosticFeatures = Object.freeze({

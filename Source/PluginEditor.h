@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "PluginProcessor.h"
+#include "UI/HostRuntimeAdapter.h"
 #include "UI/SuperVoxUI2BridgeContract.h"
 
 class SuperVoxSinglePageBrowser final : public juce::WebBrowserComponent
@@ -27,13 +28,15 @@ private:
     ErrorCallback onError;
 };
 
-class SuperVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                           private juce::AudioProcessorValueTreeState::Listener,
-                                           private juce::Timer
+class SuperVoxAudioProcessorEditor;
+
+class SuperVoxEditorCore final : public juce::Component,
+                                 private juce::AudioProcessorValueTreeState::Listener,
+                                 private juce::Timer
 {
 public:
-    explicit SuperVoxAudioProcessorEditor(SuperVoxAudioProcessor&);
-    ~SuperVoxAudioProcessorEditor() override;
+    SuperVoxEditorCore(SuperVoxAudioProcessorEditor&, SuperVoxAudioProcessor&);
+    ~SuperVoxEditorCore() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -84,7 +87,7 @@ private:
         const juce::String& parameterId) const;
     void runUi2NativeOnMessageThread(
         NativeCompletion complete,
-        std::function<juce::var(SuperVoxAudioProcessorEditor&)> action);
+        std::function<juce::var(SuperVoxEditorCore&)> action);
     void endAllGestures();
 
     struct ActiveGesture
@@ -103,7 +106,9 @@ private:
 
     static constexpr std::size_t synchronisedParameterCount = 68;
 
+    SuperVoxAudioProcessorEditor& ownerEditor;
     SuperVoxAudioProcessor& processorRef;
+    supervox::ui::HostRuntimeAdapter hostRuntimeAdapter;
     std::shared_ptr<BrowserLifetimeState> browserLifetimeState {
         std::make_shared<BrowserLifetimeState>()
     };
@@ -111,7 +116,6 @@ private:
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::map<juce::String, ActiveGesture> activeGestures;
     juce::String diagnosticFeatureSet { "FULL_PRODUCTION" };
-    juce::String runtimeHostKind { "other" };
     juce::String resourceErrorCode;
     bool resourceContractValid = false;
     bool webViewLoaded = false;
@@ -123,6 +127,28 @@ private:
     std::array<std::atomic<float>, synchronisedParameterCount> parameterValueCache {};
     std::array<std::atomic<std::uint64_t>, 2> parameterDirtyMasks {};
     std::atomic<bool> fullSnapshotRequested { true };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxEditorCore)
+};
+
+class SuperVoxAudioProcessorEditor final : public juce::AudioProcessorEditor
+{
+public:
+    explicit SuperVoxAudioProcessorEditor(SuperVoxAudioProcessor&);
+    ~SuperVoxAudioProcessorEditor() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void visibilityChanged() override;
+    void parentHierarchyChanged() override;
+
+private:
+    friend class SuperVoxEditorCore;
+
+    void bringNativeResizeHandleToFront();
+    void resizeFromWebUi(int width, int height);
+
+    SuperVoxEditorCore editorCore;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessorEditor)
 };
