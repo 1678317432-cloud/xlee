@@ -16,6 +16,10 @@ import {
   type UI2ParameterId,
   type UI2ParameterReading,
 } from "./UI2ParameterSchema"
+import {
+  normalizedToPlainValue,
+  plainToNormalizedValue,
+} from "./UI2ParameterConversion"
 import { useUI2ParameterContext } from "./UI2ParameterContext"
 import type { UI2ParameterStore } from "./UI2ParameterStore"
 import { getHostViewportState } from "../layout/HostViewportState"
@@ -49,6 +53,7 @@ type ActiveGesture = {
   pointerDirty: boolean
   wheelTimer: number
   closing: boolean
+  finishPromise: Promise<void> | null
   failed: boolean
   activityRegistered: boolean
   domTargets: KnobDomTargets | null
@@ -325,6 +330,27 @@ export function useUI2ParameterGesture({
     if (dial) dial.dataset.dragging = dragging ? "true" : "false"
   }
 
+  const applyTransientValue = (
+    gesture: ActiveGesture,
+    normalizedValue: number,
+  ) => {
+    const normalized = clamp01(normalizedValue)
+    const metadata = store.getMetadata(parameterId)
+    const plainValue = normalizedToPlainValue(
+      metadata,
+      store.getChoices(parameterId),
+      normalized,
+    )
+    applyKnobDomValue(
+      gesture.domTargets,
+      rootRef.current,
+      parameterId,
+      normalized,
+      languageRef.current,
+      plainValue,
+    )
+  }
+
   const recordNativeResult = (
     gesture: ActiveGesture,
     pendingUpdate: PendingUpdate | null,
@@ -408,13 +434,7 @@ export function useUI2ParameterGesture({
       kind: "normalized",
       normalizedValue: gesture.normalized,
     }
-    applyKnobDomValue(
-      gesture.domTargets,
-      rootRef.current,
-      parameterId,
-      gesture.normalized,
-      languageRef.current,
-    )
+    applyTransientValue(gesture, gesture.normalized)
   }
 
   const flushPending = (gesture: ActiveGesture) => {
@@ -444,13 +464,7 @@ export function useUI2ParameterGesture({
       kind: "normalized",
       normalizedValue: gesture.normalized,
     }
-    applyKnobDomValue(
-      gesture.domTargets,
-      rootRef.current,
-      parameterId,
-      gesture.normalized,
-      languageRef.current,
-    )
+    applyTransientValue(gesture, gesture.normalized)
     scheduleFlush(gesture)
   }
 
@@ -458,6 +472,18 @@ export function useUI2ParameterGesture({
     if (gesture.closing || gesture.failed) return
     gesture.stepOffset = stepOffset
     gesture.pending = { kind: "steps", stepOffset }
+    const metadata = store.getMetadata(parameterId)
+    const startPlainValue = normalizedToPlainValue(
+      metadata,
+      store.getChoices(parameterId),
+      gesture.startNormalized,
+    )
+    gesture.normalized = plainToNormalizedValue(
+      metadata,
+      store.getChoices(parameterId),
+      startPlainValue + stepOffset * metadata.interval,
+    )
+    applyTransientValue(gesture, gesture.normalized)
     scheduleFlush(gesture)
   }
 
@@ -493,6 +519,7 @@ export function useUI2ParameterGesture({
       pointerDirty: false,
       wheelTimer: 0,
       closing: false,
+      finishPromise: null,
       failed: false,
       activityRegistered: true,
       domTargets: captureKnobDomTargets(rootRef.current),
@@ -526,73 +553,86 @@ export function useUI2ParameterGesture({
     return gesture
   }
 
-  const finish = async () => {
+  const finish = () => {
     const gesture = activeRef.current
-    if (!gesture || gesture.closing) return
+    if (!gesture) return Promise.resolve()
+    if (gesture.finishPromise) return gesture.finishPromise
     gesture.closing = true
-    if (gesture.wheelTimer) window.clearTimeout(gesture.wheelTimer)
-    if (gesture.frameCancel) {
-      gesture.frameCancel()
-      gesture.frameCancel = null
-    }
-    applyLatestPointerSample(gesture)
-    const begun = await gesture.beginPromise
-    if (gesture.inFlight) await gesture.inFlight
+    gesture.finishPromise = (async () => {
+      try {
+        if (gesture.wheelTimer) window.clearTimeout(gesture.wheelTimer)
+        if (gesture.frameCancel) {
+          gesture.frameCancel()
+          gesture.frameCancel = null
+        }
+        applyLatestPointerSample(gesture)
+        const begun = await gesture.beginPromise
+        if (gesture.inFlight) await gesture.inFlight
 
-    // Keep only the latest update while a native request is in flight, then
-    // deliver that exact final target before ending the host gesture.
-    while (gesture.pending && !gesture.failed) {
-      const pendingUpdate = gesture.pending
-      gesture.pending = null
-      await sendPending(gesture, pendingUpdate)
-    }
+        // Keep only the latest update while a native request is in flight, then
+        // deliver that exact final target before ending the host gesture.
+        while (gesture.pending && !gesture.failed) {
+          const pendingUpdate = gesture.pending
+          gesture.pending = null
+          await sendPending(gesture, pendingUpdate)
+        }
 
-    let ended: UI2NativeResult | undefined
-    if (begun && gesture.nativeStarted) {
-      gesture.sequence += 1
-      ended = await superVoxNativeBridge.endUI2Gesture({
-        parameterId,
-        normalizedValue: gesture.failed
-          ? gesture.startNormalized
-          : gesture.canonicalNormalized,
-        gestureId: gesture.gestureId,
-        sequence: gesture.sequence,
-      })
-      gesture.nativeStarted = false
-    }
+        let ended: UI2NativeResult | undefined
+        if (begun && gesture.nativeStarted) {
+          gesture.sequence += 1
+          ended = await superVoxNativeBridge.endUI2Gesture({
+            parameterId,
+            normalizedValue: gesture.failed
+              ? gesture.startNormalized
+              : gesture.canonicalNormalized,
+            gestureId: gesture.gestureId,
+            sequence: gesture.sequence,
+          })
+          gesture.nativeStarted = false
+        }
 
-    const committed = Boolean(
-      !gesture.failed
-      && ended?.success
-      && Number.isFinite(ended.normalizedValue),
-    )
-    if (committed) {
-      gesture.normalized = clamp01(ended!.normalizedValue!)
-      gesture.canonicalNormalized = gesture.normalized
-      applyKnobDomValue(
-        gesture.domTargets,
-        rootRef.current,
-        parameterId,
-        gesture.normalized,
-        languageRef.current,
-        ended?.value,
-      )
-      store.endLocalGesture(parameterId, gesture.normalized)
-      scheduleGestureRelease(store, parameterId)
-    }
-    else {
-      store.releaseLocalGesture(parameterId)
-    }
-
-    if (activeRef.current === gesture) activeRef.current = null
-    releaseGestureActivity(gesture)
-    setDraggingVisual(false)
+        const committed = Boolean(
+          !gesture.failed
+          && ended?.success
+          && Number.isFinite(ended.normalizedValue),
+        )
+        if (committed) {
+          gesture.normalized = clamp01(ended!.normalizedValue!)
+          gesture.canonicalNormalized = gesture.normalized
+          applyKnobDomValue(
+            gesture.domTargets,
+            rootRef.current,
+            parameterId,
+            gesture.normalized,
+            languageRef.current,
+            ended?.value,
+          )
+          store.endLocalGesture(parameterId, gesture.normalized)
+          scheduleGestureRelease(store, parameterId)
+        }
+        else {
+          store.releaseLocalGesture(parameterId)
+        }
+      }
+      catch {
+        gesture.failed = true
+        store.releaseLocalGesture(parameterId)
+      }
+      finally {
+        if (activeRef.current === gesture) activeRef.current = null
+        releaseGestureActivity(gesture)
+        setDraggingVisual(false)
+      }
+    })()
+    return gesture.finishPromise
   }
   finishRef.current = finish
 
   const onPointerDown: PointerEventHandler<HTMLDivElement> = (event) => {
     if (!canInteract || event.button !== 0) return
     event.preventDefault()
+    event.stopPropagation()
+    if (event.detail > 1) return
     event.currentTarget.focus()
     const gesture = begin("pointer", readingRef.current.normalized)
     if (!gesture) return
@@ -680,18 +720,25 @@ export function useUI2ParameterGesture({
     void finish()
   }
 
-  const onDoubleClick = () => {
+  const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!canInteract) return
-    const normalized = store.getMetadata(parameterId).defaultNormalizedValue
-    if (!Number.isFinite(normalized)) return
-    applyKnobDomValue(
-      captureKnobDomTargets(rootRef.current),
-      rootRef.current,
-      parameterId,
-      normalized,
-      languageRef.current,
-    )
-    void performUI2DiscreteGesture(store, parameterId, normalized)
+    event.preventDefault()
+    event.stopPropagation()
+    void (async () => {
+      await finishRef.current()
+      const metadata = store.getMetadata(parameterId)
+      const normalized = metadata.defaultNormalizedValue
+      if (!Number.isFinite(normalized)) return
+      applyKnobDomValue(
+        captureKnobDomTargets(rootRef.current),
+        rootRef.current,
+        parameterId,
+        normalized,
+        languageRef.current,
+        metadata.defaultValue,
+      )
+      await performUI2DiscreteGesture(store, parameterId, normalized)
+    })()
   }
 
   const onWheelRef = useRef(onWheel)
