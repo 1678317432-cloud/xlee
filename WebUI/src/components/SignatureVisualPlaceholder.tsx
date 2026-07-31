@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import {
   GoMacroInteractionLayer,
@@ -8,6 +8,7 @@ import { SignatureScene } from "../visual-engine/SignatureScene/SignatureScene"
 import type { WaveFlowTuning } from "../visual-engine/EnergyWave/WaveTypes"
 import { useVisualState } from "../visual-engine/Theme/ThemeProvider"
 import type { TextureDebugMode } from "../visual-engine/types"
+import { goAmountStore, useGoAmount } from "../state/GoAmountStore"
 
 export function SignatureVisualPlaceholder({
   interfaceMode = "ui1",
@@ -37,7 +38,11 @@ export function SignatureVisualPlaceholder({
   const state = useVisualState()
   const [interactionState, setInteractionState] =
     useState<GoMacroInteractionState>("idle")
-  const normalizedGo = Math.max(0, Math.min(1, state.goAmount))
+  const localGoAmount = useGoAmount()
+  useEffect(() => {
+    goAmountStore.set(state.goAmount)
+  }, [state.goAmount])
+  const normalizedGo = Math.max(0, Math.min(1, localGoAmount))
   const percentValue = Math.round(normalizedGo * 1000) / 10
   const percent = Number.isInteger(percentValue)
     ? percentValue.toFixed(0)
@@ -59,6 +64,7 @@ export function SignatureVisualPlaceholder({
         waveFlowTuning={waveFlowTuning}
         textureDebugMode={textureDebugMode}
         interactionAmount={interactionAmount}
+        goAmount={normalizedGo}
         onVisualEnvelopeChange={onVisualEnvelopeChange}
       />
       {interfaceMode === "ui1" && crossSectionVisible && (
@@ -94,7 +100,10 @@ export function SignatureVisualPlaceholder({
             value={normalizedGo}
             defaultValue={defaultGoAmount}
             label={locale.signature.subtitle}
-            onValueChange={onGoAmountChange}
+            onValueChange={(nextValue) => {
+              goAmountStore.set(nextValue)
+              onGoAmountChange(nextValue)
+            }}
             onGestureStart={onGoGestureStart}
             onGestureEnd={onGoGestureEnd}
             onInteractionStateChange={(nextState) => {

@@ -53,6 +53,7 @@ import {
   installHostViewportState,
 } from "./layout/HostViewportState"
 import { stabilityTelemetry } from "./stability/StabilityTelemetry"
+import { goAmountStore } from "./state/GoAmountStore"
 import type {
   EditionName,
   LanguageName,
@@ -312,6 +313,7 @@ export function App() {
   const ui2ReadyRef = useRef(false)
   const pendingPageRef = useRef<AppPage | null>(null)
   const pageTransitionFrameRef = useRef<(() => void) | null>(null)
+  const goGestureActiveRef = useRef(false)
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null)
   const [hostScalePreview, setHostScalePreview] =
     useState<1 | 1.25 | 1.5>(initialHostScalePreview)
@@ -474,6 +476,7 @@ export function App() {
     acceptedRevisionRef.current = revision
     if (nativeState.ui2Snapshot)
       ui2ParameterStore.applyFullSnapshot(nativeState.ui2Snapshot)
+    goAmountStore.set(nativeState.parameters.goAmount)
 
     setUiStore((currentStore) => {
       if (revision > 0 && revision <= currentStore.revision)
@@ -528,6 +531,7 @@ export function App() {
     presetMetricsRef.current.authoritativeCommits += 1
     if (snapshot.ui2Snapshot)
       ui2ParameterStore.applyFullSnapshot(snapshot.ui2Snapshot)
+    goAmountStore.set(snapshot.goAmount)
 
     setUiStore((currentStore) => {
       if (snapshot.revision <= currentStore.revision)
@@ -572,6 +576,11 @@ export function App() {
       acceptedRevisionRef.current,
       batch.revision,
     )
+    if (Number.isFinite(batch.values.GO_AMOUNT) && !goGestureActiveRef.current) {
+      goAmountStore.set(batch.values.GO_AMOUNT)
+      const lighting = lightingStateRef.current
+      lightingStateRef.current = { ...lighting, goAmount: batch.values.GO_AMOUNT }
+    }
 
     setUiStore((currentStore) => {
       if (batch.revision <= currentStore.revision) return currentStore
@@ -581,8 +590,6 @@ export function App() {
       let nextStage = current
       const patch: Partial<Stage1State> = {}
 
-      if (Number.isFinite(values.GO_AMOUNT))
-        patch.goValue = values.GO_AMOUNT
       if (Number.isFinite(normalized.INPUT_GAIN_DB))
         patch.input = normalized.INPUT_GAIN_DB * 100
       if (Number.isFinite(normalized.OUTPUT_GAIN_DB))
@@ -941,9 +948,9 @@ export function App() {
 
   function changeGoValue(goValue: number) {
     const normalized = clampVisualValue(goValue)
-    setState((current) =>
-      current.goValue === normalized ? current : { ...current, goValue: normalized },
-    )
+    goAmountStore.set(normalized)
+    const lighting = lightingStateRef.current
+    lightingStateRef.current = { ...lighting, goAmount: normalized }
     superVoxNativeBridge.setParameter("GO_AMOUNT", normalized)
   }
 
@@ -1301,8 +1308,19 @@ export function App() {
               onGoAmountChange={changeGoValue}
               onInteractionStateChange={setGoInteractionState}
               onVisualEnvelopeChange={applyVisualEnvelope}
-              onGoGestureStart={() => superVoxNativeBridge.beginGesture("GO_AMOUNT")}
-              onGoGestureEnd={() => superVoxNativeBridge.endGesture("GO_AMOUNT")}
+              onGoGestureStart={() => {
+                goGestureActiveRef.current = true
+                void superVoxNativeBridge.beginGesture("GO_AMOUNT")
+              }}
+              onGoGestureEnd={() => {
+                void superVoxNativeBridge.endGesture("GO_AMOUNT").then(async () => {
+                  goGestureActiveRef.current = false
+                  const nativeState = await superVoxNativeBridge.ready()
+                  if (nativeState) applyNativeState(nativeState)
+                }).catch(() => {
+                  goGestureActiveRef.current = false
+                })
+              }}
             />
             {ui2Prepared && (
               <div

@@ -36,16 +36,18 @@ export function SignatureScene({
   waveFlowTuning,
   textureDebugMode,
   interactionAmount,
+  goAmount,
   onVisualEnvelopeChange,
 }: {
   waveFlowTuning: WaveFlowTuning
   textureDebugMode: TextureDebugMode
   interactionAmount: number
+  goAmount: number
   onVisualEnvelopeChange?: (audioLevel: number, audioPeak: number) => void
 }) {
   const state = useVisualState()
   const containerRef = useRef<HTMLDivElement>(null)
-  const stateRef = useRef<VisualState>(state)
+  const stateRef = useRef<VisualState>({ ...state, goAmount })
   const waveFlowTuningRef = useRef(waveFlowTuning)
   const textureDebugModeRef = useRef(textureDebugMode)
   const interactionAmountRef = useRef(interactionAmount)
@@ -55,9 +57,9 @@ export function SignatureScene({
   const [contextGeneration, setContextGeneration] = useState(0)
 
   useEffect(() => {
-    stateRef.current = state
+    stateRef.current = { ...state, goAmount }
     runtimeRef.current?.wake()
-  }, [state])
+  }, [goAmount, state])
 
   useEffect(() => {
     waveFlowTuningRef.current = waveFlowTuning
