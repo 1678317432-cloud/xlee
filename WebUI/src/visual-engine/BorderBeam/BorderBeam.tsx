@@ -5,7 +5,10 @@
  * Changes: removed Tailwind/cn dependency and exposed a SuperVox-specific class.
  */
 import { useEffect, useRef, type CSSProperties } from "react"
-import { sharedMotionClock } from "../Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../Motion/MotionClock"
 import { useVisualState } from "../Theme/ThemeProvider"
 
 export type BorderBeamProps = {
@@ -89,7 +92,10 @@ export function BorderBeam({
       root.dataset.flowClock = reducedMotion ? "static" : "shared-raf"
       applyPhase()
       if (!reducedMotion)
-        unsubscribeFrame = sharedMotionClock.subscribe(animate)
+        unsubscribeFrame = sharedMotionClock.subscribe(
+          animate,
+          VisualFramePhase.Visual,
+        )
     }
 
     syncMotionPreference()

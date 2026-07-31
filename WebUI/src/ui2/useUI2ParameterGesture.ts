@@ -24,7 +24,10 @@ import { useUI2ParameterContext } from "./UI2ParameterContext"
 import type { UI2ParameterStore } from "./UI2ParameterStore"
 import { getHostViewportState } from "../layout/HostViewportState"
 import { stabilityTelemetry } from "../stability/StabilityTelemetry"
-import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../visual-engine/Motion/MotionClock"
 
 type GestureKind = "keyboard" | "pointer" | "wheel"
 
@@ -445,12 +448,15 @@ export function useUI2ParameterGesture({
   const scheduleFlush = (gesture: ActiveGesture) => {
     if (gesture.frameCancel) return
     let unsubscribe: () => void = () => undefined
-    unsubscribe = sharedMotionClock.subscribe(() => {
-      unsubscribe()
-      if (gesture.frameCancel === unsubscribe)
-        gesture.frameCancel = null
-      flushPending(gesture)
-    })
+    unsubscribe = sharedMotionClock.subscribe(
+      () => {
+        unsubscribe()
+        if (gesture.frameCancel === unsubscribe)
+          gesture.frameCancel = null
+        flushPending(gesture)
+      },
+      VisualFramePhase.Pointer,
+    )
     gesture.frameCancel = unsubscribe
   }
 

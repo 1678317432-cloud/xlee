@@ -13,7 +13,10 @@ import type { WaveFlowTuning } from "../EnergyWave/WaveTypes"
 import {
   motionTokens,
 } from "../Motion/MotionTokens"
-import { sharedMotionClock } from "../Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../Motion/MotionClock"
 import { VisualEnvelope } from "../Motion/VisualEnvelope"
 import {
   createOrbRenderer,
@@ -290,7 +293,10 @@ export function SignatureScene({
       if (unsubscribeFrame || !shouldAnimate()) return
       lastFrameTime = sharedMotionClock.now()
       canvas.dataset.animating = "true"
-      unsubscribeFrame = sharedMotionClock.subscribe(renderFrame)
+      unsubscribeFrame = sharedMotionClock.subscribe(
+        renderFrame,
+        VisualFramePhase.Render,
+      )
     }
 
     runtimeRef.current = { wake }

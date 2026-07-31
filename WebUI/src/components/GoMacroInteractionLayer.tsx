@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { getHostViewportState } from "../layout/HostViewportState"
-import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../visual-engine/Motion/MotionClock"
 
 const DRAG_RANGE_LOGICAL_PX = 420
 const DRAG_THRESHOLD_LOGICAL_PX = 3
@@ -82,9 +85,10 @@ export function GoMacroInteractionLayer({
     pendingValueRef.current = clampedValue
     if (cancelValueFrameRef.current !== null) return
 
-    cancelValueFrameRef.current = sharedMotionClock.subscribe(() => {
-      flushScheduledValue()
-    })
+    cancelValueFrameRef.current = sharedMotionClock.subscribe(
+      () => flushScheduledValue(),
+      VisualFramePhase.Pointer,
+    )
   }
 
   function endGesture() {

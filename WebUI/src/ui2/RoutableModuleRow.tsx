@@ -3,7 +3,10 @@ import type { LocaleDictionary } from "../i18n"
 import type { LanguageName } from "../types"
 import { superVoxNativeBridge } from "../bridge/superVoxNativeBridge"
 import { getHostViewportState } from "../layout/HostViewportState"
-import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../visual-engine/Motion/MotionClock"
 import {
   useUI2Parameter,
   useUI2ParameterContext,
@@ -267,7 +270,7 @@ export function RoutableModuleRow({
         if (candidate.frameCancel === unsubscribe)
           candidate.frameCancel = null
         processLatestPointer()
-      })
+      }, VisualFramePhase.Pointer)
       candidate.frameCancel = unsubscribe
     }
 

@@ -28,7 +28,10 @@ import {
 } from "../visual-engine/Controls/GlowKnob"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
 import { getHostViewportState } from "../layout/HostViewportState"
-import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../visual-engine/Motion/MotionClock"
 
 type FooterConsoleProps = {
   state: Stage1State
@@ -243,7 +246,10 @@ function MiniDbfsBadge({ value, label }: { value: number; label: string }) {
       }
     }
 
-    frameRef.current = sharedMotionClock.subscribe(updateDisplay)
+    frameRef.current = sharedMotionClock.subscribe(
+      updateDisplay,
+      VisualFramePhase.Css,
+    )
   }, [value])
 
   useEffect(() => {
@@ -392,7 +398,10 @@ function SpaceKnob({
 
     if (Math.abs(valueRef.current - displayValueRef.current) > 0.0005
         && displayFrameRef.current === null) {
-      displayFrameRef.current = sharedMotionClock.subscribe(settleDisplayValue)
+      displayFrameRef.current = sharedMotionClock.subscribe(
+        settleDisplayValue,
+        VisualFramePhase.Css,
+      )
     }
 
     return () => {

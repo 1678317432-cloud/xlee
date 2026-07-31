@@ -5,7 +5,6 @@
 #include "SuperVoxWebUIData.h"
 
 #include <array>
-#include <bit>
 #include <cmath>
 #include <unordered_map>
 
@@ -139,11 +138,6 @@ bool isUi2CompoundOnlyParameter(const juce::String& parameterId)
 bool hasDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
 {
     return masks[0] != 0 || masks[1] != 0;
-}
-
-int countDirtyParameters(const std::array<std::uint64_t, 2>& masks) noexcept
-{
-    return static_cast<int>(std::popcount(masks[0]) + std::popcount(masks[1]));
 }
 
 void appendRuntimeDiagnostic(const juce::String& message)
@@ -1248,8 +1242,7 @@ void SuperVoxEditorCore::timerCallback()
         parameterDirtyMasks[1].exchange(0, std::memory_order_acq_rel),
     };
     const auto fullSnapshot = forceStateSync
-        || fullSnapshotRequested.exchange(false, std::memory_order_acq_rel)
-        || countDirtyParameters(dirtyMasks) >= 12;
+        || fullSnapshotRequested.exchange(false, std::memory_order_acq_rel);
 
     if (fullSnapshot)
         sendUiState();

@@ -30,7 +30,11 @@ import {
   type WaveFlowVariant,
 } from "./visual-engine/EnergyWave/WaveTypes"
 import { BorderBeam } from "./visual-engine/BorderBeam/BorderBeam"
-import { useReducedMotionPreference } from "./visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  useReducedMotionPreference,
+  VisualFramePhase,
+} from "./visual-engine/Motion/MotionClock"
 import { ThemeProvider } from "./visual-engine/Theme/ThemeProvider"
 import { TopControlStrip } from "./components/TopControlStrip"
 import {
@@ -47,7 +51,6 @@ import {
   UI2ParameterStore,
   type UI2ParameterDeltaBatch,
 } from "./ui2/UI2ParameterStore"
-import { sharedMotionClock } from "./visual-engine/Motion/MotionClock"
 import {
   getHostViewportState,
   installHostViewportState,
@@ -173,11 +176,14 @@ function NativeEditorResizeHandle() {
   const schedule = (gesture: EditorResizeGesture) => {
     if (gesture.frameCancel) return
     let unsubscribe: () => void = () => undefined
-    unsubscribe = sharedMotionClock.subscribe(() => {
-      unsubscribe()
-      if (gesture.frameCancel === unsubscribe) gesture.frameCancel = null
-      pump(gesture)
-    })
+    unsubscribe = sharedMotionClock.subscribe(
+      () => {
+        unsubscribe()
+        if (gesture.frameCancel === unsubscribe) gesture.frameCancel = null
+        pump(gesture)
+      },
+      VisualFramePhase.Pointer,
+    )
     gesture.frameCancel = unsubscribe
   }
 
@@ -297,7 +303,7 @@ function DevelopmentRuntimeReadout({
       }
       frames = 0
       previousReport = now
-    })
+    }, VisualFramePhase.Css)
   }, [parameterStore])
 
   const snapshot = parameterStore.getSnapshot()
@@ -857,7 +863,7 @@ export function App() {
         return
       }
       timeoutId = window.setTimeout(prepare, 80)
-    })
+    }, VisualFramePhase.Css)
 
     return () => {
       cancelled = true
@@ -987,7 +993,7 @@ export function App() {
           if (superVoxNativeBridge.isAvailable)
             superVoxNativeBridge.reportDiagnostic(`host-visual-profile:${signature}`)
         }
-      })
+      }, VisualFramePhase.Css)
     }
 
     const observer = new ResizeObserver(captureProfile)
@@ -1250,7 +1256,7 @@ export function App() {
       if (pendingPageRef.current !== "ui2") return
       pendingPageRef.current = null
       setPage("ui2")
-    })
+    }, VisualFramePhase.Css)
     pageTransitionFrameRef.current = unsubscribe
   }, [])
   const navigateToPage = useCallback((nextPage: AppPage) => {

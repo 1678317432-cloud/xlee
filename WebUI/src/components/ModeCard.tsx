@@ -5,7 +5,10 @@ import type { PointerEvent as ReactPointerEvent } from "react"
 import type { LocaleDictionary } from "../i18n"
 import type { LanguageName, ThemeName } from "../types"
 import { GlassPanel } from "../visual-engine/Glass/GlassPanel"
-import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
+import {
+  sharedMotionClock,
+  VisualFramePhase,
+} from "../visual-engine/Motion/MotionClock"
 
 export function ModeCard({
   theme,
@@ -44,7 +47,7 @@ export function ModeCard({
         pending.element.style.setProperty("--spot-y", `${pending.y - bounds.top}px`)
       }
       frameRef.current = null
-    })
+    }, VisualFramePhase.Css)
     frameRef.current = unsubscribe
   }
 
