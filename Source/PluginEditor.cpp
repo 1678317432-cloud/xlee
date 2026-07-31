@@ -29,14 +29,11 @@ namespace
 {
 constexpr int editorWidth = 1180;
 constexpr int editorHeight = 664;
-constexpr int editorMinimumWidth = 960;
-constexpr int editorMinimumHeight = 540;
+constexpr int editorMinimumWidth = 860;
+constexpr int editorMinimumHeight = 484;
 constexpr int editorMaximumWidth = 1920;
 constexpr int editorMaximumHeight = 1080;
-constexpr double editorAspectRatio = 16.0 / 9.0;
-
-std::atomic<int> lastEditorWidth { editorWidth };
-std::atomic<int> lastEditorHeight { editorHeight };
+constexpr double editorAspectRatio = static_cast<double>(editorWidth) / editorHeight;
 
 const std::array<juce::String, 7> exposedParameterIds {{
     supervox::params::GO_AMOUNT,
@@ -241,8 +238,7 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
                     editorMaximumHeight);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio(editorAspectRatio);
-    setSize(lastEditorWidth.load(std::memory_order_relaxed),
-            lastEditorHeight.load(std::memory_order_relaxed));
+    setSize(editorWidth, editorHeight);
 
     resourceContractValid = verifyResourceContract();
     if (! resourceContractValid)
@@ -303,9 +299,6 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 
 void SuperVoxAudioProcessorEditor::resized()
 {
-    lastEditorWidth.store(getWidth(), std::memory_order_relaxed);
-    lastEditorHeight.store(getHeight(), std::memory_order_relaxed);
-
     if (webView)
     {
         const auto bounds = getLocalBounds();
