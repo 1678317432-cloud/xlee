@@ -41,6 +41,16 @@ void dispatchMessages()
     if (auto* manager = juce::MessageManager::getInstanceWithoutCreating())
         manager->runDispatchLoopUntil(1);
 }
+
+bool hasNativeResizeHandle(const juce::Component& component)
+{
+    for (int i = 0; i < component.getNumChildComponents(); ++i)
+        if (dynamic_cast<const juce::ResizableCornerComponent*>(
+                component.getChildComponent(i)) != nullptr)
+            return true;
+
+    return false;
+}
 }
 
 int main()
@@ -51,10 +61,29 @@ int main()
 
     auto& apvts = processor.getApvts();
     bool pass = true;
+    bool editorDefaultSizePass = false;
+    bool nativeResizeHandlePass = false;
+    bool resizeLimitsPass = false;
 
     {
         auto warmEditor = std::unique_ptr<juce::AudioProcessorEditor>(processor.createEditor());
         pass = pass && warmEditor != nullptr;
+        if (warmEditor != nullptr)
+        {
+            const auto* constrainer = warmEditor->getConstrainer();
+            editorDefaultSizePass = warmEditor->getWidth() == 1180
+                && warmEditor->getHeight() == 664;
+            nativeResizeHandlePass = warmEditor->isResizable()
+                && hasNativeResizeHandle(*warmEditor);
+            resizeLimitsPass = constrainer != nullptr
+                && constrainer->getMinimumWidth() == 860
+                && constrainer->getMinimumHeight() == 484
+                && constrainer->getMaximumWidth() == 1920
+                && constrainer->getMaximumHeight() == 1080;
+            pass = pass && editorDefaultSizePass
+                && nativeResizeHandlePass
+                && resizeLimitsPass;
+        }
         dispatchMessages();
     }
     dispatchMessages();
@@ -112,6 +141,9 @@ int main()
     processor.releaseResources();
 
     std::cout << "editor_create_destroy_500_pass=" << (pass ? 1 : 0) << '\n'
+              << "editor_default_size_pass=" << (editorDefaultSizePass ? 1 : 0) << '\n'
+              << "native_resize_handle_pass=" << (nativeResizeHandlePass ? 1 : 0) << '\n'
+              << "resize_limits_pass=" << (resizeLimitsPass ? 1 : 0) << '\n'
               << "parameter_switch_500_pass=" << (pass ? 1 : 0) << '\n'
               << "resize_matrix_pass=" << (pass ? 1 : 0) << '\n'
               << "memory_after_warmup_bytes=" << memoryAfterWarmup << '\n'

@@ -51,6 +51,7 @@ private:
     bool verifyResourceContract() const;
     void handleBrowserError(const juce::String& errorInfo);
     void ensureWebViewLoaded();
+    void bringNativeResizeHandleToFront();
 
     juce::var buildUiState() const;
     juce::var buildPresetUiSnapshot() const;

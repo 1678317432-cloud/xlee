@@ -307,6 +307,8 @@ void SuperVoxAudioProcessorEditor::resized()
                                : bounds.translated(bounds.getWidth(), 0));
         webView->toBack();
     }
+
+    bringNativeResizeHandleToFront();
 }
 
 void SuperVoxAudioProcessorEditor::visibilityChanged()
@@ -352,10 +354,20 @@ void SuperVoxAudioProcessorEditor::ensureWebViewLoaded()
     webViewLoaded = true;
     addAndMakeVisible(*webView);
     webView->toBack();
+    bringNativeResizeHandleToFront();
     const auto bounds = getLocalBounds();
     webView->setBounds(bounds.translated(bounds.getWidth(), 0));
     webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
     startTimerHz(30);
+}
+
+void SuperVoxAudioProcessorEditor::bringNativeResizeHandleToFront()
+{
+    if (resizableCorner == nullptr)
+        return;
+
+    resizableCorner->setInterceptsMouseClicks(true, true);
+    resizableCorner->toFront(false);
 }
 
 std::unique_ptr<juce::ZipFile> SuperVoxAudioProcessorEditor::createResourceArchive()
@@ -417,6 +429,7 @@ juce::WebBrowserComponent::Options SuperVoxAudioProcessorEditor::createBrowserOp
                                 const auto state = editor.buildUiState();
                                 if (editor.webView != nullptr)
                                     editor.webView->setBounds(editor.getLocalBounds());
+                                editor.bringNativeResizeHandleToFront();
                                 complete(state);
                             }))
         .withNativeFunction("supervoxRuntimeProvenance",
