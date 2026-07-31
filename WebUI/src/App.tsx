@@ -138,6 +138,7 @@ type EditorResizeGesture = {
 function NativeEditorResizeHandle() {
   const gestureRef = useRef<EditorResizeGesture | null>(null)
   const nativeWindowOwnsResize = runtimeHostKind === "standalone"
+    || runtimeHostKind === "obs-superbridge"
   const [resizeAvailable, setResizeAvailable] = useState(
     () => !nativeWindowOwnsResize && superVoxNativeBridge.isEditorResizeAvailable,
   )

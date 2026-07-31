@@ -74,9 +74,10 @@ public:
 
     [[nodiscard]] bool supportsWebInitiatedResize() const noexcept
     {
-        // The Standalone native window is the single size authority. Embedded
-        // plug-in hosts may still need the editor-owned resize affordance.
-        return profile.hostKind != HostKind::standalone;
+        // Standalone and SuperBridge both expose a native top-level window;
+        // keeping that window as the sole authority avoids resize feedback.
+        return profile.hostKind != HostKind::standalone
+            && profile.hostKind != HostKind::obsSuperBridge;
     }
 
     [[nodiscard]] juce::var toInitialisationData() const
