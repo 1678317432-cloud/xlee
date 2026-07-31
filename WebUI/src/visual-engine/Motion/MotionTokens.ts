@@ -1,5 +1,5 @@
 export const motionTokens = {
-  goSmoothingSeconds: 0.18,
+  goSmoothingSeconds: 0.09,
   audioAttackSeconds: 0.075,
   audioReleaseSeconds: 0.36,
   flowAttackSeconds: 0.14,

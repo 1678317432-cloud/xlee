@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { getHostViewportState } from "../layout/HostViewportState"
+import { sharedMotionClock } from "../visual-engine/Motion/MotionClock"
 
-const DRAG_RANGE_RATIO = 220 / 390
-const DRAG_THRESHOLD_PX = 4
+const DRAG_RANGE_LOGICAL_PX = 420
+const DRAG_THRESHOLD_LOGICAL_PX = 3
+const FINE_DRAG_SENSITIVITY = 0.125
+const NORMAL_STEP = 0.005
+const FINE_STEP = 0.001
+const PAGE_STEP = 0.05
 
 type DragState = {
   pointerId: number
@@ -47,6 +53,8 @@ export function GoMacroInteractionLayer({
   const onValueChangeRef = useRef(onValueChange)
   const gestureActiveRef = useRef(false)
   const wheelGestureTimerRef = useRef<number | null>(null)
+  const pendingValueRef = useRef<number | null>(null)
+  const cancelValueFrameRef = useRef<(() => void) | null>(null)
   const [pointerCaptured, setPointerCaptured] = useState(false)
   const [dragging, setDragging] = useState(false)
   const ariaValue = Number(formatPercent(value))
@@ -59,8 +67,29 @@ export function GoMacroInteractionLayer({
     onGestureStart?.()
   }
 
+  function flushScheduledValue() {
+    cancelValueFrameRef.current?.()
+    cancelValueFrameRef.current = null
+    const pendingValue = pendingValueRef.current
+    pendingValueRef.current = null
+    if (pendingValue !== null)
+      onValueChangeRef.current(pendingValue)
+  }
+
+  function scheduleValue(nextValue: number) {
+    const clampedValue = clampGoValue(nextValue)
+    valueRef.current = clampedValue
+    pendingValueRef.current = clampedValue
+    if (cancelValueFrameRef.current !== null) return
+
+    cancelValueFrameRef.current = sharedMotionClock.subscribe(() => {
+      flushScheduledValue()
+    })
+  }
+
   function endGesture() {
     if (!gestureActiveRef.current) return
+    flushScheduledValue()
     gestureActiveRef.current = false
     onGestureEnd?.()
   }
@@ -86,10 +115,10 @@ export function GoMacroInteractionLayer({
         Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
       if (delta === 0) return
       beginGesture()
-      const step = event.shiftKey || shiftHeldRef.current ? 0.001 : 0.01
-      onValueChangeRef.current(
-        clampGoValue(valueRef.current - Math.sign(delta) * step),
-      )
+      const step = event.shiftKey || event.altKey || shiftHeldRef.current
+        ? FINE_STEP
+        : NORMAL_STEP
+      scheduleValue(valueRef.current - Math.sign(delta) * step)
       scheduleWheelGestureEnd()
     }
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -114,11 +143,14 @@ export function GoMacroInteractionLayer({
       if (wheelGestureTimerRef.current !== null)
         window.clearTimeout(wheelGestureTimerRef.current)
       endGesture()
+      cancelValueFrameRef.current?.()
+      cancelValueFrameRef.current = null
+      pendingValueRef.current = null
     }
   }, [])
 
   function updateValue(nextValue: number) {
-    onValueChange(clampGoValue(nextValue))
+    scheduleValue(nextValue)
   }
 
   function finishPointer(event: PointerEvent<HTMLDivElement>) {
@@ -141,13 +173,12 @@ export function GoMacroInteractionLayer({
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
-    beginGesture()
-    const bounds = event.currentTarget.getBoundingClientRect()
+    const scale = Math.max(0.0001, getHostViewportState().scale)
     dragRef.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
       lastY: event.clientY,
-      dragRange: Math.max(1, bounds.height * DRAG_RANGE_RATIO),
+      dragRange: DRAG_RANGE_LOGICAL_PX * scale,
       currentValue: clampGoValue(value),
       dragging: false,
     }
@@ -160,18 +191,20 @@ export function GoMacroInteractionLayer({
     if (!drag || drag.pointerId !== event.pointerId) return
 
     event.preventDefault()
+    const scale = Math.max(0.0001, getHostViewportState().scale)
     const totalMovement = Math.abs(event.clientY - drag.startY)
-    if (!drag.dragging && totalMovement < DRAG_THRESHOLD_PX) return
+    if (!drag.dragging && totalMovement < DRAG_THRESHOLD_LOGICAL_PX * scale) return
 
     if (!drag.dragging) {
       drag.dragging = true
       setDragging(true)
-      const sensitivity = event.shiftKey ? 0.2 : 1
+      beginGesture()
+      const sensitivity = event.shiftKey || event.altKey ? FINE_DRAG_SENSITIVITY : 1
       drag.currentValue = clampGoValue(
         drag.currentValue - ((event.clientY - drag.startY) / drag.dragRange) * sensitivity,
       )
     } else {
-      const sensitivity = event.shiftKey ? 0.2 : 1
+      const sensitivity = event.shiftKey || event.altKey ? FINE_DRAG_SENSITIVITY : 1
       drag.currentValue = clampGoValue(
         drag.currentValue - ((event.clientY - drag.lastY) / drag.dragRange) * sensitivity,
       )
@@ -185,13 +218,15 @@ export function GoMacroInteractionLayer({
       shiftHeldRef.current = true
       return
     }
-    const step = event.shiftKey ? 0.001 : 0.01
+    const step = event.shiftKey || event.altKey ? FINE_STEP : NORMAL_STEP
     let nextValue: number | null = null
 
     if (event.key === "ArrowUp" || event.key === "ArrowRight") nextValue = value + step
     if (event.key === "ArrowDown" || event.key === "ArrowLeft") nextValue = value - step
     if (event.key === "Home") nextValue = 0
     if (event.key === "End") nextValue = 1
+    if (event.key === "PageUp") nextValue = value + PAGE_STEP
+    if (event.key === "PageDown") nextValue = value - PAGE_STEP
     if (nextValue === null) return
 
     event.preventDefault()
@@ -226,7 +261,13 @@ export function GoMacroInteractionLayer({
       onKeyDown={handleKeyDown}
       onKeyUp={(event) => {
         if (event.key === "Shift") shiftHeldRef.current = false
-        if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End")
+        if (
+          event.key.startsWith("Arrow")
+          || event.key === "Home"
+          || event.key === "End"
+          || event.key === "PageUp"
+          || event.key === "PageDown"
+        )
           endGesture()
       }}
       onDoubleClick={(event) => {
