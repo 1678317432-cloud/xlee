@@ -104,10 +104,15 @@ public:
 private:
     static HostKind detectHostKind()
     {
-        // The shared-code target defines every enabled format macro, so format
-        // macros cannot identify the wrapper that is actually running.
-        if (juce::JUCEApplicationBase::isStandaloneApp())
+        // The shared-code target defines every enabled format macro. Query the
+        // wrapper and JUCE's host detector instead of compile-time format flags.
+        if (juce::PluginHostType::getPluginLoadedAs()
+                == juce::AudioProcessor::wrapperType_Standalone
+            || juce::JUCEApplicationBase::isStandaloneApp())
             return HostKind::standalone;
+
+        if (juce::PluginHostType {}.isLogic())
+            return HostKind::logicAU;
 
         const auto executable = juce::File::getSpecialLocation(
             juce::File::currentExecutableFile).getFileNameWithoutExtension().toLowerCase();

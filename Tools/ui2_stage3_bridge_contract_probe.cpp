@@ -587,7 +587,11 @@ bool verifySourceContract()
         && editor.find("parameter->convertTo0to1") != std::string::npos
         && editor.find("parameter->convertFrom0to1") != std::string::npos
         && editor.find("parameter->getText") != std::string::npos
-        && editor.find("if (isShowing() && webViewLoaded)")
+        && editor.find("if (! isShowing())")
+            != std::string::npos
+        && editor.find("stopTimer();")
+            != std::string::npos
+        && editor.find("endAllGestures();")
             != std::string::npos
         && editor.find("browserLifetimeState") != std::string::npos
         && editor.find("generation.load(std::memory_order_acquire)")

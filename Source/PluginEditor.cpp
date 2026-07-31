@@ -388,8 +388,16 @@ void SuperVoxEditorCore::resized()
 void SuperVoxEditorCore::visibilityChanged()
 {
     hostRuntimeAdapter.refresh();
-    if (isShowing() && webViewLoaded)
+    if (! isShowing())
     {
+        stopTimer();
+        endAllGestures();
+        return;
+    }
+
+    if (webViewLoaded)
+    {
+        startTimerHz(30);
         forceStateSync = true;
         fullSnapshotRequested.store(true, std::memory_order_release);
     }
