@@ -51,6 +51,12 @@ struct OnsetResult
     double eightyTo120msDb = -240.0;
     double secondStageRiseDb = 240.0;
     double maximumBlockGainRiseDb = 0.0;
+    float maximumFastEss = 0.0f;
+    float maximumFastPresence = 0.0f;
+    float maximumNovelty = 0.0f;
+    float maximumPeriodicity = 0.0f;
+    float finalReferenceEss = 0.0f;
+    float finalReferencePresence = 0.0f;
     bool candidateBeforeConfirmed = false;
     bool finite = true;
 };
@@ -74,7 +80,7 @@ double voiceSample(double time, double levelDb)
             + 0.09 * std::sin(2.0 * pi * 2640.0 * time));
 }
 
-OnsetResult runMusicOnset(double sampleRate, int blockSize, bool printTrace)
+OnsetResult runMusicOnset(double sampleRate, int blockSize)
 {
     constexpr auto onsetSeconds = 4.0;
     constexpr auto endSeconds = 4.35;
@@ -127,29 +133,137 @@ OnsetResult runMusicOnset(double sampleRate, int blockSize, bool printTrace)
         ai.process(block, false, supervox::ai::CleanupProfile::natural);
         const auto blockStart = static_cast<double>(position) / sampleRate;
         const auto elapsedMs = (blockStart - onsetSeconds) * 1000.0;
-        if (elapsedMs >= 0.0 && elapsedMs <= 200.0 && printTrace)
+        if (elapsedMs >= 0.0 && elapsedMs <= 40.0)
         {
-            std::cout << "trace_ms=" << elapsedMs
-                      << " input_db=" << gainToDb(ai.getMusicInputRmsDebug())
-                      << " speech_p=" << ai.getMusicSpeechProbabilityDebug()
-                      << " candidate=" << ai.getMusicVoiceCandidateDebug()
-                      << " candidate_progress=" << ai.getMusicVoiceCandidateProgressDebug()
-                      << " confirmed=" << ai.getMusicVoiceConfirmedDebug()
-                      << " noise_db=" << gainToDb(ai.getMusicDecisionNoiseFloorRmsDebug())
-                      << " periodicity=" << ai.getMusicPitchPeriodicityDebug()
-                      << " novelty=" << ai.getMusicSpectralNoveltyDebug()
-                      << " ess=" << ai.getMusicBlockEssRatioDebug()
-                      << " presence=" << ai.getMusicBlockPresenceRatioDebug()
-                      << " fast_ess=" << ai.getMusicOnsetEssRatioDebug()
-                      << " fast_presence=" << ai.getMusicOnsetPresenceRatioDebug()
-                      << " ref_ess=" << ai.getMusicStationaryEssReferenceDebug()
-                      << " ref_presence=" << ai.getMusicStationaryPresenceReferenceDebug()
-                      << " dev_ess=" << ai.getMusicStationaryEssDeviationDebug()
-                      << " dev_presence=" << ai.getMusicStationaryPresenceDeviationDebug()
-                      << " target_db=" << gainToDb(ai.getMusicCleanupTargetDebug())
-                      << " actual_db=" << gainToDb(ai.getCleanupGainDebug())
-                      << " output_db=" << gainToDb(ai.getMusicOutputRmsDebug())
-                      << '\n';
+            result.maximumFastEss = std::max(
+                result.maximumFastEss,
+                ai.getMusicOnsetEssRatioDebug());
+            result.maximumFastPresence = std::max(
+                result.maximumFastPresence,
+                ai.getMusicOnsetPresenceRatioDebug());
+            result.maximumNovelty = std::max(
+                result.maximumNovelty,
+                ai.getMusicSpectralNoveltyDebug());
+            result.maximumPeriodicity = std::max(
+                result.maximumPeriodicity,
+                ai.getMusicPitchPeriodicityDebug());
+            result.finalReferenceEss = ai.getMusicStationaryEssReferenceDebug();
+            result.finalReferencePresence
+                = ai.getMusicStationaryPresenceReferenceDebug();
+        }
+        if (elapsedMs >= 0.0 && elapsedMs <= 200.0)
+        {
+            result.candidateBeforeConfirmed = result.candidateBeforeConfirmed
+                || (ai.getMusicVoiceCandidateDebug() && ! ai.getMusicVoiceConfirmedDebug());
+            const auto gainDb = gainToDb(ai.getCleanupGainDebug());
+            if (previousGainDb > -200.0)
+                result.maximumBlockGainRiseDb = std::max(
+                    result.maximumBlockGainRiseDb,
+                    std::max(0.0, gainDb - previousGainDb));
+            previousGainDb = gainDb;
+        }
+
+        for (int sample = 0; sample < count; ++sample)
+        {
+            const auto time = static_cast<double>(position + sample) / sampleRate;
+            const auto elapsed = time - onsetSeconds;
+            if (elapsed < 0.0)
+                continue;
+            const auto in = input[static_cast<std::size_t>(sample)];
+            const auto out = static_cast<double>(block.getSample(0, sample));
+            result.finite = result.finite && std::isfinite(out);
+            if (elapsed < 0.005)
+                first5.add(in, out);
+            if (elapsed < 0.020)
+                first20.add(in, out);
+            if (elapsed >= 0.005 && elapsed < 0.040)
+                fiveTo40.add(in, out);
+            if (elapsed >= 0.080 && elapsed < 0.120)
+                eightyTo120.add(in, out);
+        }
+    }
+
+    result.first5msDb = first5.deltaDb();
+    result.first20msDb = first20.deltaDb();
+    result.fiveTo40msDb = fiveTo40.deltaDb();
+    result.eightyTo120msDb = eightyTo120.deltaDb();
+    result.secondStageRiseDb = result.eightyTo120msDb - result.fiveTo40msDb;
+    return result;
+}
+
+OnsetResult runAbruptUnvoicedMusicOnset(double sampleRate, int blockSize)
+{
+    constexpr auto onsetSeconds = 4.0;
+    constexpr auto unvoicedSeconds = 0.024;
+    constexpr auto endSeconds = 4.35;
+    const auto totalSamples = static_cast<int>(sampleRate * endSeconds);
+    supervox::ai::AiFrontend ai;
+    ai.prepare(sampleRate, blockSize, 2);
+
+    juce::AudioBuffer<float> block(2, blockSize);
+    std::vector<double> input(static_cast<std::size_t>(blockSize), 0.0);
+    Energy first5;
+    Energy first20;
+    Energy fiveTo40;
+    Energy eightyTo120;
+    OnsetResult result;
+    auto previousGainDb = -240.0;
+
+    for (int position = 0; position < totalSamples; position += blockSize)
+    {
+        const auto count = std::min(blockSize, totalSamples - position);
+        block.clear();
+        for (int sample = 0; sample < count; ++sample)
+        {
+            const auto time = static_cast<double>(position + sample) / sampleRate;
+            auto value = fanSample(time, -47.0);
+            const auto elapsed = time - onsetSeconds;
+            if (elapsed >= 0.0 && elapsed < unvoicedSeconds)
+            {
+                const auto envelope = std::sin(
+                    pi * std::min(1.0, elapsed / 0.006));
+                value += dbToGain(-40.0) * envelope
+                    * (0.36 * std::sin(2.0 * pi * 1681.0 * time + 0.11)
+                        + 0.31 * std::sin(2.0 * pi * 2317.0 * time + 0.27)
+                        + 0.27 * std::sin(2.0 * pi * 3071.0 * time + 0.43)
+                        + 0.23 * std::sin(2.0 * pi * 3899.0 * time + 0.61)
+                        + 0.20 * std::sin(2.0 * pi * 4721.0 * time + 0.79)
+                        + 0.17 * std::sin(2.0 * pi * 5633.0 * time + 0.97)
+                        + 0.14 * std::sin(2.0 * pi * 6911.0 * time + 1.13)
+                        + 0.11 * std::sin(2.0 * pi * 7829.0 * time + 1.31));
+            }
+            if (elapsed >= unvoicedSeconds)
+            {
+                const auto attack = std::min(
+                    1.0,
+                    (elapsed - unvoicedSeconds) / 0.005);
+                value += voiceSample(time, -40.0) * attack;
+            }
+            input[static_cast<std::size_t>(sample)] = value;
+            block.setSample(0, sample, static_cast<float>(value));
+            block.setSample(1, sample, static_cast<float>(value));
+        }
+
+        ai.process(block, false, supervox::ai::CleanupProfile::natural);
+        const auto blockStart = static_cast<double>(position) / sampleRate;
+        const auto elapsedMs = (blockStart - onsetSeconds) * 1000.0;
+        if (elapsedMs >= 0.0 && elapsedMs <= 40.0)
+        {
+            result.maximumFastEss = std::max(
+                result.maximumFastEss,
+                ai.getMusicOnsetEssRatioDebug());
+            result.maximumFastPresence = std::max(
+                result.maximumFastPresence,
+                ai.getMusicOnsetPresenceRatioDebug());
+            result.maximumNovelty = std::max(
+                result.maximumNovelty,
+                ai.getMusicSpectralNoveltyDebug());
+            result.maximumPeriodicity = std::max(
+                result.maximumPeriodicity,
+                ai.getMusicPitchPeriodicityDebug());
+            result.finalReferenceEss = ai.getMusicStationaryEssReferenceDebug();
+            result.finalReferencePresence
+                = ai.getMusicStationaryPresenceReferenceDebug();
         }
         if (elapsedMs >= 0.0 && elapsedMs <= 200.0)
         {
@@ -427,19 +541,17 @@ int main(int argc, char** argv)
     const auto longRun = argc > 1
         && std::string_view(argv[1]) == "--long";
     const auto noiseDurationSeconds = longRun ? 600.0 : 20.0;
-    const std::array<double, 3> sampleRates { 44100.0, 48000.0, 96000.0 };
-    const std::array<int, 5> blockSizes { 32, 64, 128, 256, 512 };
+    const std::array<double, 4> sampleRates {
+        44100.0, 48000.0, 88200.0, 96000.0
+    };
+    const std::array<int, 6> blockSizes { 16, 32, 64, 128, 256, 512 };
     auto pass = true;
 
     for (const auto sampleRate : sampleRates)
     {
         for (const auto blockSize : blockSizes)
         {
-            const auto onset = runMusicOnset(
-                sampleRate,
-                blockSize,
-                (sampleRate == 48000.0 || sampleRate == 96000.0)
-                    && (blockSize == 128 || blockSize == 512));
+            const auto onset = runMusicOnset(sampleRate, blockSize);
             const auto onsetPass = onset.finite
                 && onset.first20msDb > -1.65
                 && onset.secondStageRiseDb < 0.5
@@ -457,6 +569,30 @@ int main(int argc, char** argv)
                       << " pass=" << onsetPass << '\n';
         }
     }
+
+    const auto abruptOnset = runAbruptUnvoicedMusicOnset(48000.0, 128);
+    const auto abruptOnsetPass = abruptOnset.finite
+        && abruptOnset.first5msDb > -4.0
+        && abruptOnset.first20msDb > -3.0
+        && abruptOnset.secondStageRiseDb < 1.0
+        && abruptOnset.maximumBlockGainRiseDb < 0.45;
+    pass = pass && abruptOnsetPass;
+    std::cout << "abrupt_unvoiced_onset"
+              << " first5_db=" << abruptOnset.first5msDb
+              << " first20_db=" << abruptOnset.first20msDb
+              << " five_to_40_db=" << abruptOnset.fiveTo40msDb
+              << " eighty_to_120_db=" << abruptOnset.eightyTo120msDb
+              << " second_stage_rise_db=" << abruptOnset.secondStageRiseDb
+              << " max_block_rise_db=" << abruptOnset.maximumBlockGainRiseDb
+              << " max_fast_ess=" << abruptOnset.maximumFastEss
+              << " max_fast_presence=" << abruptOnset.maximumFastPresence
+              << " max_novelty=" << abruptOnset.maximumNovelty
+              << " max_periodicity=" << abruptOnset.maximumPeriodicity
+              << " ref_ess=" << abruptOnset.finalReferenceEss
+              << " ref_presence=" << abruptOnset.finalReferencePresence
+              << " candidate_before_confirmed="
+              << abruptOnset.candidateBeforeConfirmed
+              << " pass=" << abruptOnsetPass << '\n';
 
     for (const auto levelDb : { -42.0, -40.0, -38.0, -36.0 })
     {
@@ -509,6 +645,25 @@ int main(int argc, char** argv)
                   << " novelty=" << noise.novelty
                   << " pass=" << noisePass << '\n';
     }
+
+    const auto sixtySecondFan = runLowLevelNoise(
+        48000.0,
+        128,
+        -40.0,
+        60.0,
+        NoiseKind::fan);
+    const auto sixtySecondFanPass = sixtySecondFan.finite
+        && sixtySecondFan.confirmedBlocks == 0
+        && sixtySecondFan.longHoldBlocks == 0
+        && sixtySecondFan.outputDeltaDb < -6.0
+        && sixtySecondFan.outputDeltaDb <= 0.2;
+    pass = pass && sixtySecondFanPass;
+    std::cout << "long_fan duration_seconds=60"
+              << " candidate_blocks=" << sixtySecondFan.candidateBlocks
+              << " confirmed_blocks=" << sixtySecondFan.confirmedBlocks
+              << " long_hold_blocks=" << sixtySecondFan.longHoldBlocks
+              << " output_delta_db=" << sixtySecondFan.outputDeltaDb
+              << " pass=" << sixtySecondFanPass << '\n';
 
     for (const auto voiceLevelDb : { -42.0, -40.0, -38.0, -36.0 })
     {

@@ -927,6 +927,17 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
                 || (fastOnsetEssRatio > 0.18f
                     && fastOnsetPresenceRatio > 0.12f
                     && musicSpectralNovelty > 0.08f));
+        // Breathy H/S/F onsets are broadband but differ from the learned fan
+        // profile in both the presence and sibilance bands.
+        const auto broadbandBreathyVoicePreview
+            = profile == CleanupProfile::natural
+            && inputRms > decisionNoiseFloorRms * 1.02f
+            && inputRms < 0.060f
+            && (musicBroadbandOnsetHoldSamples > 0
+                || musicSpectralNovelty > 0.05f
+                || levelRiseDb > 0.15f)
+            && fastOnsetPresenceRatio > 0.140f
+            && fastOnsetEssRatio > 0.080f;
         const auto tonalVoicePreview = profile == CleanupProfile::natural
             && inputRms > decisionNoiseFloorRms * 1.08f
             && fastInputRms > sustainedInputRms * 1.10f
@@ -946,7 +957,8 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             || tonalVoicePreview
             || unvoicedVoicePreview
             || sustainedTonalVoice
-            || fastProfileVoiceOnset;
+            || fastProfileVoiceOnset
+            || broadbandBreathyVoicePreview;
         const auto lowLevelTransition = profile == CleanupProfile::natural
             && inputRms < juce::Decibels::decibelsToGain(-36.0f);
         const auto retainedVoiceState = musicVoiceContextSamples > 0
@@ -967,6 +979,7 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             || musicFastBreathPreviewBlock
             || stationaryProfileDeparture
             || fastProfileVoiceOnset
+            || broadbandBreathyVoicePreview
             || (sustainedTonalVoice
                 && (! stationaryProfileAvailable
                     || fastStationaryProfileDeparture)
@@ -986,7 +999,8 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
                 >= static_cast<int>(sampleRate * 0.30);
         const auto stableLowLevelVoiceOverride = musicFastBreathPreviewBlock
             || stationaryProfileDeparture
-            || fastProfileVoiceOnset;
+            || fastProfileVoiceOnset
+            || broadbandBreathyVoicePreview;
         const auto lowLevelNonSpeechVeto = lowLevelTransition
             && ! retainedVoiceState
             && (stableLowLevelNonSpeech
@@ -1021,7 +1035,8 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
                 || unvoicedVoicePreview
                 || sustainedTonalVoice
                 || stationaryProfileDeparture
-                || fastProfileVoiceOnset);
+                || fastProfileVoiceOnset
+                || broadbandBreathyVoicePreview);
         if (candidateEvidence)
             musicVoiceCandidateSamples = juce::jmin(
                 static_cast<int>(sampleRate * 0.160),
@@ -1046,10 +1061,22 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             1.0f,
             static_cast<float>(musicVoiceCandidateSamples)
                 / juce::jmax(1.0f, static_cast<float>(sampleRate) * 0.120f));
+        const auto provisionalBreathyOnset
+            = broadbandBreathyVoicePreview
+            && candidateEvidence
+            && ! lowLevelNonSpeechVeto
+            && musicVoiceCandidateSamples
+                >= static_cast<int>(sampleRate * 0.012);
+        // Pre-open after a short causal confirmation window; stable noise never
+        // reaches this state, while the first consonant no longer waits 120 ms.
+        if (provisionalBreathyOnset)
+            musicVoiceOnsetSamples = juce::jmax(
+                musicVoiceOnsetSamples,
+                static_cast<int>(sampleRate * 0.180));
         const auto voicedRecoveryDuringBroadbandHold = usesVoiceNoiseShapeDecision
             && musicBroadbandOnsetHoldSamples > 0
             && inputRms > decisionNoiseFloorRms * 1.08f
-            && voiceCandidateConfirmed;
+            && (voiceCandidateConfirmed || provisionalBreathyOnset);
         if (voicedRecoveryDuringBroadbandHold)
         {
             musicBroadbandOnsetHoldSamples = 0;
@@ -1866,9 +1893,15 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
             auto midGainZ = musicSpectralMidGainZ[static_cast<std::size_t>(channel)];
             auto highGainZ = musicSpectralHighGainZ[static_cast<std::size_t>(channel)];
             const auto spectralGainReduceCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * settings.spectralReduceSeconds));
+            // Keep candidate recovery continuous instead of switching from the
+            // 205 ms noise path directly to the 12 ms confirmed-voice path.
+            const auto previewRestoreSeconds = 0.060f
+                - juce::jlimit(0.0f, 1.0f, musicOnsetConfidence) * 0.040f;
             const auto spectralRestoreSeconds = musicVoiceOnsetSamples > 0
                 ? 0.012f
-                : settings.spectralRestoreSeconds;
+                : (musicVoicePreviewBlock
+                    ? previewRestoreSeconds
+                    : settings.spectralRestoreSeconds);
             const auto spectralGainRestoreCoeff = std::exp(-1.0f / juce::jmax(1.0f, static_cast<float>(sampleRate) * spectralRestoreSeconds));
 
             for (int sample = 0; sample < samples; ++sample)
