@@ -29,7 +29,14 @@ namespace
 {
 constexpr int editorWidth = 1180;
 constexpr int editorHeight = 664;
+constexpr int editorMinimumWidth = 960;
+constexpr int editorMinimumHeight = 540;
+constexpr int editorMaximumWidth = 1920;
+constexpr int editorMaximumHeight = 1080;
 constexpr double editorAspectRatio = 16.0 / 9.0;
+
+std::atomic<int> lastEditorWidth { editorWidth };
+std::atomic<int> lastEditorHeight { editorHeight };
 
 const std::array<juce::String, 7> exposedParameterIds {{
     supervox::params::GO_AMOUNT,
@@ -226,11 +233,16 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
       resourceArchive(createResourceArchive())
 {
     setOpaque(true);
+    setColour(juce::ResizableWindow::backgroundColourId, juce::Colours::black);
     setResizable(true, true);
-    setResizeLimits(860, 484, 1920, 1080);
+    setResizeLimits(editorMinimumWidth,
+                    editorMinimumHeight,
+                    editorMaximumWidth,
+                    editorMaximumHeight);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio(editorAspectRatio);
-    setSize(editorWidth, editorHeight);
+    setSize(lastEditorWidth.load(std::memory_order_relaxed),
+            lastEditorHeight.load(std::memory_order_relaxed));
 
     resourceContractValid = verifyResourceContract();
     if (! resourceContractValid)
@@ -291,12 +303,16 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 
 void SuperVoxAudioProcessorEditor::resized()
 {
+    lastEditorWidth.store(getWidth(), std::memory_order_relaxed);
+    lastEditorHeight.store(getHeight(), std::memory_order_relaxed);
+
     if (webView)
     {
         const auto bounds = getLocalBounds();
         webView->setBounds(browserReady
                                ? bounds
                                : bounds.translated(bounds.getWidth(), 0));
+        webView->toBack();
     }
 }
 
@@ -342,6 +358,7 @@ void SuperVoxAudioProcessorEditor::ensureWebViewLoaded()
         });
     webViewLoaded = true;
     addAndMakeVisible(*webView);
+    webView->toBack();
     const auto bounds = getLocalBounds();
     webView->setBounds(bounds.translated(bounds.getWidth(), 0));
     webView->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
