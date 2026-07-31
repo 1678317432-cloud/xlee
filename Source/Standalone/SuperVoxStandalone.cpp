@@ -117,7 +117,7 @@ public:
         if (noAudio)
             channelConfiguration.add({ 0, 0 });
         else if (savedSetupStatus != SavedAudioSetupStatus::valid)
-            channelConfiguration.add({ 0, 2 });
+            channelConfiguration.add({ 0, 0 });
 
         auto holder = std::make_unique<juce::StandalonePluginHolder>(
             noAudio ? nullptr : settings,
@@ -132,6 +132,10 @@ public:
             juce::Colours::black,
             std::move(holder));
         mainWindow->setOpaque(true);
+        // Native window bounds are the only Standalone resize authority. The
+        // JUCE decorator constrainer translates these bounds to the editor in
+        // the same resize call, and the editor immediately updates its WebView.
+        mainWindow->setResizable(true, false);
         mainWindow->setVisible(true);
 
         juce::Logger::writeToLog("SuperVox Standalone audioMode="
@@ -155,7 +159,7 @@ public:
             const auto options = juce::MessageBoxOptions::makeOptionsOk(
                 juce::AlertWindow::InfoIcon,
                 "Super Vox Input Safety",
-                "The saved audio setup was missing or unavailable. Output is active, but audio input remains disabled so Super Vox does not automatically enable the MacBook microphone. Use Options to select your external input device.");
+                "The saved external audio setup was missing or unavailable. Audio remains disabled so Super Vox does not automatically enable MacBook input or output. Use Options to select your external audio device.");
             audioStatusMessage = juce::AlertWindow::showScopedAsync(options, nullptr);
         }
     }

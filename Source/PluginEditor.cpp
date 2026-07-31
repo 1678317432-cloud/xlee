@@ -556,7 +556,9 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                                 const auto result = [&] (bool success)
                                 {
                                     return object({
-                                        { "supported", true },
+                                        { "supported",
+                                          editor.hostRuntimeAdapter
+                                              .supportsWebInitiatedResize() },
                                         { "success", success },
                                         { "width", editor.ownerEditor.getWidth() },
                                         { "height", editor.ownerEditor.getHeight() },
@@ -575,6 +577,13 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
 
                                 const auto* payload = args[0].getDynamicObject();
                                 const auto phase = payload->getProperty("phase").toString();
+                                if (! editor.hostRuntimeAdapter
+                                         .supportsWebInitiatedResize())
+                                {
+                                    complete(result(false));
+                                    return;
+                                }
+
                                 if (phase == "update")
                                 {
                                     const auto requestedWidth = static_cast<int>(

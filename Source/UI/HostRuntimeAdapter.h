@@ -72,6 +72,13 @@ public:
         return "other";
     }
 
+    [[nodiscard]] bool supportsWebInitiatedResize() const noexcept
+    {
+        // The Standalone native window is the single size authority. Embedded
+        // plug-in hosts may still need the editor-owned resize affordance.
+        return profile.hostKind != HostKind::standalone;
+    }
+
     [[nodiscard]] juce::var toInitialisationData() const
     {
         auto* value = new juce::DynamicObject();
@@ -97,9 +104,11 @@ public:
 private:
     static HostKind detectHostKind()
     {
-#if JucePlugin_Build_Standalone
-        return HostKind::standalone;
-#else
+        // The shared-code target defines every enabled format macro, so format
+        // macros cannot identify the wrapper that is actually running.
+        if (juce::JUCEApplicationBase::isStandaloneApp())
+            return HostKind::standalone;
+
         const auto executable = juce::File::getSpecialLocation(
             juce::File::currentExecutableFile).getFileNameWithoutExtension().toLowerCase();
         if (executable.contains("obs"))
@@ -107,7 +116,6 @@ private:
         if (executable.contains("logic") || executable.contains("auhostingservice"))
             return HostKind::logicAU;
         return HostKind::other;
-#endif
     }
 
     juce::AudioProcessorEditor& editor;

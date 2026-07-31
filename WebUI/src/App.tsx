@@ -137,12 +137,13 @@ type EditorResizeGesture = {
 
 function NativeEditorResizeHandle() {
   const gestureRef = useRef<EditorResizeGesture | null>(null)
+  const nativeWindowOwnsResize = runtimeHostKind === "standalone"
   const [resizeAvailable, setResizeAvailable] = useState(
-    () => superVoxNativeBridge.isEditorResizeAvailable,
+    () => !nativeWindowOwnsResize && superVoxNativeBridge.isEditorResizeAvailable,
   )
 
   useEffect(() => {
-    if (resizeAvailable) return
+    if (nativeWindowOwnsResize || resizeAvailable) return
 
     let checks = 0
     const intervalId = window.setInterval(() => {
@@ -156,7 +157,7 @@ function NativeEditorResizeHandle() {
       }
     }, 50)
     return () => window.clearInterval(intervalId)
-  }, [resizeAvailable])
+  }, [nativeWindowOwnsResize, resizeAvailable])
 
   const pump = (gesture: EditorResizeGesture) => {
     if (gesture.inFlight || !gesture.pending || gesture.closing) return
@@ -202,7 +203,7 @@ function NativeEditorResizeHandle() {
     if (gestureRef.current === gesture) gestureRef.current = null
   }
 
-  if (!resizeAvailable) return null
+  if (nativeWindowOwnsResize || !resizeAvailable) return null
 
   return (
     <div
