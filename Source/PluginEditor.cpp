@@ -336,10 +336,10 @@ SuperVoxEditorCore::~SuperVoxEditorCore()
     shuttingDown.store(true, std::memory_order_release);
     browserLifetimeState->active.store(false, std::memory_order_release);
     browserLifetimeState->generation.fetch_add(1, std::memory_order_acq_rel);
+    endAllGestures();
+    stopTimer();
     for (const auto* parameterId : synchronisedParameterIds)
         processorRef.getApvts().removeParameterListener(parameterId, this);
-    stopTimer();
-    endAllGestures();
     browserReady = false;
     webViewLoaded = false;
     if (webView)
