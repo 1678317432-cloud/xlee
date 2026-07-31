@@ -440,6 +440,35 @@ bool verifyFactoryPresets(SuperVoxAudioProcessor& processor)
         && totalCount == 15;
 }
 
+bool verifyAuthorizedStreamerPresetUpdates()
+{
+    const auto& streamerFolder =
+        supervox::core::getFolder(supervox::core::Category::Streamer);
+    const supervox::core::SuperVoxPreset* liveReady = nullptr;
+    const supervox::core::SuperVoxPreset* radioBody = nullptr;
+    for (std::size_t index = 0; index < streamerFolder.presetCount; ++index)
+    {
+        const auto& preset = streamerFolder.presets[index];
+        if (std::string(preset.id) == "streamer_live_ready")
+            liveReady = &preset;
+        else if (std::string(preset.id) == "streamer_radio_body")
+            radioBody = &preset;
+    }
+
+    if (liveReady == nullptr || radioBody == nullptr)
+        return false;
+
+    const auto& live = liveReady->parameters;
+    const auto& radio = radioBody->parameters;
+    return close(live.airFrequencyHz, 10100.0f, 0.001f)
+        && close(radio.compThresholdDb, -21.6999989f, 0.0001f)
+        && close(radio.airFrequencyHz, 10205.0f, 0.001f)
+        && close(radio.airMix, 0.698000014f, 0.000001f)
+        && close(radio.parallelCompAttackMs, 0.5f, 0.000001f)
+        && close(radio.wideAmount, 0.345000029f, 0.000001f)
+        && close(radio.spaceAmount, 0.0120000001f, 0.000001f);
+}
+
 bool verifyStateRestore(SuperVoxAudioProcessor& processor)
 {
     auto& apvts = processor.getApvts();
@@ -545,6 +574,8 @@ bool verifySourceContract()
     const auto schema = readSource("WebUI/src/ui2/UI2ParameterSchema.ts");
     const auto store = readSource("WebUI/src/ui2/UI2ParameterStore.ts");
     const auto gesture = readSource("WebUI/src/ui2/useUI2ParameterGesture.ts");
+    const auto conversion = readSource(
+        "WebUI/src/ui2/UI2ParameterConversion.ts");
     const auto tube = readSource("WebUI/src/ui2/modules/TubeWidthUtilityModule.tsx");
     const auto routing = readSource("WebUI/src/ui2/RoutableModuleRow.tsx");
 
@@ -585,6 +616,18 @@ bool verifySourceContract()
         && gesture.find("setPointerCapture") != std::string::npos
         && gesture.find("sharedMotionClock.subscribe") != std::string::npos
         && gesture.find("requestAnimationFrame") == std::string::npos
+        && gesture.find("normalizedToPlainValue(") != std::string::npos
+        && gesture.find("applyTransientValue(gesture, gesture.normalized)")
+            != std::string::npos
+        && gesture.find("plainValue,") != std::string::npos
+        && gesture.find("await finishRef.current()") != std::string::npos
+        && gesture.find("event.stopPropagation()") != std::string::npos
+        && gesture.find("metadata.defaultNormalizedValue")
+            != std::string::npos
+        && gesture.find("metadata.defaultValue") != std::string::npos
+        && gesture.find("beginUI2Gesture") != std::string::npos
+        && gesture.find("setUI2ParameterNormalized") != std::string::npos
+        && gesture.find("endUI2Gesture") != std::string::npos
         && gesture.find(
             "addEventListener(\"wheel\", handleWheel, { passive: false })")
             != std::string::npos
@@ -592,6 +635,13 @@ bool verifySourceContract()
             != std::string::npos
         && gesture.find("gesture.startNormalized")
             != std::string::npos
+        && conversion.find("export function normalizedToPlainValue")
+            != std::string::npos
+        && conversion.find("export function plainToNormalizedValue")
+            != std::string::npos
+        && conversion.find("metadata.interval") != std::string::npos
+        && conversion.find("metadata.skew") != std::string::npos
+        && conversion.find("choice.normalizedValue") != std::string::npos
         && tube.find("setUI2TubeMode") != std::string::npos
         && routing.find("setUI2RoutingPermutation") != std::string::npos;
 }
@@ -874,6 +924,7 @@ int main(int argc, char** argv)
         contractHashHex == expectedParameterContractFnv1a64;
 
     const auto presetPass = verifyFactoryPresets(processor);
+    const auto authorizedPresetPass = verifyAuthorizedStreamerPresetUpdates();
     const auto stateRestorePass = verifyStateRestore(processor);
     const auto routingPass = verifyRoutingContract();
     const auto tubePass = verifyTubeContract();
@@ -887,6 +938,7 @@ int main(int argc, char** argv)
         && normalisationPass
         && contractHashPass
         && presetPass
+        && authorizedPresetPass
         && stateRestorePass
         && routingPass
         && tubePass
@@ -903,6 +955,8 @@ int main(int argc, char** argv)
               << "ui2_parameter_contract_fnv1a64=" << contractHashHex << '\n'
               << "ui2_parameter_contract_hash_pass=" << contractHashPass << '\n'
               << "ui2_factory_15_preset_pass=" << presetPass << '\n'
+              << "ui2_authorized_streamer_preset_update_pass="
+              << authorizedPresetPass << '\n'
               << "ui2_state_restore_pass=" << stateRestorePass << '\n'
               << "ui2_routing_120_permutations_pass=" << routingPass << '\n'
               << "ui2_tube_pair_pass=" << tubePass << '\n'
