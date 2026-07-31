@@ -152,7 +152,7 @@ button {
 
 .ui-page-layer[data-page-active="false"] {
   opacity: 0;
-  visibility: hidden;
+  visibility: visible;
   pointer-events: none;
 }
 
