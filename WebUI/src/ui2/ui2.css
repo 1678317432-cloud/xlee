@@ -759,6 +759,94 @@
   padding: 4px 8px;
 }
 
+.ui2-delay-tap {
+  width: 112px;
+  height: 30px;
+  flex: 0 0 112px;
+  padding: 3px 7px;
+  display: grid;
+  grid-template-columns: minmax(39px, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.94);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), transparent 46%),
+    rgba(0, 0, 0, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 -8px 15px rgba(0, 0, 0, 0.30),
+    0 0 10px rgba(var(--accent-rgb), 0.045);
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--ease-premium),
+    box-shadow 160ms var(--ease-premium),
+    transform 100ms var(--ease-premium);
+}
+
+.ui2-delay-tap:hover:not(:disabled),
+.ui2-delay-tap:focus-visible {
+  border-color: rgba(var(--accent-rgb), 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -8px 15px rgba(0, 0, 0, 0.30),
+    0 0 13px rgba(var(--accent-rgb), 0.10);
+  outline: none;
+}
+
+.ui2-delay-tap:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  border-color: rgba(var(--accent-rgb), 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 13px rgba(var(--accent-rgb), 0.12),
+    0 0 16px rgba(var(--accent-rgb), 0.14);
+}
+
+.ui2-delay-tap:disabled {
+  cursor: default;
+  opacity: 0.46;
+}
+
+.ui2-delay-tap__bpm {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui2-delay-tap__bpm strong {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 650;
+}
+
+.ui2-delay-tap__bpm small,
+.ui2-delay-tap__source {
+  font-size: 7px;
+  line-height: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.48);
+  text-transform: uppercase;
+}
+
+.ui2-delay-tap__action {
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+  color: rgba(var(--accent-rgb), 0.96);
+}
+
+.ui2-delay-tap__source {
+  max-width: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ui2-delay-grid {
   height: 154px;
   padding: 4px 10px 8px;

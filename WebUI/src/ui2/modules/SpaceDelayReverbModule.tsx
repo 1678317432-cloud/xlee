@@ -4,6 +4,7 @@ import { ModuleCapsule } from "../controls/ModuleCapsule"
 import { ReadOnlyChoice } from "../controls/ReadOnlyChoice"
 import { PremiumGlassKnob } from "../controls/PremiumGlassKnob"
 import { ReadOnlyToggle } from "../controls/ReadOnlyToggle"
+import { DelayTapTempoControl } from "../controls/DelayTapTempoControl"
 
 export function SpaceDelayReverbModule({
   locale,
@@ -40,6 +41,7 @@ export function SpaceDelayReverbModule({
             language={language}
             compact
           />
+          <DelayTapTempoControl locale={locale} />
           <ReadOnlyChoice
             parameterId="DELAY_MODE"
             language={language}

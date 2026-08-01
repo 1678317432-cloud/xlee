@@ -170,6 +170,12 @@
       "delay": "Delay",
       "reverb": "Reverb"
     },
+    "tempo": {
+      "tapAction": "Tap Tempo",
+      "host": "Host",
+      "tap": "Tap",
+      "fallback": "Default"
+    },
     "routing": {
       "editor": "Signal Chain Order",
       "modules": ["EQ", "Comp", "Air", "Smart", "Tape"],

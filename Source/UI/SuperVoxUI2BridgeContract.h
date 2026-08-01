@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -82,5 +83,29 @@ public:
 private:
     std::uint64_t lastSequence = 0;
     bool hasSequence = false;
+};
+
+class TapTempoTracker
+{
+public:
+    std::optional<float> tap(double nowMs) noexcept
+    {
+        std::optional<float> measuredBpm;
+        if (lastTapMs > 0.0)
+        {
+            const auto intervalMs = nowMs - lastTapMs;
+            if (intervalMs > 220.0 && intervalMs < 2000.0)
+            {
+                measuredBpm = static_cast<float>(60000.0 / intervalMs);
+                measuredBpm = std::clamp(*measuredBpm, 30.0f, 300.0f);
+            }
+        }
+
+        lastTapMs = nowMs;
+        return measuredBpm;
+    }
+
+private:
+    double lastTapMs = 0.0;
 };
 } // namespace supervox::ui2

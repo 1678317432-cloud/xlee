@@ -61,11 +61,13 @@ private:
     juce::var buildUi2ParameterSnapshot() const;
     juce::var buildUi2ParameterDeltaBatch(
         const std::array<std::uint64_t, 2>& dirtyMasks);
+    juce::var buildTempoState() const;
     juce::var buildMeterState() const;
     juce::var getPresetList(int modeIndex, const juce::String& selectedPresetId) const;
     juce::String currentPresetId(int modeIndex) const;
     void sendUiState();
     void sendUi2ParameterDeltaBatch(const std::array<std::uint64_t, 2>& dirtyMasks);
+    void sendTempoStateIfChanged(bool force);
     void sendMeters();
     void timerCallback() override;
     void parameterChanged(const juce::String& parameterId, float newValue) override;
@@ -79,6 +81,7 @@ private:
     juce::var endUi2Gesture(const juce::var& payload);
     juce::var setUi2TubeMode(const juce::var& payload);
     juce::var setUi2RoutingPermutation(const juce::var& payload);
+    juce::var performUi2DelayTap(const juce::var& payload);
     bool switchMode(int modeIndex);
     bool selectPreset(const juce::String& presetId);
     juce::var performAction(const juce::String& action, const juce::var& value);
@@ -127,6 +130,12 @@ private:
     std::array<std::atomic<float>, synchronisedParameterCount> parameterValueCache {};
     std::array<std::atomic<std::uint64_t>, 2> parameterDirtyMasks {};
     std::atomic<bool> fullSnapshotRequested { true };
+    supervox::ui2::TapTempoTracker tapTempoTracker;
+    supervox::ui2::GestureSequenceGuard tapTempoSequence;
+    std::uint64_t tempoStateRevision = 0;
+    float publishedTempoBpm = -1.0f;
+    bool publishedHostTempoValid = false;
+    bool tempoStateInitialised = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxEditorCore)
 };

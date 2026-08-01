@@ -53,6 +53,14 @@ export type NativeMeterState = {
   audioPeak: number
 }
 
+export type NativeTempoState = {
+  bpm: number
+  source: "host" | "tap" | "fallback"
+  hostTempoValid: boolean
+  tapEnabled: boolean
+  revision: number
+}
+
 export type NativePresetActionResult = {
   supported: boolean
   success: boolean
@@ -263,6 +271,7 @@ function nativePriority(name: string, params: readonly unknown[]): NativePriorit
   if (
     name === "ui2EndGesture"
     || name === "ui2BeginGesture"
+    || name === "ui2DelayTap"
     || name === "ui2SetRoutingPermutation"
     || name === "ui2SetTubeMode"
     || name === "supervoxEndGesture"
@@ -600,6 +609,11 @@ const ui2DeltaEventChannel = new NativeEventChannel<UI2ParameterDeltaBatch>(
   VisualFramePhase.Bridge,
   mergeUI2DeltaBatch,
 )
+const ui2TempoEventChannel = new NativeEventChannel<NativeTempoState>(
+  "ui2TempoState",
+  VisualFramePhase.Bridge,
+  (previous, next) => next.revision >= previous.revision ? next : previous,
+)
 
 function getLegacyParameterWrite(parameterId: string) {
   let write = legacyParameterWrites.get(parameterId)
@@ -690,6 +704,7 @@ window.addEventListener("pagehide", () => {
   stateEventChannel.clearPending()
   meterEventChannel.clearPending()
   ui2DeltaEventChannel.clearPending()
+  ui2TempoEventChannel.clearPending()
 })
 
 export const superVoxNativeBridge = {
@@ -701,6 +716,8 @@ export const superVoxNativeBridge = {
     return Boolean(
       backend()
       && hasNativeFunction("ui2RequestSnapshot")
+      && hasNativeFunction("ui2RequestTempoState")
+      && hasNativeFunction("ui2DelayTap")
       && hasNativeFunction("ui2BeginGesture")
       && hasNativeFunction("ui2SetParameterNormalized")
       && hasNativeFunction("ui2StepParameter")
@@ -746,6 +763,18 @@ export const superVoxNativeBridge = {
 
   requestUI2Snapshot() {
     return invokeNative<UI2FullSnapshot>("ui2RequestSnapshot")
+  },
+
+  requestUI2TempoState() {
+    return invokeNative<NativeTempoState>("ui2RequestTempoState")
+  },
+
+  delayTap(sequence: number) {
+    return invokeNative<NativeTempoState>("ui2DelayTap", { sequence })
+  },
+
+  subscribeUI2TempoState(listener: (state: NativeTempoState) => void) {
+    return ui2TempoEventChannel.subscribe(listener)
   },
 
   beginUI2Gesture(payload: UI2GesturePayload) {

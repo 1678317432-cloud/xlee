@@ -566,6 +566,129 @@ bool verifyGestureSequence()
         && guard.getLastSequence() == 2;
 }
 
+bool verifyTapTempoAlgorithm()
+{
+    const std::array<std::pair<double, float>, 5> cases {{
+        { 500.0, 120.0f },
+        { 468.75, 128.0f },
+        { 600.0, 100.0f },
+        { 750.0, 80.0f },
+        { 333.333, 180.0f },
+    }};
+
+    auto pass = true;
+    for (const auto& [intervalMs, expectedBpm] : cases)
+    {
+        supervox::ui2::TapTempoTracker tracker;
+        pass = pass && ! tracker.tap(1000.0).has_value();
+        const auto measured = tracker.tap(1000.0 + intervalMs);
+        pass = pass
+            && measured.has_value()
+            && std::abs(*measured - expectedBpm) <= 0.01f;
+    }
+
+    supervox::ui2::TapTempoTracker fastBoundary;
+    pass = pass
+        && ! fastBoundary.tap(1000.0).has_value()
+        && ! fastBoundary.tap(1220.0).has_value();
+    const auto fastRecovery = fastBoundary.tap(1720.0);
+    pass = pass
+        && fastRecovery.has_value()
+        && std::abs(*fastRecovery - 120.0f) <= 0.001f;
+
+    supervox::ui2::TapTempoTracker slowBoundary;
+    pass = pass
+        && ! slowBoundary.tap(1000.0).has_value()
+        && ! slowBoundary.tap(3000.0).has_value();
+    const auto slowRecovery = slowBoundary.tap(3500.0);
+    pass = pass
+        && slowRecovery.has_value()
+        && std::abs(*slowRecovery - 120.0f) <= 0.001f;
+
+    supervox::ui2::GestureSequenceGuard orderedTaps;
+    for (std::uint64_t sequence = 1; sequence <= 200; ++sequence)
+        pass = pass && orderedTaps.accept(sequence);
+    pass = pass
+        && ! orderedTaps.accept(200)
+        && orderedTaps.getLastSequence() == 200;
+    return pass;
+}
+
+class TempoPlayHead final : public juce::AudioPlayHead
+{
+public:
+    explicit TempoPlayHead(double tempo) : bpm(tempo) {}
+
+    juce::Optional<juce::AudioPlayHead::PositionInfo> getPosition() const override
+    {
+        juce::AudioPlayHead::PositionInfo position;
+        position.setBpm(bpm);
+        return position;
+    }
+
+private:
+    double bpm = 120.0;
+};
+
+bool verifyTempoResolverAndStateContract()
+{
+    SuperVoxAudioProcessor processor;
+    processor.prepareToPlay(48000.0, 64);
+    juce::AudioBuffer<float> buffer(2, 64);
+    juce::MidiBuffer midi;
+    buffer.clear();
+
+    const auto leftBefore = plainValue(
+        processor.getApvts(), supervox::params::DELAY_LEFT_MS);
+    const auto rightBefore = plainValue(
+        processor.getApvts(), supervox::params::DELAY_RIGHT_MS);
+    const auto syncBefore = plainValue(
+        processor.getApvts(), supervox::params::DELAY_BPM_SYNC);
+    const auto latencyBefore = processor.getLatencySamples();
+    juce::MemoryBlock stateBefore;
+    processor.getStateInformation(stateBefore);
+
+    processor.setTapTempoBpm(100.0f);
+    auto pass = std::abs(processor.getCurrentTempoBpm() - 100.0f) <= 0.001f
+        && ! processor.hasHostTempo();
+
+    TempoPlayHead hostTempo(128.0);
+    processor.setPlayHead(&hostTempo);
+    processor.processBlock(buffer, midi);
+    pass = pass
+        && processor.hasHostTempo()
+        && std::abs(processor.getCurrentTempoBpm() - 128.0f) <= 0.001f;
+
+    processor.setTapTempoBpm(80.0f);
+    pass = pass
+        && std::abs(processor.getCurrentTempoBpm() - 128.0f) <= 0.001f;
+
+    processor.setPlayHead(nullptr);
+    processor.processBlock(buffer, midi);
+    pass = pass
+        && ! processor.hasHostTempo()
+        && std::abs(processor.getCurrentTempoBpm() - 80.0f) <= 0.001f
+        && close(plainValue(processor.getApvts(), supervox::params::DELAY_LEFT_MS),
+                 leftBefore, 0.00001f)
+        && close(plainValue(processor.getApvts(), supervox::params::DELAY_RIGHT_MS),
+                 rightBefore, 0.00001f)
+        && close(plainValue(processor.getApvts(), supervox::params::DELAY_BPM_SYNC),
+                 syncBefore, 0.00001f)
+        && processor.getLatencySamples() == latencyBefore;
+
+    juce::MemoryBlock stateAfter;
+    processor.getStateInformation(stateAfter);
+    pass = pass && stateBefore == stateAfter;
+
+    SuperVoxAudioProcessor secondInstance;
+    secondInstance.setTapTempoBpm(140.0f);
+    pass = pass
+        && std::abs(processor.getCurrentTempoBpm() - 80.0f) <= 0.001f
+        && std::abs(secondInstance.getCurrentTempoBpm() - 140.0f) <= 0.001f;
+    processor.releaseResources();
+    return pass;
+}
+
 bool verifySourceContract()
 {
     const auto editor = readSource("Source/PluginEditor.cpp");
@@ -578,8 +701,15 @@ bool verifySourceContract()
         "WebUI/src/ui2/UI2ParameterConversion.ts");
     const auto tube = readSource("WebUI/src/ui2/modules/TubeWidthUtilityModule.tsx");
     const auto routing = readSource("WebUI/src/ui2/RoutableModuleRow.tsx");
+    const auto delay = readSource(
+        "WebUI/src/ui2/modules/SpaceDelayReverbModule.tsx");
+    const auto tap = readSource(
+        "WebUI/src/ui2/controls/DelayTapTempoControl.tsx");
 
     return editor.find("\"ui2RequestSnapshot\"") != std::string::npos
+        && editor.find("\"ui2RequestTempoState\"") != std::string::npos
+        && editor.find("\"ui2DelayTap\"") != std::string::npos
+        && editor.find("\"ui2TempoState\"") != std::string::npos
         && editor.find("\"ui2BeginGesture\"") != std::string::npos
         && editor.find("\"ui2SetParameterNormalized\"") != std::string::npos
         && editor.find("\"ui2StepParameter\"") != std::string::npos
@@ -606,6 +736,9 @@ bool verifySourceContract()
             != std::string::npos
         && bridge.find("hasNativeFunction(\"ui2SetRoutingPermutation\")")
             != std::string::npos
+        && bridge.find("hasNativeFunction(\"ui2DelayTap\")")
+            != std::string::npos
+        && bridge.find("ui2TempoEventChannel") != std::string::npos
         && app.find("superVoxNativeBridge.requestUI2Snapshot()")
             == std::string::npos
         && store.find("plainToNormalized") == std::string::npos
@@ -647,7 +780,10 @@ bool verifySourceContract()
         && conversion.find("metadata.skew") != std::string::npos
         && conversion.find("choice.normalizedValue") != std::string::npos
         && tube.find("setUI2TubeMode") != std::string::npos
-        && routing.find("setUI2RoutingPermutation") != std::string::npos;
+        && routing.find("setUI2RoutingPermutation") != std::string::npos
+        && delay.find("DelayTapTempoControl") != std::string::npos
+        && tap.find("data-param-control") != std::string::npos
+        && tap.find("delayTap(nextTapSequence)") != std::string::npos;
 }
 
 bool verifyFrontendPreviewContract(
@@ -933,6 +1069,8 @@ int main(int argc, char** argv)
     const auto routingPass = verifyRoutingContract();
     const auto tubePass = verifyTubeContract();
     const auto gestureSequencePass = verifyGestureSequence();
+    const auto tapTempoAlgorithmPass = verifyTapTempoAlgorithm();
+    const auto tempoResolverPass = verifyTempoResolverAndStateContract();
     const auto sourceContractPass = verifySourceContract();
     const auto frontendPreviewPass = verifyFrontendPreviewContract(apvts);
 
@@ -947,6 +1085,8 @@ int main(int argc, char** argv)
         && routingPass
         && tubePass
         && gestureSequencePass
+        && tapTempoAlgorithmPass
+        && tempoResolverPass
         && sourceContractPass
         && frontendPreviewPass;
 
@@ -965,6 +1105,10 @@ int main(int argc, char** argv)
               << "ui2_routing_120_permutations_pass=" << routingPass << '\n'
               << "ui2_tube_pair_pass=" << tubePass << '\n'
               << "ui2_gesture_sequence_pass=" << gestureSequencePass << '\n'
+              << "ui2_tap_tempo_original_algorithm_pass="
+              << tapTempoAlgorithmPass << '\n'
+              << "ui2_tempo_resolver_state_contract_pass="
+              << tempoResolverPass << '\n'
               << "ui2_source_contract_pass=" << sourceContractPass << '\n'
               << "ui2_frontend_preview_native_default_pass="
               << frontendPreviewPass << '\n'

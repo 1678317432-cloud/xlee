@@ -515,6 +515,7 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                                 NativeCompletion complete)
                             {
                                 editor.browserReady = true;
+                                editor.tapTempoSequence = {};
                                 for (auto& mask : editor.parameterDirtyMasks)
                                     mask.store(0, std::memory_order_release);
                                 editor.fullSnapshotRequested.store(
@@ -731,6 +732,35 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                                     {
                                         ++editor.uiStateRevision;
                                         return editor.buildUi2ParameterSnapshot();
+                                    });
+                            }))
+        .withNativeFunction("ui2RequestTempoState",
+                            guardedNativeFunction(
+                            [] (SuperVoxEditorCore& owner,
+                                const juce::Array<juce::var>&,
+                                NativeCompletion complete)
+                            {
+                                owner.runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [] (SuperVoxEditorCore& editor)
+                                    {
+                                        editor.sendTempoStateIfChanged(false);
+                                        return editor.buildTempoState();
+                                    });
+                            }))
+        .withNativeFunction("ui2DelayTap",
+                            guardedNativeFunction(
+                            [] (SuperVoxEditorCore& owner,
+                                const juce::Array<juce::var>& args,
+                                NativeCompletion complete)
+                            {
+                                const auto payload = args.size() == 1
+                                    ? args[0] : juce::var {};
+                                owner.runUi2NativeOnMessageThread(
+                                    std::move(complete),
+                                    [payload] (SuperVoxEditorCore& editor)
+                                    {
+                                        return editor.performUi2DelayTap(payload);
                                     });
                             }))
         .withNativeFunction("ui2BeginGesture",
@@ -1152,6 +1182,25 @@ juce::var SuperVoxEditorCore::buildUi2ParameterSnapshot() const
     });
 }
 
+juce::var SuperVoxEditorCore::buildTempoState() const
+{
+    const auto rawBpm = processorRef.getCurrentTempoBpm();
+    const auto bpmValid = std::isfinite(rawBpm)
+        && rawBpm >= 30.0f
+        && rawBpm <= 300.0f;
+    const auto hostTempoValid = processorRef.hasHostTempo() && bpmValid;
+    const auto bpm = bpmValid ? rawBpm : 120.0f;
+    const auto source = hostTempoValid ? "host" : (bpmValid ? "tap" : "fallback");
+
+    return object({
+        { "bpm", bpm },
+        { "source", source },
+        { "hostTempoValid", hostTempoValid },
+        { "tapEnabled", true },
+        { "revision", static_cast<juce::int64>(tempoStateRevision) },
+    });
+}
+
 juce::var SuperVoxEditorCore::buildUi2ParameterDeltaBatch(
     const std::array<std::uint64_t, 2>& dirtyMasks)
 {
@@ -1239,6 +1288,32 @@ void SuperVoxEditorCore::sendUi2ParameterDeltaBatch(
         buildUi2ParameterDeltaBatch(dirtyMasks));
 }
 
+void SuperVoxEditorCore::sendTempoStateIfChanged(bool force)
+{
+    const auto rawBpm = processorRef.getCurrentTempoBpm();
+    const auto bpmValid = std::isfinite(rawBpm)
+        && rawBpm >= 30.0f
+        && rawBpm <= 300.0f;
+    const auto bpm = bpmValid ? rawBpm : 120.0f;
+    const auto hostTempoValid = processorRef.hasHostTempo() && bpmValid;
+    const auto changed = ! tempoStateInitialised
+        || std::abs(bpm - publishedTempoBpm) > 0.005f
+        || hostTempoValid != publishedHostTempoValid;
+    if (! force && ! changed)
+        return;
+
+    publishedTempoBpm = bpm;
+    publishedHostTempoValid = hostTempoValid;
+    tempoStateInitialised = true;
+    ++tempoStateRevision;
+
+    if (browserReady
+        && webView
+        && ! shuttingDown.load(std::memory_order_acquire)
+        && resourceErrorCode.isEmpty())
+        webView->emitEventIfBrowserIsVisible("ui2TempoState", buildTempoState());
+}
+
 void SuperVoxEditorCore::sendMeters()
 {
     if (diagnosticFeatureSet == "NO_METERS"
@@ -1268,6 +1343,7 @@ void SuperVoxEditorCore::timerCallback()
 
     forceStateSync = false;
     commandStateDirty = false;
+    sendTempoStateIfChanged(false);
     sendMeters();
 }
 
@@ -1706,6 +1782,30 @@ juce::var SuperVoxEditorCore::setUi2RoutingPermutation(
         { "canUndo", processorRef.canUndoUiCommand() },
         { "canRedo", processorRef.canRedoUiCommand() },
     });
+}
+
+juce::var SuperVoxEditorCore::performUi2DelayTap(const juce::var& payload)
+{
+    const auto* request = payload.getDynamicObject();
+    if (request == nullptr)
+        return buildTempoState();
+
+    const auto sequenceValue = static_cast<double>(
+        request->getProperty("sequence"));
+    if (! std::isfinite(sequenceValue)
+        || sequenceValue <= 0.0
+        || sequenceValue > 9007199254740991.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! tapTempoSequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return buildTempoState();
+
+    if (const auto measuredBpm = tapTempoTracker.tap(
+            juce::Time::getMillisecondCounterHiRes()))
+        processorRef.setTapTempoBpm(*measuredBpm);
+
+    sendTempoStateIfChanged(true);
+    return buildTempoState();
 }
 
 bool SuperVoxEditorCore::switchMode(int modeIndex)

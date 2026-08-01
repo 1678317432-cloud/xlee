@@ -170,6 +170,12 @@
       "delay": "延迟",
       "reverb": "混响"
     },
+    "tempo": {
+      "tapAction": "点击测速",
+      "host": "宿主",
+      "tap": "手动",
+      "fallback": "默认"
+    },
     "routing": {
       "editor": "信号链顺序",
       "modules": ["均衡", "压缩", "空气", "智能", "磁带"],
