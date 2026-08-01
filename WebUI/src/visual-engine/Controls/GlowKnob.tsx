@@ -38,6 +38,20 @@ export function glowKnobGeometry(value: number) {
   }
 }
 
+export function glowKnobVisualAttributes(value: number) {
+  const geometry = glowKnobGeometry(value)
+  const hotspot = polarPoint(geometry.displayAngle, GLOW_KNOB_RING_RADIUS)
+  const progressLength = GLOW_KNOB_ARC_PATH_PERCENT * geometry.normalized
+
+  return {
+    ...geometry,
+    lightPosition: `${(hotspot.x / 1.24)}% ${(hotspot.y / 1.24)}%`,
+    progressDasharray: `${progressLength} ${100 - progressLength}`,
+    indicatorTransform:
+      `rotate(${geometry.displayAngle} ${GLOW_KNOB_CENTER} ${GLOW_KNOB_CENTER})`,
+  }
+}
+
 export function GlowKnobSurface({
   value,
   className = "",
@@ -50,16 +64,12 @@ export function GlowKnobSurface({
     baseAngle,
     displayAngle,
     displayStartAngle,
-  } = glowKnobGeometry(value)
-  const pointerInner =
-    polarPoint(displayAngle, GLOW_KNOB_POINTER_INNER_RADIUS)
-  const pointerOuter =
-    polarPoint(displayAngle, GLOW_KNOB_POINTER_OUTER_RADIUS)
-  const hotspot = polarPoint(displayAngle, GLOW_KNOB_RING_RADIUS)
-  const progressLength = GLOW_KNOB_ARC_PATH_PERCENT * normalized
+    lightPosition,
+    progressDasharray,
+    indicatorTransform,
+  } = glowKnobVisualAttributes(value)
   const style = {
-    "--knob-light-x": `${(hotspot.x / 124) * 100}%`,
-    "--knob-light-y": `${(hotspot.y / 124) * 100}%`,
+    "--knob-light-position": lightPosition,
   } as CSSProperties
 
   return (
@@ -88,22 +98,27 @@ export function GlowKnobSurface({
           cy={GLOW_KNOB_CENTER}
           r={GLOW_KNOB_RING_RADIUS}
           pathLength="100"
-          strokeDasharray={`${progressLength} ${100 - progressLength}`}
+          strokeDasharray={progressDasharray}
           transform={`rotate(${displayStartAngle} ${GLOW_KNOB_CENTER} ${GLOW_KNOB_CENTER})`}
         />
-        <line
-          className="glow-knob-pointer"
-          x1={pointerInner.x}
-          y1={pointerInner.y}
-          x2={pointerOuter.x}
-          y2={pointerOuter.y}
-        />
-        <circle
-          className="glow-knob-hotspot"
-          cx={hotspot.x}
-          cy={hotspot.y}
-          r="3.2"
-        />
+        <g
+          className="glow-knob-indicator"
+          transform={indicatorTransform}
+        >
+          <line
+            className="glow-knob-pointer"
+            x1={GLOW_KNOB_CENTER + GLOW_KNOB_POINTER_INNER_RADIUS}
+            y1={GLOW_KNOB_CENTER}
+            x2={GLOW_KNOB_CENTER + GLOW_KNOB_POINTER_OUTER_RADIUS}
+            y2={GLOW_KNOB_CENTER}
+          />
+          <circle
+            className="glow-knob-hotspot"
+            cx={GLOW_KNOB_CENTER + GLOW_KNOB_RING_RADIUS}
+            cy={GLOW_KNOB_CENTER}
+            r="3.2"
+          />
+        </g>
       </svg>
     </span>
   )

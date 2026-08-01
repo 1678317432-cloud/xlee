@@ -8,6 +8,8 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "PluginProcessor.h"
 #include "UI/HostRuntimeAdapter.h"
@@ -73,12 +75,25 @@ private:
     void parameterChanged(const juce::String& parameterId, float newValue) override;
 
     bool beginGesture(const juce::String& parameterId);
-    bool setParameter(const juce::String& parameterId, float normalisedValue);
-    bool endGesture(const juce::String& parameterId);
+    bool setParameter(
+        const juce::String& parameterId,
+        float normalisedValue,
+        const juce::String& requiredGestureId = {});
+    bool endGesture(
+        const juce::String& parameterId,
+        std::optional<float> finalNormalisedValue = std::nullopt);
+    void handleUi1ParameterGestureStream(const juce::var& payload);
     juce::var beginUi2Gesture(const juce::var& payload);
     juce::var setUi2ParameterNormalised(const juce::var& payload);
+    void handleUi2ParameterGestureStream(const juce::var& payload);
     juce::var stepUi2Parameter(const juce::var& payload);
     juce::var endUi2Gesture(const juce::var& payload);
+    juce::var buildCompletedUi2GestureResult(
+        juce::RangedAudioParameter& parameter) const;
+    void cacheCompletedUi2GestureResult(
+        const juce::String& parameterId,
+        const juce::String& gestureId,
+        const juce::var& result);
     juce::var setUi2TubeMode(const juce::var& payload);
     juce::var setUi2RoutingPermutation(const juce::var& payload);
     juce::var performUi2DelayTap(const juce::var& payload);
@@ -98,6 +113,7 @@ private:
         juce::String gestureId;
         juce::MemoryBlock undoState;
         supervox::ui2::GestureSequenceGuard sequence;
+        supervox::ui2::LatestGestureValueBuffer pendingUi2StreamValue;
         float startPlainValue = 0.0f;
     };
 
@@ -118,6 +134,8 @@ private:
     std::unique_ptr<juce::ZipFile> resourceArchive;
     std::unique_ptr<SuperVoxSinglePageBrowser> webView;
     std::map<juce::String, ActiveGesture> activeGestures;
+    std::map<juce::String, juce::var> completedUi2GestureResults;
+    std::vector<juce::String> completedUi2GestureOrder;
     juce::String diagnosticFeatureSet { "FULL_PRODUCTION" };
     juce::String resourceErrorCode;
     bool resourceContractValid = false;

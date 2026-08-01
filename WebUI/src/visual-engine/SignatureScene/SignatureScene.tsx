@@ -4,6 +4,10 @@ import {
   superVoxNativeBridge,
   type NativeMeterState,
 } from "../../bridge/superVoxNativeBridge"
+import {
+  getHostViewportState,
+  subscribeHostViewportState,
+} from "../../layout/HostViewportState"
 import { diagnosticFeatures } from "../../stability/DiagnosticFeatureSet"
 import {
   createWaveRenderer,
@@ -33,6 +37,11 @@ type SignatureRuntime = {
   wake: () => void
 }
 
+type NumericStateSource = {
+  getSnapshot: () => number
+  subscribe: (listener: (value: number) => void) => () => void
+}
+
 let signatureRendererCreations = 0
 let signatureShaderProgramCreations = 0
 
@@ -41,17 +50,22 @@ export function SignatureScene({
   textureDebugMode,
   interactionAmount,
   goAmount,
+  goAmountSource,
   onVisualEnvelopeChange,
 }: {
   waveFlowTuning: WaveFlowTuning
   textureDebugMode: TextureDebugMode
   interactionAmount: number
   goAmount: number
+  goAmountSource?: NumericStateSource
   onVisualEnvelopeChange?: (audioLevel: number, audioPeak: number) => void
 }) {
   const state = useVisualState()
   const containerRef = useRef<HTMLDivElement>(null)
-  const stateRef = useRef<VisualState>({ ...state, goAmount })
+  const stateRef = useRef<VisualState>({
+    ...state,
+    goAmount: goAmountSource?.getSnapshot() ?? goAmount,
+  })
   const waveFlowTuningRef = useRef(waveFlowTuning)
   const textureDebugModeRef = useRef(textureDebugMode)
   const interactionAmountRef = useRef(interactionAmount)
@@ -61,9 +75,25 @@ export function SignatureScene({
   const [contextGeneration, setContextGeneration] = useState(0)
 
   useEffect(() => {
-    stateRef.current = { ...state, goAmount }
+    stateRef.current = {
+      ...state,
+      goAmount: goAmountSource?.getSnapshot() ?? goAmount,
+    }
     runtimeRef.current?.wake()
-  }, [goAmount, state])
+  }, [goAmount, goAmountSource, state])
+
+  useEffect(() => {
+    if (!goAmountSource) return
+    const syncGoAmount = (value: number) => {
+      stateRef.current = {
+        ...stateRef.current,
+        goAmount: clampVisualValue(value),
+      }
+      runtimeRef.current?.wake()
+    }
+    syncGoAmount(goAmountSource.getSnapshot())
+    return goAmountSource.subscribe(syncGoAmount)
+  }, [goAmountSource])
 
   useEffect(() => {
     waveFlowTuningRef.current = waveFlowTuning
@@ -185,18 +215,29 @@ export function SignatureScene({
       const width = Math.max(1, host.clientWidth)
       const height = Math.max(1, host.clientHeight)
       const requestedDpr = Math.min(window.devicePixelRatio || 1, 2)
-      const longestSide = Math.max(width, height) * requestedDpr
+      const viewportScale = Math.max(0.0001, getHostViewportState().scale)
+      // The entire 1920x1080 design canvas is scaled by its host. Matching the
+      // backing store to the final device pixels avoids rendering the WebGL
+      // scene at design-DPR and then downsampling it a second time.
+      const effectiveDpr = Math.max(0.5, requestedDpr * viewportScale)
+      const longestSide = Math.max(width, height) * effectiveDpr
       const dpr =
         longestSide > 3840
-          ? (requestedDpr * 3840) / longestSide
-          : requestedDpr
+          ? (effectiveDpr * 3840) / longestSide
+          : effectiveDpr
+      const targetBackingWidth = Math.max(1, Math.floor(width * dpr))
+      const targetBackingHeight = Math.max(1, Math.floor(height * dpr))
+      const backingSizeChanged =
+        canvas.width !== targetBackingWidth
+        || canvas.height !== targetBackingHeight
+        || canvas.style.width !== `${width}px`
+        || canvas.style.height !== `${height}px`
       renderer.dpr = dpr
-      renderer.setSize(width, height)
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
+      if (backingSizeChanged) renderer.setSize(width, height)
       wave.uniforms.uCssResolution.value.set(width, height)
       orb.uniforms.uResolution.value.set(gl.canvas.width, gl.canvas.height)
       canvas.dataset.dpr = dpr.toFixed(2)
+      canvas.dataset.viewportScale = viewportScale.toFixed(5)
     }
 
     function shouldAnimate() {
@@ -256,7 +297,9 @@ export function SignatureScene({
         textureDebugMode: textureMode,
         reducedMotion: target.reducedMotion,
       })
-      canvas.dataset.reducedMotion = target.reducedMotion ? "true" : "false"
+      const reducedMotionValue = target.reducedMotion ? "true" : "false"
+      if (canvas.dataset.reducedMotion !== reducedMotionValue)
+        canvas.dataset.reducedMotion = reducedMotionValue
 
       if (
         frameDiagnosticsEnabled
@@ -303,6 +346,7 @@ export function SignatureScene({
 
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(host)
+    const unsubscribeHostViewport = subscribeHostViewportState(resize)
     const intersectionObserver = new IntersectionObserver(
       ([entry]) => {
         intersecting = entry.isIntersecting
@@ -338,6 +382,7 @@ export function SignatureScene({
       runtimeRef.current = null
       stop()
       resizeObserver.disconnect()
+      unsubscribeHostViewport()
       intersectionObserver.disconnect()
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       canvas.removeEventListener("webglcontextlost", handleContextLost)

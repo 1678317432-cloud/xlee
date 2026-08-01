@@ -23,9 +23,19 @@ const initialState: HostViewportState = {
 }
 
 let currentState = initialState
+const viewportStateListeners = new Set<(state: HostViewportState) => void>()
 
 export function getHostViewportState() {
   return currentState
+}
+
+export function subscribeHostViewportState(
+  listener: (state: HostViewportState) => void,
+) {
+  viewportStateListeners.add(listener)
+  return () => {
+    viewportStateListeners.delete(listener)
+  }
 }
 
 function sameGeometry(
@@ -88,6 +98,7 @@ export function installHostViewportState({
     canvas.style.setProperty("--host-offset-y", `${currentState.offsetY.toFixed(3)}px`)
     canvas.style.setProperty("--host-dpr", currentState.dpr.toFixed(3))
     canvas.dataset.viewportRevision = String(currentState.revision)
+    for (const listener of viewportStateListeners) listener(currentState)
   }
 
   commit()

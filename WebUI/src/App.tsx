@@ -482,6 +482,7 @@ export function App() {
   const pendingPageRef = useRef<AppPage | null>(null)
   const pageTransitionFrameRef = useRef<(() => void) | null>(null)
   const goGestureActiveRef = useRef(false)
+  const goGestureGenerationRef = useRef(0)
   const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null)
   const [hostScalePreview, setHostScalePreview] =
     useState<1 | 1.25 | 1.5>(initialHostScalePreview)
@@ -1511,16 +1512,25 @@ export function App() {
               onInteractionStateChange={setGoInteractionState}
               onVisualEnvelopeChange={applyVisualEnvelope}
               onGoGestureStart={() => {
+                goGestureGenerationRef.current += 1
                 goGestureActiveRef.current = true
                 void superVoxNativeBridge.beginGesture("GO_AMOUNT")
               }}
               onGoGestureEnd={() => {
+                const generation = goGestureGenerationRef.current
                 void superVoxNativeBridge.endGesture("GO_AMOUNT").then(async () => {
+                  if (goGestureGenerationRef.current !== generation) return
                   goGestureActiveRef.current = false
                   const nativeState = await superVoxNativeBridge.ready()
-                  if (nativeState) applyNativeState(nativeState)
+                  if (
+                    goGestureGenerationRef.current === generation
+                    && !goGestureActiveRef.current
+                    && nativeState
+                  )
+                    applyNativeState(nativeState)
                 }).catch(() => {
-                  goGestureActiveRef.current = false
+                  if (goGestureGenerationRef.current === generation)
+                    goGestureActiveRef.current = false
                 })
               }}
             />

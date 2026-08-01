@@ -566,6 +566,41 @@ bool verifyGestureSequence()
         && guard.getLastSequence() == 2;
 }
 
+bool verifyLatestGestureValueBuffer()
+{
+    supervox::ui2::LatestGestureValueBuffer buffer;
+    if (buffer.take().has_value()
+        || buffer.store(std::numeric_limits<double>::quiet_NaN()))
+        return false;
+
+    if (! buffer.store(0.1)
+        || ! buffer.store(0.2)
+        || ! buffer.store(0.3))
+        return false;
+    const auto latest = buffer.take();
+    if (! latest.has_value()
+        || std::abs(*latest - 0.3f) > 0.000001f
+        || buffer.take().has_value())
+        return false;
+
+    if (! buffer.store(-1.0))
+        return false;
+    const auto clampedLow = buffer.take();
+    if (! clampedLow.has_value() || *clampedLow != 0.0f)
+        return false;
+
+    if (! buffer.store(2.0))
+        return false;
+    const auto clampedHigh = buffer.take();
+    if (! clampedHigh.has_value() || *clampedHigh != 1.0f)
+        return false;
+
+    if (! buffer.store(0.4))
+        return false;
+    buffer.clear();
+    return ! buffer.take().has_value();
+}
+
 bool verifyTapTempoAlgorithm()
 {
     const std::array<std::pair<double, float>, 5> cases {{
@@ -691,20 +726,88 @@ bool verifyTempoResolverAndStateContract()
 
 bool verifySourceContract()
 {
+    const auto cmake = readSource("CMakeLists.txt");
     const auto editor = readSource("Source/PluginEditor.cpp");
     const auto bridge = readSource("WebUI/src/bridge/superVoxNativeBridge.ts");
     const auto app = readSource("WebUI/src/App.tsx");
     const auto schema = readSource("WebUI/src/ui2/UI2ParameterSchema.ts");
     const auto store = readSource("WebUI/src/ui2/UI2ParameterStore.ts");
     const auto gesture = readSource("WebUI/src/ui2/useUI2ParameterGesture.ts");
+    const auto parameterValue = readSource(
+        "WebUI/src/ui2/controls/ParameterValue.tsx");
+    const auto goInteraction = readSource(
+        "WebUI/src/components/GoMacroInteractionLayer.tsx");
+    const auto signatureVisual = readSource(
+        "WebUI/src/components/SignatureVisualPlaceholder.tsx");
+    const auto styles = readSource("WebUI/src/styles.css");
+    const auto ui2Css = readSource("WebUI/src/ui2/ui2.css");
     const auto conversion = readSource(
         "WebUI/src/ui2/UI2ParameterConversion.ts");
+    const auto diagnosticFeatures = readSource(
+        "WebUI/src/stability/DiagnosticFeatureSet.ts");
+    const auto frameScheduler = readSource(
+        "WebUI/src/visual-engine/Motion/VisualFrameScheduler.ts");
+    const auto hostViewportState = readSource(
+        "WebUI/src/layout/HostViewportState.ts");
+    const auto signatureScene = readSource(
+        "WebUI/src/visual-engine/SignatureScene/SignatureScene.tsx");
+    const auto glowKnobCss = readSource(
+        "WebUI/src/visual-engine/Controls/GlowKnob.css");
+    const auto glowKnob = readSource(
+        "WebUI/src/visual-engine/Controls/GlowKnob.tsx");
     const auto tube = readSource("WebUI/src/ui2/modules/TubeWidthUtilityModule.tsx");
     const auto routing = readSource("WebUI/src/ui2/RoutableModuleRow.tsx");
     const auto delay = readSource(
         "WebUI/src/ui2/modules/SpaceDelayReverbModule.tsx");
     const auto tap = readSource(
         "WebUI/src/ui2/controls/DelayTapTempoControl.tsx");
+    const auto synchronousPointerStreamStart = gesture.find(
+        "const streamPendingPointerUpdate = (");
+    const auto asynchronousNativeRequestStart = gesture.find(
+        "const sendPendingNativeRequest = async");
+    const auto pointerPumpStart = gesture.find("const pumpPending = (");
+    const auto pointerSampleStart = gesture.find(
+        "const applyLatestPointerSample = (");
+    const auto synchronousPointerStream =
+        synchronousPointerStreamStart != std::string::npos
+            && asynchronousNativeRequestStart != std::string::npos
+            && synchronousPointerStreamStart < asynchronousNativeRequestStart
+        ? gesture.substr(
+            synchronousPointerStreamStart,
+            asynchronousNativeRequestStart - synchronousPointerStreamStart)
+        : std::string {};
+    const auto asynchronousNativeRequest =
+        asynchronousNativeRequestStart != std::string::npos
+            && pointerPumpStart != std::string::npos
+            && asynchronousNativeRequestStart < pointerPumpStart
+        ? gesture.substr(
+            asynchronousNativeRequestStart,
+            pointerPumpStart - asynchronousNativeRequestStart)
+        : std::string {};
+    const auto pointerPump =
+        pointerPumpStart != std::string::npos
+            && pointerSampleStart != std::string::npos
+            && pointerPumpStart < pointerSampleStart
+        ? gesture.substr(pointerPumpStart, pointerSampleStart - pointerPumpStart)
+        : std::string {};
+    const auto pointerStreamCreatesNoPromise =
+        ! synchronousPointerStream.empty()
+        && synchronousPointerStream.find("streamUI2ParameterNormalized")
+            != std::string::npos
+        && synchronousPointerStream.find("Promise") == std::string::npos
+        && synchronousPointerStream.find("async") == std::string::npos
+        && synchronousPointerStream.find("await") == std::string::npos
+        && synchronousPointerStream.find(".then(") == std::string::npos
+        && synchronousPointerStream.find(".finally(") == std::string::npos
+        && synchronousPointerStream.find("beginPromise") == std::string::npos
+        && synchronousPointerStream.find("inFlight") == std::string::npos
+        && ! asynchronousNativeRequest.empty()
+        && asynchronousNativeRequest.find("streamUI2ParameterNormalized")
+            == std::string::npos
+        && pointerPump.find("if (gesture.streamsPointerUpdates)")
+            != std::string::npos
+        && pointerPump.find("streamPendingPointerUpdate") != std::string::npos
+        && pointerPump.find("return") != std::string::npos;
 
     return editor.find("\"ui2RequestSnapshot\"") != std::string::npos
         && editor.find("\"ui2RequestTempoState\"") != std::string::npos
@@ -714,6 +817,14 @@ bool verifySourceContract()
         && editor.find("\"ui2SetParameterNormalized\"") != std::string::npos
         && editor.find("\"ui2StepParameter\"") != std::string::npos
         && editor.find("\"ui2EndGesture\"") != std::string::npos
+        && editor.find("\"supervoxParameterStreamVersion\"")
+            != std::string::npos
+        && editor.find(".withEventListener(\"ui2ParameterGestureStream\"")
+            != std::string::npos
+        && editor.find(".withEventListener(\"ui1ParameterGestureStream\"")
+            != std::string::npos
+        && editor.find(".withEventListener(\"supervoxDiagnosticStream\"")
+            != std::string::npos
         && editor.find("parameter->convertTo0to1") != std::string::npos
         && editor.find("parameter->convertFrom0to1") != std::string::npos
         && editor.find("parameter->getText") != std::string::npos
@@ -722,6 +833,20 @@ bool verifySourceContract()
         && editor.find("stopTimer();")
             != std::string::npos
         && editor.find("endAllGestures();")
+            != std::string::npos
+        && editor.find(
+            "active->second.gestureId != \"ui1:\" + parameterId")
+            != std::string::npos
+        && editor.find("finalNormalisedValue.has_value()")
+            != std::string::npos
+        && editor.find("cacheCompletedUi2GestureResult")
+            != std::string::npos
+        && editor.find(
+            "\"revision\", static_cast<juce::int64>(uiStateRevision)")
+            != std::string::npos
+        && editor.find("gesture.pendingUi2StreamValue.take()")
+            != std::string::npos
+        && editor.find("commitUiCommand(\"Change \" + id")
             != std::string::npos
         && editor.find("browserLifetimeState") != std::string::npos
         && editor.find("generation.load(std::memory_order_acquire)")
@@ -739,10 +864,54 @@ bool verifySourceContract()
         && bridge.find("hasNativeFunction(\"ui2DelayTap\")")
             != std::string::npos
         && bridge.find("ui2TempoEventChannel") != std::string::npos
+        && bridge.find("streamUI2ParameterNormalized") != std::string::npos
+        && bridge.find("emitEvent(\"ui2ParameterGestureStream\"")
+            != std::string::npos
+        && bridge.find(
+            "if (!currentBackend || !ui2ParameterStreamAvailable()) return false")
+            != std::string::npos
+        && bridge.find("__juce__registeredGlobalEventIds")
+            != std::string::npos
+        && bridge.find("hasNativeEventListener(\"ui2ParameterGestureStream\"")
+            != std::string::npos
+        && bridge.find("hasNativeEventListener(\"ui1ParameterGestureStream\"")
+            != std::string::npos
+        && bridge.find("hasNativeEventListener(\"supervoxDiagnosticStream\"")
+            != std::string::npos
+        && bridge.find("emitEvent(\"supervoxDiagnosticStream\"")
+            != std::string::npos
+        && bridge.find("if (!stabilityTelemetry.enabled) return")
+            != std::string::npos
+        && bridge.find("legacyStreamGestures") != std::string::npos
+        && bridge.find("startLegacyStreamGesture") != std::string::npos
+        && bridge.find("endPromise: Promise<boolean> | null")
+            != std::string::npos
+        && bridge.find("legacyGestureLifecycleGeneration")
+            != std::string::npos
+        && bridge.find("invalidateLegacyGestureLifecycle")
+            != std::string::npos
+        && bridge.find("call.legacyLifecycleGeneration")
+            != std::string::npos
+        && bridge.find("requiredGestureId") != std::string::npos
+        && bridge.find("gesture.latestValue,") != std::string::npos
+        && app.find("goGestureGenerationRef") != std::string::npos
+        && goInteraction.find("valueSource.subscribe(syncValue)")
+            != std::string::npos
+        && signatureVisual.find("valueSource={goAmountStore}")
+            != std::string::npos
+        && cmake.find("SUPER_VOX_WEBUI_DIST_FILES CONFIGURE_DEPENDS")
+            != std::string::npos
+        && cmake.find("CMAKE_CONFIGURE_DEPENDS") != std::string::npos
         && app.find("superVoxNativeBridge.requestUI2Snapshot()")
             == std::string::npos
         && store.find("plainToNormalized") == std::string::npos
         && store.find("normalizedToPlain") == std::string::npos
+        && store.find("batch.revision > pendingEcho.revisionFence")
+            != std::string::npos
+        && store.find("lastAppliedRevisions.get(parameterId)")
+            != std::string::npos
+        && store.find("getInteractionNormalizedValue")
+            != std::string::npos
         && store.find("choice.value /") == std::string::npos
         && store.find("definition.defaultValue - definition.min")
             == std::string::npos
@@ -756,7 +925,10 @@ bool verifySourceContract()
         && gesture.find("normalizedToPlainValue(") != std::string::npos
         && gesture.find("applyTransientValue(gesture, gesture.normalized)")
             != std::string::npos
-        && gesture.find("plainValue,") != std::string::npos
+        && gesture.find("ended?.value,") != std::string::npos
+        && gesture.find(
+            "formatUI2Parameter(parameterId, plainValue!, language)")
+            != std::string::npos
         && gesture.find("await finishRef.current()") != std::string::npos
         && gesture.find("event.stopPropagation()") != std::string::npos
         && gesture.find("metadata.defaultNormalizedValue")
@@ -764,6 +936,59 @@ bool verifySourceContract()
         && gesture.find("metadata.defaultValue") != std::string::npos
         && gesture.find("beginUI2Gesture") != std::string::npos
         && gesture.find("setUI2ParameterNormalized") != std::string::npos
+        && gesture.find("streamUI2ParameterNormalized") != std::string::npos
+        && pointerStreamCreatesNoPromise
+        && app.find("useGoAmount") == std::string::npos
+        && gesture.find("surface.dataset.glowKnob") == std::string::npos
+        && gesture.find("setDomAttributeIfChanged") != std::string::npos
+        && gesture.find("applyKnobTransientVisual") == std::string::npos
+        && gesture.find("gesture.streamsPointerUpdates = false")
+            != std::string::npos
+        && gesture.find("for (let attempt = 0; attempt < 2; attempt += 1)")
+            != std::string::npos
+        && gesture.find("if (!committed) {") != std::string::npos
+        && gesture.find("surface: root.querySelector<HTMLElement>")
+            != std::string::npos
+        && gesture.find("progress: root.querySelector<SVGCircleElement>")
+            != std::string::npos
+        && gesture.find("--knob-light-position") != std::string::npos
+        && glowKnob.find("--knob-light-position") != std::string::npos
+        && gesture.find("restoreGestureVisual") != std::string::npos
+        && gesture.find("shouldUpdatePointerKnobText") == std::string::npos
+        && gesture.find("lastTextUpdateAtMs") == std::string::npos
+        && gesture.find("setTextNodeIfChanged") != std::string::npos
+        && gesture.find("setInputValueIfChanged") == std::string::npos
+        && gesture.find("valueElement.textContent = formatted.value")
+            == std::string::npos
+        && gesture.find("unitElement.textContent = formatted.unit")
+            == std::string::npos
+        && gesture.find("indicator: root.querySelector<SVGGElement>")
+            != std::string::npos
+        && gesture.find("pointer.setAttribute") == std::string::npos
+        && gesture.find("hotspotElement.setAttribute") == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobLight")
+            == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobVisual")
+            == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobGeometry")
+            == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobReadout")
+            == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobAria")
+            == std::string::npos
+        && gesture.find("diagnosticFeatures.staticKnobText")
+            == std::string::npos
+        && parameterValue.find("ui2-parameter-value__text")
+            != std::string::npos
+        && parameterValue.find("ui2-parameter-value__unit")
+            != std::string::npos
+        && parameterValue.find("<input") == std::string::npos
+        && parameterValue.find("KNOB_GLYPH_STRIP_TEXT")
+            == std::string::npos
+        && ui2Css.find(".ui2-parameter-value__glyph-reel")
+            == std::string::npos
+        && ui2Css.find(".ui2-parameter-value__gesture-portal")
+            == std::string::npos
         && gesture.find("endUI2Gesture") != std::string::npos
         && gesture.find(
             "addEventListener(\"wheel\", handleWheel, { passive: false })")
@@ -779,6 +1004,83 @@ bool verifySourceContract()
         && conversion.find("metadata.interval") != std::string::npos
         && conversion.find("metadata.skew") != std::string::npos
         && conversion.find("choice.normalizedValue") != std::string::npos
+        && frameScheduler.find("[...jobs.values()]") == std::string::npos
+        && frameScheduler.find("[...this.subscribers.get(phase)!]")
+            == std::string::npos
+        && hostViewportState.find(
+            "export function subscribeHostViewportState")
+            != std::string::npos
+        && signatureScene.find("getHostViewportState")
+            != std::string::npos
+        && signatureScene.find("requestedDpr * viewportScale")
+            != std::string::npos
+        && signatureScene.find("subscribeHostViewportState(resize)")
+            != std::string::npos
+        && signatureScene.find("if (backingSizeChanged)")
+            != std::string::npos
+        && signatureScene.find(
+            "canvas.dataset.reducedMotion !== reducedMotionValue")
+            != std::string::npos
+        && styles.find(
+            "  transform:\n"
+            "    translate(var(--host-offset-x), var(--host-offset-y))\n"
+            "    scale(var(--host-scale));\n"
+            "  transform-origin: left top;\n"
+            "  overflow: visible;\n"
+            "  background: #000;\n"
+            "  contain: size layout style;\n}")
+            != std::string::npos
+        && styles.find("transform: translateZ(0);") == std::string::npos
+        && styles.find("will-change: opacity;") == std::string::npos
+        && styles.find(
+            ".ui-page-layer {\n"
+            "  position: absolute;\n"
+            "  inset: 0;\n"
+            "  contain: layout style;")
+            != std::string::npos
+        && styles.find(
+            ".ui-page-layer[data-page-active=\"false\"] {\n"
+            "  opacity: 0;\n  visibility: hidden;")
+            != std::string::npos
+        && styles.find(
+            ".space-knob[data-dragging=\"true\"]:focus-visible")
+            == std::string::npos
+        && glowKnobCss.find("background 220ms var(--ease-premium)")
+            == std::string::npos
+        && glowKnobCss.find("background-color 220ms var(--ease-premium)")
+            != std::string::npos
+        && glowKnobCss.find(
+            ".glow-knob-control[data-dragging=\"true\"] {\n"
+            "  filter: none;\n}")
+            == std::string::npos
+        && glowKnobCss.find(
+            ".glow-knob-control:hover,\n"
+            ".glow-knob-control:focus-visible {\n"
+            "  filter: brightness(1.08);\n}")
+            == std::string::npos
+        && glowKnobCss.find(
+            ".glow-knob-control:hover .glow-knob-face,\n"
+            ".glow-knob-control:focus-visible .glow-knob-face {\n"
+            "  filter: brightness(1.08);")
+            != std::string::npos
+        && glowKnobCss.find("will-change: transform") == std::string::npos
+        && glowKnobCss.find("ui2-no-knob-filters") == std::string::npos
+        && glowKnob.find("className=\"glow-knob-indicator\"")
+            != std::string::npos
+        && diagnosticFeatures.find("ui2-static-light") == std::string::npos
+        && diagnosticFeatures.find("ui2-static-knob-visual")
+            == std::string::npos
+        && diagnosticFeatures.find("ui2-static-knob-geometry")
+            == std::string::npos
+        && diagnosticFeatures.find("ui2-static-knob-readout")
+            == std::string::npos
+        && diagnosticFeatures.find("ui2-static-knob-aria")
+            == std::string::npos
+        && diagnosticFeatures.find("ui2-static-knob-text")
+            == std::string::npos
+        && diagnosticFeatures.find("ui2-no-knob-filters")
+            == std::string::npos
+        && app.find("data-diagnostic-feature=") == std::string::npos
         && tube.find("setUI2TubeMode") != std::string::npos
         && routing.find("setUI2RoutingPermutation") != std::string::npos
         && delay.find("DelayTapTempoControl") != std::string::npos
@@ -1069,6 +1371,7 @@ int main(int argc, char** argv)
     const auto routingPass = verifyRoutingContract();
     const auto tubePass = verifyTubeContract();
     const auto gestureSequencePass = verifyGestureSequence();
+    const auto latestGestureValuePass = verifyLatestGestureValueBuffer();
     const auto tapTempoAlgorithmPass = verifyTapTempoAlgorithm();
     const auto tempoResolverPass = verifyTempoResolverAndStateContract();
     const auto sourceContractPass = verifySourceContract();
@@ -1085,6 +1388,7 @@ int main(int argc, char** argv)
         && routingPass
         && tubePass
         && gestureSequencePass
+        && latestGestureValuePass
         && tapTempoAlgorithmPass
         && tempoResolverPass
         && sourceContractPass
@@ -1105,6 +1409,8 @@ int main(int argc, char** argv)
               << "ui2_routing_120_permutations_pass=" << routingPass << '\n'
               << "ui2_tube_pair_pass=" << tubePass << '\n'
               << "ui2_gesture_sequence_pass=" << gestureSequencePass << '\n'
+              << "ui2_latest_gesture_value_pass="
+              << latestGestureValuePass << '\n'
               << "ui2_tap_tempo_original_algorithm_pass="
               << tapTempoAlgorithmPass << '\n'
               << "ui2_tempo_resolver_state_contract_pass="

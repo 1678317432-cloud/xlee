@@ -85,6 +85,31 @@ private:
     bool hasSequence = false;
 };
 
+class LatestGestureValueBuffer
+{
+public:
+    bool store(double normalisedValue) noexcept
+    {
+        if (! std::isfinite(normalisedValue))
+            return false;
+        pendingValue = static_cast<float>(
+            std::clamp(normalisedValue, 0.0, 1.0));
+        return true;
+    }
+
+    std::optional<float> take() noexcept
+    {
+        const auto latest = pendingValue;
+        pendingValue.reset();
+        return latest;
+    }
+
+    void clear() noexcept { pendingValue.reset(); }
+
+private:
+    std::optional<float> pendingValue;
+};
+
 class TapTempoTracker
 {
 public:

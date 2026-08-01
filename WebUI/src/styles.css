@@ -133,26 +133,24 @@ button {
   width: 1920px;
   height: 1080px;
   transform:
-    translate3d(var(--host-offset-x), var(--host-offset-y), 0)
+    translate(var(--host-offset-x), var(--host-offset-y))
     scale(var(--host-scale));
   transform-origin: left top;
-  overflow: hidden;
+  overflow: visible;
   background: #000;
-  contain: strict;
+  contain: size layout style;
 }
 
 .ui-page-layer {
   position: absolute;
   inset: 0;
-  contain: layout style paint;
+  contain: layout style;
   opacity: 1;
-  transform: translateZ(0);
-  will-change: opacity;
 }
 
 .ui-page-layer[data-page-active="false"] {
   opacity: 0;
-  visibility: visible;
+  visibility: hidden;
   pointer-events: none;
 }
 

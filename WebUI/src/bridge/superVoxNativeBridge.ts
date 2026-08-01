@@ -26,6 +26,8 @@ type JuceWindow = Window & {
     backend: JuceBackend
     initialisationData: {
       __juce__functions?: string[]
+      __juce__registeredGlobalEventIds?: string[]
+      supervoxParameterStreamVersion?: Array<number | string>
     }
   }
 }
@@ -140,6 +142,7 @@ export type UI2NativeResult = {
   text?: string
   canUndo?: boolean
   canRedo?: boolean
+  revision?: number
 }
 
 export type NativeRuntimeProvenance = {
@@ -192,6 +195,7 @@ type QueuedNativeCall = {
   params: unknown[]
   priority: NativePriority
   key: string
+  legacyLifecycleGeneration: number | null
   enqueuedAt: number
   resolve: Array<(value: unknown) => void>
 }
@@ -209,6 +213,7 @@ let completionListenerBackend: JuceBackend | null = null
 let pendingSweepTimer = 0
 type LegacyParameterWrite = {
   latestValue: number
+  requiredGestureId: string | null
   version: number
   sentVersion: number
   scheduledCancel: (() => void) | null
@@ -216,6 +221,21 @@ type LegacyParameterWrite = {
   lastResult: boolean | undefined
 }
 const legacyParameterWrites = new Map<string, LegacyParameterWrite>()
+type LegacyStreamGesture = {
+  latestValue: number | null
+  lifecycleGeneration: number
+  sequence: number
+  ready: boolean
+  closing: boolean
+  beginPromise: Promise<boolean | undefined>
+  endPromise: Promise<boolean> | null
+}
+const legacyStreamGestures = new Map<string, LegacyStreamGesture>()
+let legacyGestureLifecycleGeneration = 0
+
+function isDocumentHidden() {
+  return document.visibilityState === "hidden"
+}
 
 function backend() {
   return nativeWindow.__JUCE__?.backend
@@ -223,6 +243,34 @@ function backend() {
 
 function hasNativeFunction(name: string) {
   return nativeWindow.__JUCE__?.initialisationData.__juce__functions?.includes(name) ?? false
+}
+
+function hasNativeEventListener(name: string) {
+  return nativeWindow.__JUCE__?.initialisationData
+    .__juce__registeredGlobalEventIds?.includes(name) ?? false
+}
+
+function parameterStreamVersion() {
+  const value = nativeWindow.__JUCE__?.initialisationData
+    .supervoxParameterStreamVersion?.[0]
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function ui1ParameterStreamAvailable() {
+  return Boolean(
+    backend()
+    && hasNativeEventListener("ui1ParameterGestureStream")
+    && parameterStreamVersion() >= 1,
+  )
+}
+
+function ui2ParameterStreamAvailable() {
+  return Boolean(
+    backend()
+    && hasNativeEventListener("ui2ParameterGestureStream")
+    && parameterStreamVersion() >= 1,
+  )
 }
 
 function ensureCompletionListener() {
@@ -288,6 +336,12 @@ function nativePriority(name: string, params: readonly unknown[]): NativePriorit
   )
     return 1
   return 0
+}
+
+function isLegacyGestureNativeCall(name: string) {
+  return name === "supervoxBeginGesture"
+    || name === "supervoxEndGesture"
+    || name === "supervoxSetParameter"
 }
 
 function completePendingCall(
@@ -356,6 +410,9 @@ function dropQueuedCall(call: QueuedNativeCall) {
 function dispatchNativeCall(call: QueuedNativeCall) {
   const currentBackend = backend()
   if (
+    (call.legacyLifecycleGeneration !== null
+      && call.legacyLifecycleGeneration !== legacyGestureLifecycleGeneration)
+    ||
     !currentBackend
     || !hasNativeFunction(call.name)
     || !makeRoomForNativeCall(call.priority)
@@ -424,11 +481,22 @@ function scheduleNativeDispatch() {
 function enqueueNativeCall<T>(name: string, params: unknown[]) {
   const priority = nativePriority(name, params)
   const key = nativeCallKey(name, params)
+  const lifecycleGeneration = isLegacyGestureNativeCall(name)
+    ? legacyGestureLifecycleGeneration
+    : null
   return new Promise<T | undefined>((resolve) => {
     const queue = priority === 1
       ? latestIntermediateNativeCalls
       : latestTelemetryNativeCalls
-    const existing = priority === 0 ? undefined : queue.get(key)
+    let existing = priority === 0 ? undefined : queue.get(key)
+    if (
+      existing
+      && existing.legacyLifecycleGeneration !== lifecycleGeneration
+    ) {
+      queue.delete(key)
+      dropQueuedCall(existing)
+      existing = undefined
+    }
     if (existing) {
       existing.params = params
       existing.resolve.push((value) => resolve(value as T | undefined))
@@ -440,6 +508,7 @@ function enqueueNativeCall<T>(name: string, params: unknown[]) {
         params,
         priority,
         key,
+        legacyLifecycleGeneration: lifecycleGeneration,
         enqueuedAt: performance.now(),
         resolve: [(value) => resolve(value as T | undefined)],
       }
@@ -620,6 +689,7 @@ function getLegacyParameterWrite(parameterId: string) {
   if (!write) {
     write = {
       latestValue: 0,
+      requiredGestureId: null,
       version: 0,
       sentVersion: 0,
       scheduledCancel: null,
@@ -638,11 +708,19 @@ async function pumpLegacyParameterWrite(
   if (write.inFlight) return write.inFlight
   const targetVersion = write.version
   const targetValue = write.latestValue
-  write.inFlight = invokeNative<boolean>(
-    "supervoxSetParameter",
-    parameterId,
-    targetValue,
-  )
+  const requiredGestureId = write.requiredGestureId
+  write.inFlight = requiredGestureId
+    ? invokeNative<boolean>(
+        "supervoxSetParameter",
+        parameterId,
+        targetValue,
+        requiredGestureId,
+      )
+    : invokeNative<boolean>(
+        "supervoxSetParameter",
+        parameterId,
+        targetValue,
+      )
   const result = await write.inFlight
   write.inFlight = null
   write.sentVersion = targetVersion
@@ -670,7 +748,11 @@ function scheduleLegacyParameterWrite(
   write.scheduledCancel = unsubscribe
 }
 
-function queueLegacyParameterWrite(parameterId: string, normalizedValue: number) {
+function queueLegacyParameterWrite(
+  parameterId: string,
+  normalizedValue: number,
+  requiredGestureId: string | null = null,
+) {
   const write = getLegacyParameterWrite(parameterId)
   const value = Math.max(0, Math.min(1, normalizedValue))
   if (write.version > write.sentVersion)
@@ -679,8 +761,89 @@ function queueLegacyParameterWrite(parameterId: string, normalizedValue: number)
       "supervoxSetParameter",
     )
   write.latestValue = value
+  write.requiredGestureId = requiredGestureId
   write.version += 1
   scheduleLegacyParameterWrite(parameterId, write)
+}
+
+function emitLegacyParameterGestureStream(
+  parameterId: string,
+  gesture: LegacyStreamGesture,
+) {
+  const currentBackend = backend()
+  if (!currentBackend || gesture.latestValue === null) return false
+
+  const message = "ui1ParameterGestureStream"
+  const startedAt = performance.now()
+  stabilityTelemetry.recordBridgeStart("js-to-native", message)
+  try {
+    gesture.sequence += 1
+    currentBackend.emitEvent(message, {
+      parameterId,
+      normalizedValue: gesture.latestValue,
+      sequence: gesture.sequence,
+    })
+    stabilityTelemetry.recordBridgeComplete(
+      "js-to-native",
+      message,
+      performance.now() - startedAt,
+    )
+    return true
+  }
+  catch {
+    stabilityTelemetry.recordBridgeComplete(
+      "js-to-native",
+      message,
+      performance.now() - startedAt,
+    )
+    stabilityTelemetry.recordBridgeDrop("js-to-native", message)
+    return false
+  }
+}
+
+function startLegacyStreamGesture(
+  parameterId: string,
+  previousEnd?: Promise<boolean>,
+) {
+  const lifecycleGeneration = legacyGestureLifecycleGeneration
+  const beginPromise = (async () => {
+    if (previousEnd) {
+      const ended = await previousEnd.catch(() => false)
+      if (ended !== true) return false
+    }
+    if (
+      lifecycleGeneration !== legacyGestureLifecycleGeneration
+      || isDocumentHidden()
+    )
+      return false
+    return invokeNative<boolean>("supervoxBeginGesture", parameterId)
+  })()
+  const gesture: LegacyStreamGesture = {
+    latestValue: null,
+    lifecycleGeneration,
+    sequence: 0,
+    ready: false,
+    closing: false,
+    beginPromise,
+    endPromise: null,
+  }
+  legacyStreamGestures.set(parameterId, gesture)
+  void beginPromise.then((success) => {
+    if (legacyStreamGestures.get(parameterId) !== gesture) return
+    gesture.ready = success === true
+    if (
+      gesture.ready
+      && !gesture.closing
+      && gesture.latestValue !== null
+      && !emitLegacyParameterGestureStream(parameterId, gesture)
+    )
+      queueLegacyParameterWrite(
+        parameterId,
+        gesture.latestValue,
+        `ui1:${parameterId}`,
+      )
+  })
+  return gesture
 }
 
 async function flushLegacyParameterWrite(parameterId: string) {
@@ -699,7 +862,20 @@ async function flushLegacyParameterWrite(parameterId: string) {
   return write.lastResult
 }
 
+function invalidateLegacyGestureLifecycle() {
+  legacyGestureLifecycleGeneration += 1
+  for (const write of legacyParameterWrites.values())
+    write.scheduledCancel?.()
+  legacyParameterWrites.clear()
+  legacyStreamGestures.clear()
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (isDocumentHidden()) invalidateLegacyGestureLifecycle()
+})
+
 window.addEventListener("pagehide", () => {
+  invalidateLegacyGestureLifecycle()
   cancelPendingNativeCalls()
   stateEventChannel.clearPending()
   meterEventChannel.clearPending()
@@ -725,6 +901,14 @@ export const superVoxNativeBridge = {
       && hasNativeFunction("ui2SetTubeMode")
       && hasNativeFunction("ui2SetRoutingPermutation"),
     )
+  },
+
+  get isUI2ParameterStreamAvailable() {
+    return ui2ParameterStreamAvailable()
+  },
+
+  get isUI1ParameterStreamAvailable() {
+    return ui1ParameterStreamAvailable()
   },
 
   ready() {
@@ -791,6 +975,36 @@ export const superVoxNativeBridge = {
     )
   },
 
+  streamUI2ParameterNormalized(payload: UI2ParameterUpdatePayload) {
+    const currentBackend = backend()
+    if (!currentBackend || !ui2ParameterStreamAvailable()) return false
+
+    const message = "ui2ParameterGestureStream"
+    const startedAt = performance.now()
+    stabilityTelemetry.recordBridgeStart("js-to-native", message)
+    try {
+      currentBackend.emitEvent("ui2ParameterGestureStream", {
+        ...payload,
+        normalizedValue: Math.max(0, Math.min(1, payload.normalizedValue)),
+      })
+      stabilityTelemetry.recordBridgeComplete(
+        "js-to-native",
+        message,
+        performance.now() - startedAt,
+      )
+      return true
+    }
+    catch {
+      stabilityTelemetry.recordBridgeComplete(
+        "js-to-native",
+        message,
+        performance.now() - startedAt,
+      )
+      stabilityTelemetry.recordBridgeDrop("js-to-native", message)
+      return false
+    }
+  },
+
   stepUI2Parameter(payload: UI2ParameterStepPayload) {
     return invokeNative<UI2NativeResult>(
       "ui2StepParameter",
@@ -827,16 +1041,77 @@ export const superVoxNativeBridge = {
   },
 
   beginGesture(parameterId: string) {
-    return invokeNative<boolean>("supervoxBeginGesture", parameterId)
+    const existing = legacyStreamGestures.get(parameterId)
+    if (existing && !existing.closing) return existing.beginPromise
+    if (!ui1ParameterStreamAvailable())
+      return invokeNative<boolean>("supervoxBeginGesture", parameterId)
+
+    return startLegacyStreamGesture(
+      parameterId,
+      existing?.endPromise ?? undefined,
+    ).beginPromise
   },
 
   setParameter(parameterId: string, normalizedValue: number) {
+    const gesture = legacyStreamGestures.get(parameterId)
+    if (gesture && ui1ParameterStreamAvailable()) {
+      gesture.latestValue = Math.max(0, Math.min(1, normalizedValue))
+      if (
+        gesture.ready
+        && !gesture.closing
+        && !emitLegacyParameterGestureStream(parameterId, gesture)
+      )
+        queueLegacyParameterWrite(
+          parameterId,
+          gesture.latestValue,
+          `ui1:${parameterId}`,
+        )
+      return
+    }
     queueLegacyParameterWrite(parameterId, normalizedValue)
   },
 
-  async endGesture(parameterId: string) {
-    await flushLegacyParameterWrite(parameterId)
-    return invokeNative<boolean>("supervoxEndGesture", parameterId)
+  endGesture(parameterId: string) {
+    const gesture = legacyStreamGestures.get(parameterId)
+    if (gesture) {
+      if (gesture.endPromise) return gesture.endPromise
+      gesture.closing = true
+      const endPromise = (async () => {
+        try {
+          const begun = await gesture.beginPromise
+          await flushLegacyParameterWrite(parameterId)
+          if (
+            gesture.lifecycleGeneration !== legacyGestureLifecycleGeneration
+            || isDocumentHidden()
+          )
+            return false
+          const invokeEnd = () => begun && gesture.latestValue !== null
+            ? invokeNative<boolean>(
+                "supervoxEndGesture",
+                parameterId,
+                gesture.latestValue,
+              )
+            : invokeNative<boolean>("supervoxEndGesture", parameterId)
+          let ended = await invokeEnd()
+          if (
+            ended !== true
+            && gesture.lifecycleGeneration === legacyGestureLifecycleGeneration
+            && !isDocumentHidden()
+          )
+            ended = await invokeEnd()
+          return ended === true
+        }
+        finally {
+          if (legacyStreamGestures.get(parameterId) === gesture)
+            legacyStreamGestures.delete(parameterId)
+        }
+      })()
+      gesture.endPromise = endPromise
+      return endPromise
+    }
+    return flushLegacyParameterWrite(parameterId).then(() =>
+      invokeNative<boolean>("supervoxEndGesture", parameterId),
+    )
   },
 
   switchMode(mode: ModeName) {
@@ -871,6 +1146,33 @@ export const superVoxNativeBridge = {
   },
 
   reportDiagnostic(message: string) {
+    if (!stabilityTelemetry.enabled) return
+    const currentBackend = backend()
+    if (
+      currentBackend
+      && hasNativeEventListener("supervoxDiagnosticStream")
+    ) {
+      const eventName = "supervoxDiagnosticStream"
+      const startedAt = performance.now()
+      stabilityTelemetry.recordBridgeStart("js-to-native", eventName)
+      try {
+        currentBackend.emitEvent("supervoxDiagnosticStream", message)
+        stabilityTelemetry.recordBridgeComplete(
+          "js-to-native",
+          eventName,
+          performance.now() - startedAt,
+        )
+      }
+      catch {
+        stabilityTelemetry.recordBridgeComplete(
+          "js-to-native",
+          eventName,
+          performance.now() - startedAt,
+        )
+        stabilityTelemetry.recordBridgeDrop("js-to-native", eventName)
+      }
+      return
+    }
     void invokeNative("supervoxAction", "diagnostic", message)
   },
 }

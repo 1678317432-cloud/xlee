@@ -50,7 +50,7 @@
   border-radius: 50%;
   background:
     radial-gradient(
-      circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%),
+      circle at var(--knob-light-position, 35% 28%),
       rgba(255, 255, 255, 0.14),
       transparent 28%
     ),
@@ -63,7 +63,7 @@
   transition:
     border-color 220ms var(--ease-premium),
     box-shadow 220ms var(--ease-premium),
-    background 220ms var(--ease-premium);
+    background-color 220ms var(--ease-premium);
 }
 
 .glow-knob-pointer {
@@ -82,25 +82,23 @@
   transition: filter 190ms var(--ease-premium);
 }
 
-.glow-knob-control:hover,
-.glow-knob-control:focus-visible {
-  filter: brightness(1.08);
-}
-
 .glow-knob-control:hover .glow-knob-progress,
 .glow-knob-control:focus-visible .glow-knob-progress {
   filter:
     drop-shadow(0 0 5px rgba(var(--accent-rgb), 1))
-    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.52));
+    drop-shadow(0 0 13px rgba(var(--accent-rgb), 0.52))
+    brightness(1.08);
 }
 
 .glow-knob-control:hover .glow-knob-track,
 .glow-knob-control:focus-visible .glow-knob-track {
   stroke: rgba(var(--accent-rgb), 0.18);
+  filter: brightness(1.08);
 }
 
 .glow-knob-control:hover .glow-knob-face,
 .glow-knob-control:focus-visible .glow-knob-face {
+  filter: brightness(1.08);
   border-color: rgba(var(--accent-rgb), 0.26);
   box-shadow:
     inset 0 0 26px rgba(0, 0, 0, 0.92),
@@ -108,25 +106,43 @@
     0 0 14px rgba(var(--accent-rgb), 0.24);
 }
 
+.glow-knob-control:hover .glow-knob-pointer,
+.glow-knob-control:focus-visible .glow-knob-pointer {
+  filter:
+    drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.72))
+    brightness(1.08);
+}
+
+.glow-knob-control:hover .glow-knob-hotspot,
+.glow-knob-control:focus-visible .glow-knob-hotspot {
+  filter:
+    drop-shadow(0 0 4px #fff)
+    drop-shadow(0 0 9px rgba(var(--accent-rgb), 0.95))
+    brightness(1.08);
+}
+
 .glow-knob-control[data-dragging="true"] .glow-knob-progress {
   stroke-width: 6.5;
   filter:
     drop-shadow(0 0 6px rgba(var(--accent-rgb), 1))
-    drop-shadow(0 0 18px rgba(var(--accent-rgb), 0.72));
+    drop-shadow(0 0 18px rgba(var(--accent-rgb), 0.72))
+    brightness(1.08);
 }
 
 .glow-knob-control[data-dragging="true"] .glow-knob-pointer,
 .glow-knob-control[data-dragging="true"] .glow-knob-hotspot {
   filter:
     drop-shadow(0 0 5px #fff)
-    drop-shadow(0 0 12px rgba(var(--accent-rgb), 1));
+    drop-shadow(0 0 12px rgba(var(--accent-rgb), 1))
+    brightness(1.08);
 }
 
 .glow-knob-control[data-dragging="true"] .glow-knob-face {
+  filter: brightness(1.08);
   border-color: rgba(var(--accent-rgb), 0.46);
   background:
     radial-gradient(
-      circle at var(--knob-light-x, 35%) var(--knob-light-y, 28%),
+      circle at var(--knob-light-position, 35% 28%),
       rgba(255, 255, 255, 0.2),
       transparent 30%
     ),

@@ -10,7 +10,7 @@ import {
   type UI2NativeResult,
 } from "../bridge/superVoxNativeBridge"
 import type { LanguageName } from "../types"
-import { glowKnobGeometry } from "../visual-engine/Controls/GlowKnob"
+import { glowKnobVisualAttributes } from "../visual-engine/Controls/GlowKnob"
 import {
   formatUI2Parameter,
   type UI2ParameterId,
@@ -47,6 +47,7 @@ type ActiveGesture = {
   inFlight: Promise<void> | null
   beginPromise: Promise<boolean>
   nativeStarted: boolean
+  streamsPointerUpdates: boolean
   pointerId: number | null
   startY: number
   startNormalized: number
@@ -58,6 +59,7 @@ type ActiveGesture = {
   closing: boolean
   finishPromise: Promise<void> | null
   failed: boolean
+  pointerStreamFailed: boolean
   activityRegistered: boolean
   domTargets: KnobDomTargets | null
 }
@@ -84,8 +86,7 @@ type KnobDomTargets = {
   root: HTMLDivElement
   surface: HTMLElement | null
   progress: SVGCircleElement | null
-  pointer: SVGLineElement | null
-  hotspot: SVGCircleElement | null
+  indicator: SVGGElement | null
   value: HTMLElement | null
   unit: HTMLElement | null
 }
@@ -143,15 +144,53 @@ function isFiniteNumber(value: unknown): value is number {
 
 function captureKnobDomTargets(root: HTMLDivElement | null): KnobDomTargets | null {
   if (!root) return null
+  const readout = root.querySelector<HTMLElement>(".ui2-parameter-value")
   return {
     root,
     surface: root.querySelector<HTMLElement>(".glow-knob-surface"),
     progress: root.querySelector<SVGCircleElement>(".glow-knob-progress"),
-    pointer: root.querySelector<SVGLineElement>(".glow-knob-pointer"),
-    hotspot: root.querySelector<SVGCircleElement>(".glow-knob-hotspot"),
-    value: root.querySelector<HTMLElement>(".ui2-parameter-value > span"),
-    unit: root.querySelector<HTMLElement>(".ui2-parameter-value > small"),
+    indicator: root.querySelector<SVGGElement>(
+      ".glow-knob-indicator",
+    ),
+    value: readout?.querySelector<HTMLElement>(
+      ".ui2-parameter-value__text",
+    ) ?? null,
+    unit: readout?.querySelector<HTMLElement>(
+      ".ui2-parameter-value__unit",
+    ) ?? null,
   }
+}
+
+function setDomAttributeIfChanged(
+  element: Element | null,
+  name: string,
+  value: string,
+) {
+  if (element && element.getAttribute(name) !== value)
+    element.setAttribute(name, value)
+}
+
+function setStylePropertyIfChanged(
+  element: HTMLElement | null,
+  name: string,
+  value: string,
+) {
+  if (element && element.style.getPropertyValue(name) !== value)
+    element.style.setProperty(name, value)
+}
+
+function setTextNodeIfChanged(element: HTMLElement | null, value: string) {
+  if (!element) return
+  const textNode =
+    element.childNodes.length === 1
+    && element.firstChild?.nodeType === Node.TEXT_NODE
+      ? element.firstChild
+      : null
+  if (textNode) {
+    if (textNode.nodeValue !== value) textNode.nodeValue = value
+    return
+  }
+  if (element.textContent !== value) element.textContent = value
 }
 
 function applyKnobDomValue(
@@ -166,59 +205,46 @@ function applyKnobDomValue(
     targets?.root === root ? targets : captureKnobDomTargets(root)
   if (!resolvedTargets) return
   const normalized = clamp01(normalizedValue)
-  const geometry = glowKnobGeometry(normalized)
-  const radians = geometry.displayAngle * Math.PI / 180
-  const point = (radius: number) => ({
-    x: 62 + Math.cos(radians) * radius,
-    y: 62 + Math.sin(radians) * radius,
-  })
-  const pointerInner = point(25)
-  const pointerOuter = point(43)
-  const hotspot = point(53)
+  const visual = glowKnobVisualAttributes(normalized)
   const {
     root: resolvedRoot,
     surface,
     progress,
-    pointer,
-    hotspot: hotspotElement,
+    indicator,
     value: valueElement,
     unit: unitElement,
   } = resolvedTargets
 
-  resolvedRoot.setAttribute(
+  setDomAttributeIfChanged(
+    resolvedRoot,
     "aria-valuenow",
     String(Math.round(normalized * 1000) / 10),
   )
-  if (surface) {
-    surface.dataset.glowKnobValue = normalized.toFixed(4)
-    surface.dataset.glowKnobBaseAngle = geometry.baseAngle.toFixed(3)
-    surface.dataset.glowKnobDisplayAngle = geometry.displayAngle.toFixed(3)
-    surface.style.setProperty("--knob-light-x", `${hotspot.x / 1.24}%`)
-    surface.style.setProperty("--knob-light-y", `${hotspot.y / 1.24}%`)
-  }
-  progress?.setAttribute(
-    "stroke-dasharray",
-    `${75 * normalized} ${100 - 75 * normalized}`,
+  setStylePropertyIfChanged(
+    surface,
+    "--knob-light-position",
+    visual.lightPosition,
   )
-  if (pointer) {
-    pointer.setAttribute("x1", String(pointerInner.x))
-    pointer.setAttribute("y1", String(pointerInner.y))
-    pointer.setAttribute("x2", String(pointerOuter.x))
-    pointer.setAttribute("y2", String(pointerOuter.y))
-  }
-  if (hotspotElement) {
-    hotspotElement.setAttribute("cx", String(hotspot.x))
-    hotspotElement.setAttribute("cy", String(hotspot.y))
-  }
+  setDomAttributeIfChanged(
+    progress,
+    "stroke-dasharray",
+    visual.progressDasharray,
+  )
+  setDomAttributeIfChanged(
+    indicator,
+    "transform",
+    visual.indicatorTransform,
+  )
 
   if (!Number.isFinite(plainValue)) return
   const formatted = formatUI2Parameter(parameterId, plainValue!, language)
-  resolvedRoot.setAttribute(
+  setDomAttributeIfChanged(
+    resolvedRoot,
     "aria-valuetext",
     `${formatted.value}${formatted.unit ? ` ${formatted.unit}` : ""}`,
   )
-  if (valueElement) valueElement.textContent = formatted.value
-  if (unitElement) unitElement.textContent = formatted.unit
+  setTextNodeIfChanged(valueElement, formatted.value)
+  setTextNodeIfChanged(unitElement, formatted.unit)
 }
 
 function scheduleGestureRelease(
@@ -241,7 +267,7 @@ export async function performUI2DiscreteGesture(
 ) {
   if (!superVoxNativeBridge.isUI2Available) return false
   const normalized = clamp01(normalizedValue)
-  const originalNormalized = store.getNormalizedValue(parameterId)
+  const originalNormalized = store.getInteractionNormalizedValue(parameterId)
   const gestureId = makeGestureId(parameterId, "discrete")
   const pendingRelease = localGestureReleaseTimers.get(parameterId)
   if (pendingRelease) {
@@ -277,11 +303,19 @@ export async function performUI2DiscreteGesture(
       gestureId,
       sequence: 2,
     })
-    if (!ended?.success || !isFiniteNumber(ended.normalizedValue))
+    if (
+      !ended?.success
+      || !isFiniteNumber(ended.normalizedValue)
+      || !isFiniteNumber(ended.revision)
+    )
       return false
     nativeGestureActive = false
     canonicalNormalized = clamp01(ended.normalizedValue)
-    store.endLocalGesture(parameterId, canonicalNormalized)
+    store.endLocalGesture(
+      parameterId,
+      canonicalNormalized,
+      ended.revision,
+    )
     scheduleGestureRelease(store, parameterId)
     committed = true
     return true
@@ -339,18 +373,42 @@ export function useUI2ParameterGesture({
   ) => {
     const normalized = clamp01(normalizedValue)
     const metadata = store.getMetadata(parameterId)
-    const plainValue = normalizedToPlainValue(
-      metadata,
-      store.getChoices(parameterId),
-      normalized,
-    )
     applyKnobDomValue(
       gesture.domTargets,
       rootRef.current,
       parameterId,
       normalized,
       languageRef.current,
-      plainValue,
+      normalizedToPlainValue(
+        metadata,
+        store.getChoices(parameterId),
+        normalized,
+      ),
+    )
+  }
+
+  const restoreGestureVisual = (
+    gesture: ActiveGesture,
+    normalizedValue = gesture.startNormalized,
+  ) => {
+    gesture.frameCancel?.()
+    gesture.frameCancel = null
+    gesture.pending = null
+    gesture.pointerDirty = false
+    const normalized = clamp01(normalizedValue)
+    gesture.normalized = normalized
+    const metadata = store.getMetadata(parameterId)
+    applyKnobDomValue(
+      gesture.domTargets,
+      rootRef.current,
+      parameterId,
+      normalized,
+      languageRef.current,
+      normalizedToPlainValue(
+        metadata,
+        store.getChoices(parameterId),
+        normalized,
+      ),
     )
   }
 
@@ -380,7 +438,26 @@ export function useUI2ParameterGesture({
     }
   }
 
-  const sendPending = async (
+  const streamPendingPointerUpdate = (
+    gesture: ActiveGesture,
+    pendingUpdate: Extract<PendingUpdate, { kind: "normalized" }>,
+  ) => {
+    gesture.sequence += 1
+    const streamed = superVoxNativeBridge.streamUI2ParameterNormalized({
+      parameterId,
+      normalizedValue: pendingUpdate.normalizedValue,
+      gestureId: gesture.gestureId,
+      sequence: gesture.sequence,
+    })
+    if (!streamed) {
+      gesture.pointerStreamFailed = true
+      return false
+    }
+    gesture.canonicalNormalized = pendingUpdate.normalizedValue
+    return true
+  }
+
+  const sendPendingNativeRequest = async (
     gesture: ActiveGesture,
     pendingUpdate: PendingUpdate,
   ) => {
@@ -406,17 +483,37 @@ export function useUI2ParameterGesture({
 
   const pumpPending = (gesture: ActiveGesture) => {
     if (
-      gesture.inFlight
-      || !gesture.pending
+      !gesture.pending
       || gesture.failed
       || gesture.closing
     )
       return
 
+    if (gesture.streamsPointerUpdates) {
+      if (!gesture.nativeStarted) return
+      if (gesture.pointerStreamFailed) {
+        gesture.pending = null
+        return
+      }
+      const pendingUpdate = gesture.pending
+      if (pendingUpdate.kind !== "normalized") {
+        gesture.failed = true
+        return
+      }
+      gesture.pending = null
+      if (!streamPendingPointerUpdate(gesture, pendingUpdate)) {
+        gesture.streamsPointerUpdates = false
+        gesture.pending = pendingUpdate
+        pumpPending(gesture)
+      }
+      return
+    }
+
+    if (gesture.inFlight) return
     const pendingUpdate = gesture.pending
     gesture.pending = null
     let request: Promise<void>
-    request = sendPending(gesture, pendingUpdate).finally(() => {
+    request = sendPendingNativeRequest(gesture, pendingUpdate).finally(() => {
       if (gesture.inFlight === request) gesture.inFlight = null
       if (gesture.pending && !gesture.closing && !gesture.failed)
         scheduleFlush(gesture)
@@ -516,6 +613,9 @@ export function useUI2ParameterGesture({
       inFlight: null,
       beginPromise: Promise.resolve(false),
       nativeStarted: false,
+      streamsPointerUpdates:
+        kind === "pointer"
+        && superVoxNativeBridge.isUI2ParameterStreamAvailable,
       pointerId: null,
       startY: 0,
       startNormalized: clamp01(normalizedValue),
@@ -527,6 +627,7 @@ export function useUI2ParameterGesture({
       closing: false,
       finishPromise: null,
       failed: false,
+      pointerStreamFailed: false,
       activityRegistered: true,
       domTargets: captureKnobDomTargets(rootRef.current),
     }
@@ -540,10 +641,17 @@ export function useUI2ParameterGesture({
     }).then((result) => {
       if (result?.success) {
         gesture.nativeStarted = true
+        if (
+          gesture.streamsPointerUpdates
+          && gesture.pending
+          && !gesture.closing
+        )
+          scheduleFlush(gesture)
         return true
       }
       gesture.failed = true
       if (activeRef.current === gesture) activeRef.current = null
+      restoreGestureVisual(gesture)
       setDraggingVisual(false)
       store.releaseLocalGesture(parameterId)
       releaseGestureActivity(gesture)
@@ -551,6 +659,7 @@ export function useUI2ParameterGesture({
     }).catch(() => {
       gesture.failed = true
       if (activeRef.current === gesture) activeRef.current = null
+      restoreGestureVisual(gesture)
       setDraggingVisual(false)
       store.releaseLocalGesture(parameterId)
       releaseGestureActivity(gesture)
@@ -575,32 +684,48 @@ export function useUI2ParameterGesture({
         const begun = await gesture.beginPromise
         if (gesture.inFlight) await gesture.inFlight
 
-        // Keep only the latest update while a native request is in flight, then
-        // deliver that exact final target before ending the host gesture.
-        while (gesture.pending && !gesture.failed) {
-          const pendingUpdate = gesture.pending
+        if (gesture.streamsPointerUpdates) {
+          // The end call below is the single authoritative final write. Any
+          // unsent frame-coalesced pointer sample is therefore redundant.
           gesture.pending = null
-          await sendPending(gesture, pendingUpdate)
+        }
+        else {
+          // Keep only the latest update while a native request is in flight,
+          // then deliver that exact final target before ending the gesture.
+          while (gesture.pending && !gesture.failed) {
+            const pendingUpdate = gesture.pending
+            gesture.pending = null
+            await sendPendingNativeRequest(gesture, pendingUpdate)
+          }
         }
 
         let ended: UI2NativeResult | undefined
         if (begun && gesture.nativeStarted) {
-          gesture.sequence += 1
-          ended = await superVoxNativeBridge.endUI2Gesture({
-            parameterId,
-            normalizedValue: gesture.failed
-              ? gesture.startNormalized
-              : gesture.canonicalNormalized,
-            gestureId: gesture.gestureId,
-            sequence: gesture.sequence,
-          })
-          gesture.nativeStarted = false
+          const finalNormalized = gesture.failed
+            ? gesture.startNormalized
+            : gesture.kind === "pointer"
+              ? gesture.normalized
+              : gesture.canonicalNormalized
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            gesture.sequence += 1
+            ended = await superVoxNativeBridge.endUI2Gesture({
+              parameterId,
+              normalizedValue: finalNormalized,
+              gestureId: gesture.gestureId,
+              sequence: gesture.sequence,
+            })
+            if (ended?.success) {
+              gesture.nativeStarted = false
+              break
+            }
+          }
         }
 
         const committed = Boolean(
           !gesture.failed
           && ended?.success
-          && Number.isFinite(ended.normalizedValue),
+          && Number.isFinite(ended.normalizedValue)
+          && Number.isFinite(ended.revision),
         )
         if (committed) {
           gesture.normalized = clamp01(ended!.normalizedValue!)
@@ -613,16 +738,28 @@ export function useUI2ParameterGesture({
             languageRef.current,
             ended?.value,
           )
-          store.endLocalGesture(parameterId, gesture.normalized)
+          store.endLocalGesture(
+            parameterId,
+            gesture.normalized,
+            ended!.revision!,
+          )
           scheduleGestureRelease(store, parameterId)
         }
         else {
           store.releaseLocalGesture(parameterId)
+          restoreGestureVisual(
+            gesture,
+            store.getNormalizedValue(parameterId),
+          )
         }
       }
       catch {
         gesture.failed = true
         store.releaseLocalGesture(parameterId)
+        restoreGestureVisual(
+          gesture,
+          store.getNormalizedValue(parameterId),
+        )
       }
       finally {
         if (activeRef.current === gesture) activeRef.current = null
@@ -640,7 +777,10 @@ export function useUI2ParameterGesture({
     event.stopPropagation()
     if (event.detail > 1) return
     event.currentTarget.focus()
-    const gesture = begin("pointer", readingRef.current.normalized)
+    const gesture = begin(
+      "pointer",
+      store.getInteractionNormalizedValue(parameterId),
+    )
     if (!gesture) return
     gesture.pointerId = event.pointerId
     gesture.startY = event.clientY
@@ -685,7 +825,7 @@ export function useUI2ParameterGesture({
       "wheel",
       activeRef.current?.kind === "wheel"
         ? activeRef.current.normalized
-        : readingRef.current.normalized,
+        : store.getInteractionNormalizedValue(parameterId),
     )
     if (!gesture || gesture.kind !== "wheel") return
     if (gesture.wheelTimer) window.clearTimeout(gesture.wheelTimer)
@@ -698,7 +838,10 @@ export function useUI2ParameterGesture({
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => {
     if (!canInteract || !supportedGestureKeys.has(event.key)) return
     event.preventDefault()
-    const gesture = begin("keyboard", readingRef.current.normalized)
+    const gesture = begin(
+      "keyboard",
+      store.getInteractionNormalizedValue(parameterId),
+    )
     if (!gesture || gesture.kind !== "keyboard") return
     if (event.key === "Home" || event.key === "End") {
       scheduleNativeUpdate(gesture, event.key === "Home" ? 0 : 1)
@@ -733,6 +876,12 @@ export function useUI2ParameterGesture({
     void (async () => {
       await finishRef.current()
       const metadata = store.getMetadata(parameterId)
+      const rollbackNormalized = store.getInteractionNormalizedValue(parameterId)
+      const rollbackPlainValue = normalizedToPlainValue(
+        metadata,
+        store.getChoices(parameterId),
+        rollbackNormalized,
+      )
       const normalized = metadata.defaultNormalizedValue
       if (!Number.isFinite(normalized)) return
       applyKnobDomValue(
@@ -743,7 +892,21 @@ export function useUI2ParameterGesture({
         languageRef.current,
         metadata.defaultValue,
       )
-      await performUI2DiscreteGesture(store, parameterId, normalized)
+      const committed = await performUI2DiscreteGesture(
+        store,
+        parameterId,
+        normalized,
+      )
+      if (!committed) {
+        applyKnobDomValue(
+          captureKnobDomTargets(rootRef.current),
+          rootRef.current,
+          parameterId,
+          rollbackNormalized,
+          languageRef.current,
+          rollbackPlainValue,
+        )
+      }
     })()
   }
 

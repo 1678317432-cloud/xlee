@@ -44,11 +44,21 @@ export class VisualFrameScheduler {
     VisualFramePhase,
     Map<string, VisualFrameSubscriber>
   >()
+  private readonly subscriberScratch = new Map<
+    VisualFramePhase,
+    VisualFrameSubscriber[]
+  >()
+  private readonly oneShotScratch = new Map<
+    VisualFramePhase,
+    VisualFrameSubscriber[]
+  >()
 
   constructor() {
     for (const phase of orderedPhases) {
       this.subscribers.set(phase, new Set())
       this.oneShotJobs.set(phase, new Map())
+      this.subscriberScratch.set(phase, [])
+      this.oneShotScratch.set(phase, [])
     }
     document.addEventListener("visibilitychange", this.handleVisibilityChange)
     window.addEventListener("pagehide", this.handlePageHide)
@@ -121,11 +131,17 @@ export class VisualFrameScheduler {
     for (const phase of orderedPhases) {
       const jobs = this.oneShotJobs.get(phase)!
       if (jobs.size > 0) {
-        const currentJobs = [...jobs.values()]
+        const currentJobs = this.oneShotScratch.get(phase)!
+        currentJobs.length = 0
+        for (const job of jobs.values()) currentJobs.push(job)
         jobs.clear()
         for (const job of currentJobs) job(now)
       }
-      for (const subscriber of [...this.subscribers.get(phase)!])
+      const currentSubscribers = this.subscriberScratch.get(phase)!
+      currentSubscribers.length = 0
+      for (const subscriber of this.subscribers.get(phase)!)
+        currentSubscribers.push(subscriber)
+      for (const subscriber of currentSubscribers)
         subscriber(now)
     }
     this.ensureRunning()

@@ -68,6 +68,11 @@ export type UI2StoreSnapshot = {
   routingOrder: readonly number[]
 }
 
+type PendingEcho = {
+  expectedNormalized: number
+  revisionFence: number
+}
+
 const parameterIds = Object.keys(UI2ParameterSchema) as UI2ParameterId[]
 const noop = () => undefined
 
@@ -249,7 +254,8 @@ export class UI2ParameterStore {
   >()
   private choices: Record<string, UI2NativeChoice[]> = {}
   private heldParameters = new Set<UI2ParameterId>()
-  private pendingEchoes = new Map<UI2ParameterId, number>()
+  private pendingEchoes = new Map<UI2ParameterId, PendingEcho>()
+  private lastAppliedRevisions = new Map<UI2ParameterId, number>()
   private snapshot: UI2StoreSnapshot
 
   constructor(mode: ModeName = "streamer") {
@@ -261,6 +267,7 @@ export class UI2ParameterStore {
         nativeText: fallback.texts[parameterId],
       })
       this.metadata.set(parameterId, fallback.metadata[parameterId])
+      this.lastAppliedRevisions.set(parameterId, fallback.revision)
     })
     this.choices = fallback.choices
     this.snapshot = {
@@ -309,6 +316,11 @@ export class UI2ParameterStore {
     return this.getReading(parameterId).normalized
   }
 
+  getInteractionNormalizedValue(parameterId: UI2ParameterId) {
+    return this.pendingEchoes.get(parameterId)?.expectedNormalized
+      ?? this.getNormalizedValue(parameterId)
+  }
+
   getMetadata(parameterId: UI2ParameterId) {
     return this.metadata.get(parameterId) ?? fallbackMetadata(parameterId)
   }
@@ -322,13 +334,27 @@ export class UI2ParameterStore {
     this.pendingEchoes.delete(parameterId)
   }
 
-  endLocalGesture(parameterId: UI2ParameterId, expectedNormalized: number) {
+  endLocalGesture(
+    parameterId: UI2ParameterId,
+    expectedNormalized: number,
+    revisionFence: number,
+  ) {
+    const safeExpected = clamp01(expectedNormalized)
+    const safeFence = Number.isFinite(revisionFence)
+      ? Math.max(0, Math.floor(revisionFence))
+      : this.snapshot.revision
     const current = this.getNormalizedValue(parameterId)
-    if (Math.abs(current - expectedNormalized) <= 1e-6) {
+    if (
+      (this.lastAppliedRevisions.get(parameterId) ?? 0) > safeFence
+      || Math.abs(current - safeExpected) <= 1e-6
+    ) {
       this.releaseLocalGesture(parameterId)
       return
     }
-    this.pendingEchoes.set(parameterId, clamp01(expectedNormalized))
+    this.pendingEchoes.set(parameterId, {
+      expectedNormalized: safeExpected,
+      revisionFence: safeFence,
+    })
   }
 
   releaseLocalGesture(parameterId: UI2ParameterId) {
@@ -373,6 +399,7 @@ export class UI2ParameterStore {
         this.readings.set(parameterId, next)
         changed.push(parameterId)
       }
+      this.lastAppliedRevisions.set(parameterId, snapshot.revision)
     })
 
     this.choices = { ...this.choices, ...snapshot.choices }
@@ -414,8 +441,15 @@ export class UI2ParameterStore {
         this.readings.set(parameterId, next)
         changed.push(parameterId)
       }
+      this.lastAppliedRevisions.set(parameterId, batch.revision)
 
-      if (this.pendingEchoes.has(parameterId)) {
+      const pendingEcho = this.pendingEchoes.get(parameterId)
+      if (
+        pendingEcho !== undefined
+        && batch.revision > pendingEcho.revisionFence
+      ) {
+        // The first post-end value is authoritative: either the matching final
+        // echo or a newer host-automation override.
         this.heldParameters.delete(parameterId)
         this.pendingEchoes.delete(parameterId)
       }

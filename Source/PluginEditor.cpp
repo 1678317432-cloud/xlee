@@ -491,10 +491,31 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                 callback(*safeThis, args, std::move(complete));
             };
         };
+    const auto guardedEventListener =
+        [safeThis, weakLifetime, browserGeneration] (auto eventCallback)
+        {
+            return [safeThis,
+                    weakLifetime,
+                    browserGeneration,
+                    callback = std::move(eventCallback)]
+                   (const juce::var& payload) mutable
+            {
+                const auto lifetime = weakLifetime.lock();
+                if (lifetime == nullptr
+                    || ! lifetime->active.load(std::memory_order_acquire)
+                    || lifetime->generation.load(std::memory_order_acquire)
+                           != browserGeneration
+                    || safeThis == nullptr
+                    || safeThis->shuttingDown.load(std::memory_order_acquire))
+                    return;
+                callback(*safeThis, payload);
+            };
+        };
 
     return Options {}
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()
+        .withInitialisationData("supervoxParameterStreamVersion", 1)
         .withInitialisationData(
             "supervoxRuntimeDiagnostics",
             juce::SystemStats::getEnvironmentVariable(
@@ -508,6 +529,33 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
         .withInitialisationData(
             "supervoxRuntimeHostKind",
             hostRuntimeAdapter.hostKindName())
+        .withEventListener("supervoxDiagnosticStream",
+                           guardedEventListener(
+                           [] (SuperVoxEditorCore&,
+                               const juce::var& payload)
+                           {
+                               if (juce::SystemStats::getEnvironmentVariable(
+                                       "SUPERVOX_RUNTIME_DIAGNOSTICS", {}) != "1")
+                                   return;
+                               const auto message = payload.toString();
+                               juce::Logger::writeToLog(
+                                   "Super Vox WebUI diagnostic: " + message);
+                               appendRuntimeDiagnostic(message);
+                           }))
+        .withEventListener("ui2ParameterGestureStream",
+                           guardedEventListener(
+                           [] (SuperVoxEditorCore& editor,
+                               const juce::var& payload)
+                           {
+                               editor.handleUi2ParameterGestureStream(payload);
+                           }))
+        .withEventListener("ui1ParameterGestureStream",
+                           guardedEventListener(
+                           [] (SuperVoxEditorCore& editor,
+                               const juce::var& payload)
+                           {
+                               editor.handleUi1ParameterGestureStream(payload);
+                           }))
         .withNativeFunction("supervoxReady",
                             guardedNativeFunction(
                             [] (SuperVoxEditorCore& editor,
@@ -628,11 +676,14 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                                 const juce::Array<juce::var>& args,
                                 NativeCompletion complete)
                             {
-                                complete(args.size() == 2
+                                complete((args.size() == 2 || args.size() == 3)
                                     && editor.setParameter(
                                         args[0].toString(),
                                         static_cast<float>(
-                                            static_cast<double>(args[1]))));
+                                            static_cast<double>(args[1])),
+                                        args.size() == 3
+                                            ? args[2].toString()
+                                            : juce::String {}));
                             }))
         .withNativeFunction("supervoxEndGesture",
                             guardedNativeFunction(
@@ -640,8 +691,18 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                                 const juce::Array<juce::var>& args,
                                 NativeCompletion complete)
                             {
-                                complete(args.size() == 1
-                                    && editor.endGesture(args[0].toString()));
+                                if (args.size() < 1 || args.size() > 2)
+                                {
+                                    complete(false);
+                                    return;
+                                }
+                                const auto finalValue = args.size() == 2
+                                    ? std::optional<float> {
+                                        static_cast<float>(
+                                            static_cast<double>(args[1])) }
+                                    : std::nullopt;
+                                complete(editor.endGesture(
+                                    args[0].toString(), finalValue));
                             }))
         .withNativeFunction("supervoxSwitchMode",
                             guardedNativeFunction(
@@ -1329,10 +1390,33 @@ void SuperVoxEditorCore::sendMeters()
 
 void SuperVoxEditorCore::timerCallback()
 {
+    for (auto& [activeParameterId, gesture] : activeGestures)
+    {
+        const auto latestValue = gesture.pendingUi2StreamValue.take();
+        if (! latestValue.has_value())
+            continue;
+
+        if (auto* parameter = getUi2WritableParameter(activeParameterId);
+            parameter != nullptr
+            && std::abs(parameter->getValue() - *latestValue) > 0.000001f)
+            parameter->setValueNotifyingHost(*latestValue);
+    }
+
     std::array<std::uint64_t, 2> dirtyMasks {
         parameterDirtyMasks[0].exchange(0, std::memory_order_acq_rel),
         parameterDirtyMasks[1].exchange(0, std::memory_order_acq_rel),
     };
+    for (const auto& [activeParameterId, gesture] : activeGestures)
+    {
+        for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+        {
+            if (activeParameterId != synchronisedParameterIds[i])
+                continue;
+            dirtyMasks[i / 64] &= ~(
+                std::uint64_t { 1 } << (i % 64));
+            break;
+        }
+    }
     const auto fullSnapshot = forceStateSync
         || fullSnapshotRequested.exchange(false, std::memory_order_acq_rel);
 
@@ -1412,12 +1496,21 @@ bool SuperVoxEditorCore::beginGesture(const juce::String& parameterId)
     return true;
 }
 
-bool SuperVoxEditorCore::setParameter(const juce::String& parameterId,
-                                                float normalisedValue)
+bool SuperVoxEditorCore::setParameter(
+    const juce::String& parameterId,
+    float normalisedValue,
+    const juce::String& requiredGestureId)
 {
     auto* parameter = getExposedParameter(parameterId);
     if (parameter == nullptr || ! std::isfinite(normalisedValue))
         return false;
+    if (requiredGestureId.isNotEmpty())
+    {
+        const auto active = activeGestures.find(parameterId);
+        if (active == activeGestures.end()
+            || active->second.gestureId != requiredGestureId)
+            return false;
+    }
     const auto safeValue = juce::jlimit(0.0f, 1.0f, normalisedValue);
     const auto isPlainAmount = parameterId == supervox::params::GO_AMOUNT
                             || parameterId == supervox::params::SPACE_AMOUNT;
@@ -1427,7 +1520,9 @@ bool SuperVoxEditorCore::setParameter(const juce::String& parameterId,
     return true;
 }
 
-bool SuperVoxEditorCore::endGesture(const juce::String& parameterId)
+bool SuperVoxEditorCore::endGesture(
+    const juce::String& parameterId,
+    std::optional<float> finalNormalisedValue)
 {
     auto* parameter = getExposedParameter(parameterId);
     if (parameter == nullptr)
@@ -1436,14 +1531,55 @@ bool SuperVoxEditorCore::endGesture(const juce::String& parameterId)
     const auto active = activeGestures.find(parameterId);
     if (active == activeGestures.end())
         return true;
+    if (active->second.gestureId != "ui1:" + parameterId)
+        return false;
+    if (finalNormalisedValue.has_value()
+        && (! std::isfinite(*finalNormalisedValue)
+            || ! setParameter(parameterId, *finalNormalisedValue)))
+        return false;
 
     parameter->endChangeGesture();
     if (active->second.undoState.getSize() > 0)
         processorRef.commitUiCommand("Change " + parameterId,
                                      active->second.undoState);
     activeGestures.erase(active);
+    for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+    {
+        if (parameterId != synchronisedParameterIds[i])
+            continue;
+        parameterDirtyMasks[i / 64].fetch_or(
+            std::uint64_t { 1 } << (i % 64),
+            std::memory_order_release);
+        break;
+    }
     commandStateDirty = true;
     return true;
+}
+
+void SuperVoxEditorCore::handleUi1ParameterGestureStream(
+    const juce::var& payload)
+{
+    jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto normalisedValue =
+        static_cast<double>(payload.getProperty("normalizedValue", {}));
+    const auto sequenceValue =
+        static_cast<double>(payload.getProperty("sequence", {}));
+    const auto active = activeGestures.find(parameterId);
+
+    if (active == activeGestures.end()
+        || active->second.gestureId != "ui1:" + parameterId
+        || ! std::isfinite(normalisedValue)
+        || ! std::isfinite(sequenceValue)
+        || sequenceValue < 0.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! active->second.sequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return;
+
+    juce::ignoreUnused(setParameter(
+        parameterId,
+        static_cast<float>(normalisedValue)));
 }
 
 void SuperVoxEditorCore::runUi2NativeOnMessageThread(
@@ -1539,6 +1675,7 @@ juce::var SuperVoxEditorCore::setUi2ParameterNormalised(
 
     const auto safeValue =
         juce::jlimit(0.0f, 1.0f, static_cast<float>(normalisedValue));
+    active->second.pendingUi2StreamValue.clear();
     if (std::abs(parameter->getValue() - safeValue) > 0.000001f)
         parameter->setValueNotifyingHost(safeValue);
 
@@ -1548,6 +1685,34 @@ juce::var SuperVoxEditorCore::setUi2ParameterNormalised(
         { "value", parameter->convertFrom0to1(parameter->getValue()) },
         { "text", nativeParameterText(*parameter) },
     });
+}
+
+void SuperVoxEditorCore::handleUi2ParameterGestureStream(
+    const juce::var& payload)
+{
+    jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+    const auto parameterId = payload.getProperty("parameterId", {}).toString();
+    const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    const auto normalisedValue =
+        static_cast<double>(payload.getProperty("normalizedValue", {}));
+    const auto sequenceValue =
+        static_cast<double>(payload.getProperty("sequence", {}));
+    auto* parameter = getUi2WritableParameter(parameterId);
+    auto active = activeGestures.find(parameterId);
+
+    if (parameter == nullptr || active == activeGestures.end()
+        || active->second.gestureId != gestureId
+        || ! std::isfinite(normalisedValue)
+        || ! std::isfinite(sequenceValue)
+        || sequenceValue < 0.0
+        || std::floor(sequenceValue) != sequenceValue
+        || ! active->second.sequence.accept(
+            static_cast<std::uint64_t>(sequenceValue)))
+        return;
+
+    juce::ignoreUnused(parameter);
+    juce::ignoreUnused(
+        active->second.pendingUi2StreamValue.store(normalisedValue));
 }
 
 juce::var SuperVoxEditorCore::stepUi2Parameter(const juce::var& payload)
@@ -1581,6 +1746,7 @@ juce::var SuperVoxEditorCore::stepUi2Parameter(const juce::var& payload)
     const auto snappedPlain = range.snapToLegalValue(
         juce::jlimit(range.start, range.end, requestedPlain));
     const auto normalisedValue = parameter->convertTo0to1(snappedPlain);
+    active->second.pendingUi2StreamValue.clear();
     if (std::abs(parameter->getValue() - normalisedValue) > 0.000001f)
         parameter->setValueNotifyingHost(normalisedValue);
 
@@ -1596,6 +1762,10 @@ juce::var SuperVoxEditorCore::endUi2Gesture(const juce::var& payload)
 {
     const auto parameterId = payload.getProperty("parameterId", {}).toString();
     const auto gestureId = payload.getProperty("gestureId", {}).toString();
+    const auto completedKey = parameterId + "|" + gestureId;
+    if (const auto completed = completedUi2GestureResults.find(completedKey);
+        completed != completedUi2GestureResults.end())
+        return completed->second;
     const auto normalisedValue =
         static_cast<double>(payload.getProperty("normalizedValue", {}));
     const auto sequenceValue =
@@ -1615,23 +1785,64 @@ juce::var SuperVoxEditorCore::endUi2Gesture(const juce::var& payload)
 
     const auto safeValue =
         juce::jlimit(0.0f, 1.0f, static_cast<float>(normalisedValue));
+    active->second.pendingUi2StreamValue.clear();
     if (std::abs(parameter->getValue() - safeValue) > 0.000001f)
         parameter->setValueNotifyingHost(safeValue);
     parameter->endChangeGesture();
 
     const auto undoState = active->second.undoState;
     activeGestures.erase(active);
+    for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+    {
+        if (parameterId != synchronisedParameterIds[i])
+            continue;
+        parameterDirtyMasks[i / 64].fetch_or(
+            std::uint64_t { 1 } << (i % 64),
+            std::memory_order_release);
+        break;
+    }
     processorRef.commitUiCommand("Change " + parameterId, undoState);
     commandStateDirty = true;
 
+    const auto result = buildCompletedUi2GestureResult(*parameter);
+    cacheCompletedUi2GestureResult(parameterId, gestureId, result);
+    return result;
+}
+
+juce::var SuperVoxEditorCore::buildCompletedUi2GestureResult(
+    juce::RangedAudioParameter& parameter) const
+{
     return object({
         { "success", true },
-        { "normalizedValue", parameter->getValue() },
-        { "value", parameter->convertFrom0to1(parameter->getValue()) },
-        { "text", nativeParameterText(*parameter) },
+        { "normalizedValue", parameter.getValue() },
+        { "value", parameter.convertFrom0to1(parameter.getValue()) },
+        { "text", nativeParameterText(parameter) },
         { "canUndo", processorRef.canUndoUiCommand() },
         { "canRedo", processorRef.canRedoUiCommand() },
+        { "revision", static_cast<juce::int64>(uiStateRevision) },
     });
+}
+
+void SuperVoxEditorCore::cacheCompletedUi2GestureResult(
+    const juce::String& parameterId,
+    const juce::String& gestureId,
+    const juce::var& result)
+{
+    constexpr std::size_t cacheLimit = 32;
+    const auto key = parameterId + "|" + gestureId;
+    if (const auto existing = completedUi2GestureResults.find(key);
+        existing != completedUi2GestureResults.end())
+    {
+        existing->second = result;
+        return;
+    }
+    if (completedUi2GestureOrder.size() >= cacheLimit)
+    {
+        completedUi2GestureResults.erase(completedUi2GestureOrder.front());
+        completedUi2GestureOrder.erase(completedUi2GestureOrder.begin());
+    }
+    completedUi2GestureOrder.push_back(key);
+    completedUi2GestureResults.emplace(key, result);
 }
 
 juce::var SuperVoxEditorCore::setUi2TubeMode(const juce::var& payload)
@@ -1989,11 +2200,37 @@ juce::var SuperVoxEditorCore::performAction(const juce::String& action,
 
 void SuperVoxEditorCore::endAllGestures()
 {
-    for (const auto& [id, gesture] : activeGestures)
+    bool endedAnyGesture = false;
+    for (auto& [id, gesture] : activeGestures)
     {
-        juce::ignoreUnused(gesture);
         if (auto* parameter = processorRef.getApvts().getParameter(id))
+        {
+            if (const auto latestValue = gesture.pendingUi2StreamValue.take();
+                latestValue.has_value()
+                && std::abs(parameter->getValue() - *latestValue) > 0.000001f)
+                parameter->setValueNotifyingHost(*latestValue);
             parameter->endChangeGesture();
+            if (gesture.undoState.getSize() > 0)
+                processorRef.commitUiCommand("Change " + id,
+                                             gesture.undoState);
+            if (! gesture.gestureId.startsWith("ui1:"))
+                cacheCompletedUi2GestureResult(
+                    id,
+                    gesture.gestureId,
+                    buildCompletedUi2GestureResult(*parameter));
+            for (std::size_t i = 0; i < synchronisedParameterIds.size(); ++i)
+            {
+                if (id != synchronisedParameterIds[i])
+                    continue;
+                parameterDirtyMasks[i / 64].fetch_or(
+                    std::uint64_t { 1 } << (i % 64),
+                    std::memory_order_release);
+                break;
+            }
+            endedAnyGesture = true;
+        }
     }
     activeGestures.clear();
+    if (endedAnyGesture)
+        commandStateDirty = true;
 }

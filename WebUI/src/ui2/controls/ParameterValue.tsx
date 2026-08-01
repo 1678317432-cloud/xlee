@@ -17,8 +17,10 @@ export function ParameterValue({
   const formatted = formatUI2Parameter(parameterId, reading.value, language)
   return (
     <span className="ui2-parameter-value">
-      <span>{formatted.value}</span>
-      {formatted.unit && <small>{formatted.unit}</small>}
+      <span className="ui2-parameter-value__text">{formatted.value}</span>
+      {formatted.unit && (
+        <small className="ui2-parameter-value__unit">{formatted.unit}</small>
+      )}
     </span>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { LocaleDictionary } from "../i18n"
 import {
   GoMacroInteractionLayer,
@@ -8,7 +8,14 @@ import { SignatureScene } from "../visual-engine/SignatureScene/SignatureScene"
 import type { WaveFlowTuning } from "../visual-engine/EnergyWave/WaveTypes"
 import { useVisualState } from "../visual-engine/Theme/ThemeProvider"
 import type { TextureDebugMode } from "../visual-engine/types"
-import { goAmountStore, useGoAmount } from "../state/GoAmountStore"
+import { goAmountStore } from "../state/GoAmountStore"
+
+function formatGoPercent(value: number) {
+  const percentValue = Math.round(Math.max(0, Math.min(1, value)) * 1000) / 10
+  return Number.isInteger(percentValue)
+    ? percentValue.toFixed(0)
+    : percentValue.toFixed(1)
+}
 
 export function SignatureVisualPlaceholder({
   interfaceMode = "ui1",
@@ -38,15 +45,20 @@ export function SignatureVisualPlaceholder({
   const state = useVisualState()
   const [interactionState, setInteractionState] =
     useState<GoMacroInteractionState>("idle")
-  const localGoAmount = useGoAmount()
+  const percentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     goAmountStore.set(state.goAmount)
   }, [state.goAmount])
-  const normalizedGo = Math.max(0, Math.min(1, localGoAmount))
-  const percentValue = Math.round(normalizedGo * 1000) / 10
-  const percent = Number.isInteger(percentValue)
-    ? percentValue.toFixed(0)
-    : percentValue.toFixed(1)
+  useEffect(() => {
+    const updatePercent = (value: number) => {
+      if (percentRef.current)
+        percentRef.current.textContent = `${formatGoPercent(value)}%`
+    }
+    updatePercent(goAmountStore.getSnapshot())
+    return goAmountStore.subscribe(updatePercent)
+  }, [])
+  const normalizedGo = Math.max(0, Math.min(1, state.goAmount))
+  const percent = formatGoPercent(normalizedGo)
   const interactionAmount =
     interfaceMode === "ui1"
       ? interactionState === "active" ? 1 : interactionState === "hover" ? 0.55 : 0
@@ -65,6 +77,7 @@ export function SignatureVisualPlaceholder({
         textureDebugMode={textureDebugMode}
         interactionAmount={interactionAmount}
         goAmount={normalizedGo}
+        goAmountSource={goAmountStore}
         onVisualEnvelopeChange={onVisualEnvelopeChange}
       />
       {interfaceMode === "ui1" && crossSectionVisible && (
@@ -98,12 +111,10 @@ export function SignatureVisualPlaceholder({
       >
           <GoMacroInteractionLayer
             value={normalizedGo}
+            valueSource={goAmountStore}
             defaultValue={defaultGoAmount}
             label={locale.signature.subtitle}
-            onValueChange={(nextValue) => {
-              goAmountStore.set(nextValue)
-              onGoAmountChange(nextValue)
-            }}
+            onValueChange={onGoAmountChange}
             onGestureStart={onGoGestureStart}
             onGestureEnd={onGoGestureEnd}
             onInteractionStateChange={(nextState) => {
@@ -114,7 +125,7 @@ export function SignatureVisualPlaceholder({
           <div className="signature-copy">
             <div className="signature-title">{locale.signature.title}</div>
             <div className="signature-subtitle">{locale.signature.subtitle}</div>
-            <div className="signature-value">{percent}%</div>
+            <div ref={percentRef} className="signature-value">{percent}%</div>
           </div>
       </div>
     </section>

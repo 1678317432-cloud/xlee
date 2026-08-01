@@ -32,8 +32,14 @@ function formatPercent(value: number) {
 
 export type GoMacroInteractionState = "idle" | "hover" | "active"
 
+type GoValueSource = {
+  getSnapshot: () => number
+  subscribe: (listener: (value: number) => void) => () => void
+}
+
 export function GoMacroInteractionLayer({
   value,
+  valueSource,
   defaultValue,
   label,
   onValueChange,
@@ -42,6 +48,7 @@ export function GoMacroInteractionLayer({
   onGestureEnd,
 }: {
   value: number
+  valueSource?: GoValueSource
   defaultValue: number
   label: string
   onValueChange: (value: number) => void
@@ -61,8 +68,28 @@ export function GoMacroInteractionLayer({
   const [pointerCaptured, setPointerCaptured] = useState(false)
   const [dragging, setDragging] = useState(false)
   const ariaValue = Number(formatPercent(value))
-  valueRef.current = value
   onValueChangeRef.current = onValueChange
+
+  function syncAccessibleValue(nextValue: number) {
+    const formatted = formatPercent(nextValue)
+    layerRef.current?.setAttribute("aria-valuenow", formatted)
+    layerRef.current?.setAttribute("aria-valuetext", `${formatted}%`)
+  }
+
+  useEffect(() => {
+    valueRef.current = clampGoValue(value)
+    syncAccessibleValue(valueRef.current)
+  }, [value])
+
+  useEffect(() => {
+    if (!valueSource) return
+    const syncValue = (nextValue: number) => {
+      valueRef.current = clampGoValue(nextValue)
+      syncAccessibleValue(valueRef.current)
+    }
+    syncValue(valueSource.getSnapshot())
+    return valueSource.subscribe(syncValue)
+  }, [valueSource])
 
   function beginGesture() {
     if (gestureActiveRef.current) return
@@ -82,6 +109,7 @@ export function GoMacroInteractionLayer({
   function scheduleValue(nextValue: number) {
     const clampedValue = clampGoValue(nextValue)
     valueRef.current = clampedValue
+    syncAccessibleValue(clampedValue)
     pendingValueRef.current = clampedValue
     if (cancelValueFrameRef.current !== null) return
 
@@ -183,7 +211,7 @@ export function GoMacroInteractionLayer({
       startY: event.clientY,
       lastY: event.clientY,
       dragRange: DRAG_RANGE_LOGICAL_PX * scale,
-      currentValue: clampGoValue(value),
+      currentValue: valueRef.current,
       dragging: false,
     }
     setPointerCaptured(true)
@@ -225,12 +253,14 @@ export function GoMacroInteractionLayer({
     const step = event.shiftKey || event.altKey ? FINE_STEP : NORMAL_STEP
     let nextValue: number | null = null
 
-    if (event.key === "ArrowUp" || event.key === "ArrowRight") nextValue = value + step
-    if (event.key === "ArrowDown" || event.key === "ArrowLeft") nextValue = value - step
+    if (event.key === "ArrowUp" || event.key === "ArrowRight")
+      nextValue = valueRef.current + step
+    if (event.key === "ArrowDown" || event.key === "ArrowLeft")
+      nextValue = valueRef.current - step
     if (event.key === "Home") nextValue = 0
     if (event.key === "End") nextValue = 1
-    if (event.key === "PageUp") nextValue = value + PAGE_STEP
-    if (event.key === "PageDown") nextValue = value - PAGE_STEP
+    if (event.key === "PageUp") nextValue = valueRef.current + PAGE_STEP
+    if (event.key === "PageDown") nextValue = valueRef.current - PAGE_STEP
     if (nextValue === null) return
 
     event.preventDefault()

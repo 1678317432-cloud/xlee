@@ -77,6 +77,17 @@ if(NOT EXISTS "${SUPER_VOX_WEBUI_DIST}/runtime-provenance.json")
     message(FATAL_ERROR "WebUI runtime provenance is missing. Re-run the WebUI production build.")
 endif()
 
+# The WebUI archive is created at configure time. Track every production asset
+# so a normal `cmake --build` cannot silently keep an older embedded frontend
+# after `pnpm build` updates dist.
+file(GLOB_RECURSE SUPER_VOX_WEBUI_DIST_FILES CONFIGURE_DEPENDS
+    LIST_DIRECTORIES false
+    "${SUPER_VOX_WEBUI_DIST}/*")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${SUPER_VOX_WEBUI_DIST_FILES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/THIRD_PARTY_LICENSES.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/COMPONENTS_USED.md")
+
 set(SUPER_VOX_SOURCE_COMMIT "unreported")
 find_package(Git QUIET)
 if(GIT_FOUND)
