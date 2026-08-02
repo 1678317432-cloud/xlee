@@ -220,6 +220,9 @@ private:
     float tubeIdleDetectorPower = 0.0f;
     float tubeIdleWetGain = 0.0f;
     bool tubeIdleStateInitialised = false;
+    bool spacePathDisabled = true;
+    bool delayPathDisabled = true;
+    bool reverbPathDisabled = true;
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
     supervox::diagnostics::AudioFlightRecorder::WorkCounters flightRecorderWork {};
 #endif

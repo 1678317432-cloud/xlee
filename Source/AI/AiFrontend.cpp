@@ -180,7 +180,6 @@ void AiFrontend::process(juce::AudioBuffer<float>& buffer,
     const auto dryAirChannels = juce::jmin(channels, dryAirBuffer.getNumChannels());
     if (profile == CleanupProfile::natural && dryAirSamples > 0 && dryAirChannels > 0)
     {
-        dryAirBuffer.clear();
         for (int channel = 0; channel < dryAirChannels; ++channel)
             dryAirBuffer.copyFrom(channel, 0, buffer, channel, 0, dryAirSamples);
     }

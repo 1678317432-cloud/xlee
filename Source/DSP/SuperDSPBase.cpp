@@ -160,17 +160,18 @@ void copyBufferNoAlloc(juce::AudioBuffer<float>& target,
                        int samplesToCopy) noexcept
 {
     const auto channels = juce::jmin(target.getNumChannels(), source.getNumChannels());
-    const auto samples = juce::jlimit(0, juce::jmin(target.getNumSamples(), source.getNumSamples()), samplesToCopy);
+    const auto requestedSamples = juce::jlimit(0, target.getNumSamples(), samplesToCopy);
+    const auto samples = juce::jmin(requestedSamples, source.getNumSamples());
 
     for (int channel = 0; channel < channels; ++channel)
         target.copyFrom(channel, 0, source, channel, 0, samples);
 
-    if (samples < target.getNumSamples())
+    if (samples < requestedSamples)
         for (int channel = 0; channel < channels; ++channel)
-            target.clear(channel, samples, target.getNumSamples() - samples);
+            target.clear(channel, samples, requestedSamples - samples);
 
     for (int channel = channels; channel < target.getNumChannels(); ++channel)
-        target.clear(channel, 0, target.getNumSamples());
+        target.clear(channel, 0, requestedSamples);
 }
 
 } // namespace
@@ -358,6 +359,9 @@ void SuperDSPBase::reset()
     tubeIdleDetectorPower = 0.0f;
     tubeIdleWetGain = 0.0f;
     tubeIdleStateInitialised = false;
+    spacePathDisabled = true;
+    delayPathDisabled = true;
+    reverbPathDisabled = true;
     crushMixSmoothed.setCurrentAndTargetValue(0.0f);
     parallelCompSendSmoothed.setCurrentAndTargetValue(0.0f);
     wideSendSmoothed.setCurrentAndTargetValue(0.0f);
@@ -997,7 +1001,7 @@ void SuperDSPBase::processCompBlock(juce::AudioBuffer<float>& buffer, const Real
         return;
     }
 
-    const int safeSamples = explicitSamplesFor(buffer, numSamples);
+    const int safeSamples = explicitSamplesFor(buffer, compBuffer, numSamples);
     if (safeSamples <= 0)
         return;
 
@@ -1376,15 +1380,23 @@ void SuperDSPBase::processSpaceDelay(juce::AudioBuffer<float>& buffer, const Rea
         pingPongFeedbackState = { 0.0f, 0.0f };
         delayMixSmoothed.setCurrentAndTargetValue(0.0f);
         delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);
+        if (! delayPathDisabled)
+        {
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-        flightRecorderWork.resetMask |= 1u << 1;
-        ++flightRecorderWork.resetCount;
-        flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(spaceDelay.getMaximumDelayInSamples())
-            * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+            flightRecorderWork.resetMask |= 1u << 1;
+            flightRecorderWork.resetCount += 3;
+            flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(spaceDelay.getMaximumDelayInSamples())
+                * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
 #endif
-        spaceDelay.reset();
+            spaceDelay.reset();
+            delayHighPass.reset();
+            delayLowPass.reset();
+        }
+        delayPathDisabled = true;
         return;
     }
+
+    delayPathDisabled = false;
 
     const auto maxDelay = static_cast<float>(spaceDelay.getMaximumDelayInSamples() - 2);
     const auto baseLeft = state.delayBpmSync ? delayMsForDivision(state.tempoBpm, state.delayLeftDivision)
@@ -1631,22 +1643,45 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
         spaceSendSmoothed.setCurrentAndTargetValue(0.0f);
         delayMixSmoothed.setCurrentAndTargetValue(0.0f);
         delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);
+        if (! spacePathDisabled)
+        {
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-        flightRecorderWork.resetMask |= 1u << 0;
-        flightRecorderWork.resetCount += 3;
-        flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(
-            spaceDelay.getMaximumDelayInSamples() + reverbPredelay.getMaximumDelayInSamples())
-            * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+            flightRecorderWork.resetMask |= 1u << 0;
+            flightRecorderWork.resetCount += 11;
+            flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(
+                spaceDelay.getMaximumDelayInSamples()
+                + reverbPredelay.getMaximumDelayInSamples()
+                + reverbDiffuserA.getMaximumDelayInSamples()
+                + reverbDiffuserB.getMaximumDelayInSamples()
+                + reverbDiffuserC.getMaximumDelayInSamples()
+                + reverbDiffuserD.getMaximumDelayInSamples())
+                * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+#endif
+            spaceDelay.reset();
+            delayHighPass.reset();
+            delayLowPass.reset();
+            reverbPredelay.reset();
+            spaceHighPass.reset();
+            spaceLowPass.reset();
+            reverbDiffuserA.reset();
+            reverbDiffuserB.reset();
+            reverbDiffuserC.reset();
+            reverbDiffuserD.reset();
+            reverb.reset();
+            reverbModPhase = 0.0f;
+        }
+        spacePathDisabled = true;
+        delayPathDisabled = true;
+        reverbPathDisabled = true;
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
         flightRecorderWork.tailClearSamples += static_cast<std::uint32_t>(safeSamples * 3);
         flightRecorderWork.tailClearBytes += static_cast<std::uint64_t>(safeSamples)
             * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float) * 3u;
 #endif
-        spaceDelay.reset();
-        reverbPredelay.reset();
-        reverb.reset();
     }
     else
     {
+        spacePathDisabled = false;
         auto renderReverb = [this, &state, safeSamples] (juce::AudioBuffer<float>& target) noexcept
         {
             auto reverbBlock = juce::dsp::AudioBlock<float>(target).getSubBlock(0, static_cast<size_t> (safeSamples));
@@ -1696,17 +1731,34 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
             if (state.reverbMix <= 0.001f)
             {
                 reverbReturnBuffer.clear(0, safeSamples);
+                if (! reverbPathDisabled)
+                {
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                flightRecorderWork.resetMask |= 1u << 2;
-                flightRecorderWork.resetCount += 2;
-                flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(reverbPredelay.getMaximumDelayInSamples())
-                    * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+                    flightRecorderWork.resetMask |= 1u << 2;
+                    flightRecorderWork.resetCount += 8;
+                    flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(
+                        reverbPredelay.getMaximumDelayInSamples()
+                        + reverbDiffuserA.getMaximumDelayInSamples()
+                        + reverbDiffuserB.getMaximumDelayInSamples()
+                        + reverbDiffuserC.getMaximumDelayInSamples()
+                        + reverbDiffuserD.getMaximumDelayInSamples())
+                        * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
 #endif
-                reverbPredelay.reset();
-                reverb.reset();
+                    reverbPredelay.reset();
+                    spaceHighPass.reset();
+                    spaceLowPass.reset();
+                    reverbDiffuserA.reset();
+                    reverbDiffuserB.reset();
+                    reverbDiffuserC.reset();
+                    reverbDiffuserD.reset();
+                    reverb.reset();
+                    reverbModPhase = 0.0f;
+                }
+                reverbPathDisabled = true;
             }
             else
             {
+                reverbPathDisabled = false;
                 copyBufferNoAlloc(reverbReturnBuffer, spaceBuffer, safeSamples);
 
                 const auto delayToReverb = juce::jlimit(0.0f, 0.16f, state.delayAmount * 0.12f);
@@ -1729,17 +1781,34 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
             if (state.reverbMix <= 0.001f)
             {
                 reverbReturnBuffer.clear(0, safeSamples);
+                if (! reverbPathDisabled)
+                {
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                flightRecorderWork.resetMask |= 1u << 2;
-                flightRecorderWork.resetCount += 2;
-                flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(reverbPredelay.getMaximumDelayInSamples())
-                    * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+                    flightRecorderWork.resetMask |= 1u << 2;
+                    flightRecorderWork.resetCount += 8;
+                    flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(
+                        reverbPredelay.getMaximumDelayInSamples()
+                        + reverbDiffuserA.getMaximumDelayInSamples()
+                        + reverbDiffuserB.getMaximumDelayInSamples()
+                        + reverbDiffuserC.getMaximumDelayInSamples()
+                        + reverbDiffuserD.getMaximumDelayInSamples())
+                        * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
 #endif
-                reverbPredelay.reset();
-                reverb.reset();
+                    reverbPredelay.reset();
+                    spaceHighPass.reset();
+                    spaceLowPass.reset();
+                    reverbDiffuserA.reset();
+                    reverbDiffuserB.reset();
+                    reverbDiffuserC.reset();
+                    reverbDiffuserD.reset();
+                    reverb.reset();
+                    reverbModPhase = 0.0f;
+                }
+                reverbPathDisabled = true;
             }
             else
             {
+                reverbPathDisabled = false;
                 copyBufferNoAlloc(reverbReturnBuffer, spaceBuffer, safeSamples);
                 renderReverb(reverbReturnBuffer);
             }
@@ -1751,16 +1820,23 @@ void SuperDSPBase::processTriplePath(juce::AudioBuffer<float>& buffer,
                 pingPongFeedbackState = { 0.0f, 0.0f };
                 delayMixSmoothed.setCurrentAndTargetValue(0.0f);
                 delayFeedbackSmoothed.setCurrentAndTargetValue(0.0f);
+                if (! delayPathDisabled)
+                {
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                flightRecorderWork.resetMask |= 1u << 1;
-                ++flightRecorderWork.resetCount;
-                flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(spaceDelay.getMaximumDelayInSamples())
-                    * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
+                    flightRecorderWork.resetMask |= 1u << 1;
+                    flightRecorderWork.resetCount += 3;
+                    flightRecorderWork.largeResetBytes += static_cast<std::uint64_t>(spaceDelay.getMaximumDelayInSamples())
+                        * static_cast<std::uint64_t>(juce::jmax(1, maxChannels)) * sizeof(float);
 #endif
-                spaceDelay.reset();
+                    spaceDelay.reset();
+                    delayHighPass.reset();
+                    delayLowPass.reset();
+                }
+                delayPathDisabled = true;
             }
             else
             {
+                delayPathDisabled = false;
                 copyBufferNoAlloc(delayReturnBuffer, spaceBuffer, safeSamples);
 
                 const auto reverbToDelay = juce::jlimit(0.0f, 0.14f, state.reverbMix * 0.10f);

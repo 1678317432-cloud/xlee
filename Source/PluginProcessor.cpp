@@ -147,19 +147,6 @@ float gainFromTrimDb(float gainDb) noexcept
     return juce::Decibels::decibelsToGain(juce::jlimit(-60.0f, 12.0f, gainDb));
 }
 
-float channelPeak(const juce::AudioBuffer<float>& buffer, int channel, int samples) noexcept
-{
-    if (channel < 0 || channel >= buffer.getNumChannels() || samples <= 0)
-        return 0.0f;
-
-    const auto* data = buffer.getReadPointer(channel);
-    auto peak = 0.0f;
-    for (int sample = 0; sample < samples; ++sample)
-        peak = juce::jmax(peak, std::abs(data[sample]));
-
-    return peak;
-}
-
 float channelRms(const juce::AudioBuffer<float>& buffer, int channel, int samples) noexcept
 {
     if (channel < 0 || channel >= buffer.getNumChannels() || samples <= 0)
@@ -518,7 +505,8 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     diagnosticCaptureExportThread.reset();
 #endif
     const auto safeSampleRate = sampleRate > 1000.0 ? sampleRate : 44100.0;
-    const auto safeBlockSize = juce::jlimit(1, 32768, samplesPerBlock);
+    const auto safeBlockSize = juce::jlimit(1, supervox::dsp::realtimeSafetyMaximumFrames,
+                                            samplesPerBlock);
     juce::dsp::ProcessSpec spec;
     spec.sampleRate = safeSampleRate;
     spec.maximumBlockSize = static_cast<juce::uint32> (safeBlockSize);
@@ -537,7 +525,8 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     const auto globalMute = loadCachedParameter(parameterHandles.globalInputMute) >= 0.5f;
     globalInputMuteSmoothed.setCurrentAndTargetValue(globalMute ? 0.0f : 1.0f);
     powerWetSmoothed.setCurrentAndTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
-    powerDryBuffer.setSize(juce::jmax(1, getTotalNumOutputChannels()), 32768,
+    powerDryBuffer.setSize(juce::jmax(1, getTotalNumOutputChannels()),
+                           supervox::dsp::realtimeSafetyMaximumFrames,
                            false, false, true);
     inputChannelLock = InputChannelLock::unknown;
     liveMonoSourceChannel = -1;
@@ -840,11 +829,74 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (! foundHostTempo)
         currentTempoBpm.store(tapTempoBpm.load(std::memory_order_relaxed), std::memory_order_relaxed);
 
+    auto state = supervox::dsp::readRealtimeState(parameterHandles);
+    state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
+    const auto powerEnabledForBlock = isPowerEnabled();
+    const auto totalFrames = buffer.getNumSamples();
+    if (totalFrames <= supervox::dsp::realtimeSafetyMaximumFrames)
+    {
+        processAudioChunk(buffer, state, foundHostTempo, powerEnabledForBlock
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                          , diagnosticCallbackEntryTick, diagnosticRevisionBegin
+#endif
+                          );
+        return;
+    }
+
+    // A host's prepareToPlay block size is only a hint. If an actual callback
+    // exceeds every fixed-capacity realtime work buffer, process the complete
+    // callback as external-memory views. SuperVox supports at most stereo, so
+    // JUCE stores these view pointers inline and performs no heap allocation.
+    const auto declaredChannels = juce::jmax(getTotalNumInputChannels(),
+                                             getTotalNumOutputChannels());
+    const auto processingChannels = juce::jmin(buffer.getNumChannels(), declaredChannels);
+    if (processingChannels <= 0)
+        return;
+
+    std::array<float*, 32> channelPointers {};
+    jassert(processingChannels < static_cast<int> (channelPointers.size()));
+    for (int channel = 0; channel < processingChannels; ++channel)
+        channelPointers[static_cast<std::size_t> (channel)] = buffer.getWritePointer(channel);
+
+    for (int startFrame = 0; startFrame < totalFrames;
+         startFrame += supervox::dsp::realtimeSafetyMaximumFrames)
+    {
+        const auto chunkFrames = juce::jmin(supervox::dsp::realtimeSafetyMaximumFrames,
+                                            totalFrames - startFrame);
+        juce::AudioBuffer<float> chunk(channelPointers.data(), processingChannels,
+                                       startFrame, chunkFrames);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+        const auto chunkEntryTick = startFrame == 0
+            ? diagnosticCallbackEntryTick
+            : static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
+#endif
+        processAudioChunk(chunk, state, foundHostTempo, powerEnabledForBlock
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                          , chunkEntryTick, diagnosticRevisionBegin
+#endif
+                          );
+    }
+}
+
+void SuperVoxAudioProcessor::processAudioChunk(
+    juce::AudioBuffer<float>& buffer,
+    const supervox::dsp::RealtimeState& state,
+    bool foundHostTempo,
+    bool powerEnabledForBlock
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    , std::uint64_t diagnosticCallbackEntryTick,
+    std::uint64_t diagnosticRevisionBegin
+#endif
+    ) noexcept
+{
+#if ! SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    juce::ignoreUnused(foundHostTempo);
+#endif
     const auto inputChannels = getTotalNumInputChannels();
     const auto outputChannels = getTotalNumOutputChannels();
     const auto bufferChannels = buffer.getNumChannels();
     const auto numSamples = buffer.getNumSamples();
-    const auto needsDryReference = ! isPowerEnabled()
+    const auto needsDryReference = ! powerEnabledForBlock
         || powerWetSmoothed.getCurrentValue() < 0.9999f;
     const auto canCaptureDry = needsDryReference
         && powerDryBuffer.getNumChannels() >= outputChannels
@@ -858,8 +910,6 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             powerDryBuffer.copyFrom(channel, 0, buffer, sourceChannel, 0, numSamples);
         }
     }
-    auto state = supervox::dsp::readRealtimeState(parameterHandles);
-    state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
     const auto globalInputMute = state.globalInputMute;
 
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
@@ -924,7 +974,7 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     recorderContext.runtime.aiCleanupProfile = static_cast<std::uint32_t>(state.aiCleanupProfile);
     recorderContext.runtime.editorGeneration = diagnosticEditorGeneration.load(std::memory_order_relaxed);
     recorderContext.runtime.uiPage = diagnosticUiPage.load(std::memory_order_relaxed);
-    recorderContext.runtime.powerOn = isPowerEnabled();
+    recorderContext.runtime.powerOn = powerEnabledForBlock;
     recorderContext.runtime.hostBypassed = ! recorderContext.runtime.powerOn;
     recorderContext.runtime.aiEnhanceParameter = state.beastMode;
     recorderContext.runtime.aiProcessingActive = ! state.beastMode;
@@ -936,67 +986,17 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 #endif
 
     captureInputMeter(buffer, inputChannels);
-    applyGlobalInputMute(buffer, juce::jmin(outputChannels, bufferChannels), globalInputMute);
+    applyGlobalInputMute(buffer, juce::jmin(inputChannels, bufferChannels), globalInputMute);
 
     if (inputChannels == 1 && outputChannels >= 2 && bufferChannels >= 2)
     {
-        auto monoSourceChannel = 0;
-
-        // Logic's AU mono-to-stereo path can expose the live mono stream on the
-        // second physical buffer channel. Normalise that host layout before DSP
-        // so the dry voice is always centred and Space/Width can stay stereo.
-        const auto leftPeak = channelPeak(buffer, 0, numSamples);
-        const auto rightPeak = channelPeak(buffer, 1, numSamples);
-        const auto leftRms = channelRms(buffer, 0, numSamples);
-        const auto rightRms = channelRms(buffer, 1, numSamples);
-        const auto leftDb = juce::Decibels::gainToDecibels(leftRms, -120.0f);
-        const auto rightDb = juce::Decibels::gainToDecibels(rightRms, -120.0f);
-        constexpr auto liveQuietMicSideDb = -58.0f;
-        constexpr auto liveOneSidedDeltaDb = 12.0f;
-        if ((leftPeak < 1.0e-7f && rightPeak > 1.0e-7f)
-            || (rightDb > liveQuietMicSideDb
-                && leftDb < liveQuietMicSideDb
-                && (rightDb - leftDb) >= liveOneSidedDeltaDb))
-            monoSourceChannel = 1;
-
-        const auto bothRealContent = leftDb > liveQuietMicSideDb
-            && rightDb > liveQuietMicSideDb
-            && std::abs(leftDb - rightDb) < 9.0f;
-        if (bothRealContent)
-            trueStereoCandidateSamples += numSamples;
-        else
-            trueStereoCandidateSamples = 0;
-
-        if (monoSourceChannel == 1)
-        {
-            inputChannelLock = InputChannelLock::rightOnlyMic;
-            liveMonoSourceChannel = 1;
-            trueStereoCandidateSamples = 0;
-        }
-        else if (inputChannelLock == InputChannelLock::rightOnlyMic)
-        {
-            if (bothRealContent && trueStereoCandidateSamples >= static_cast<int> (0.35 * getSampleRate()))
-            {
-                inputChannelLock = InputChannelLock::trueStereo;
-                liveMonoSourceChannel = -1;
-                trueStereoCandidateSamples = 0;
-            }
-            else
-            {
-                monoSourceChannel = 1;
-            }
-        }
-        else if (bothRealContent && trueStereoCandidateSamples >= static_cast<int> (0.35 * getSampleRate()))
-        {
-            inputChannelLock = InputChannelLock::trueStereo;
-            liveMonoSourceChannel = -1;
-            trueStereoCandidateSamples = 0;
-        }
-
-        if (monoSourceChannel != 0)
-            buffer.copyFrom(0, 0, buffer, monoSourceChannel, 0, numSamples);
-
+        // In a mono-input/stereo-output layout only channel 0 is host-owned
+        // input. JUCE explicitly leaves output-only channels undefined on entry,
+        // so channel 1 must never participate in source detection.
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+        inputChannelLock = InputChannelLock::leftOnlyMic;
+        liveMonoSourceChannel = 0;
+        trueStereoCandidateSamples = 0;
 
         for (auto channel = 2; channel < juce::jmin(outputChannels, bufferChannels); ++channel)
             buffer.clear(channel, 0, numSamples);
@@ -1115,9 +1115,9 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     if (canCaptureDry)
-        applyPowerBypassMix(buffer, outputChannels, numSamples);
+        applyPowerBypassMix(buffer, outputChannels, numSamples, powerEnabledForBlock);
     else
-        powerWetSmoothed.setCurrentAndTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
+        powerWetSmoothed.setCurrentAndTargetValue(powerEnabledForBlock ? 1.0f : 0.0f);
 
     captureOutputMeter(buffer, outputChannels);
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
@@ -1197,10 +1197,11 @@ void SuperVoxAudioProcessor::noteDiagnosticOperation(
 
 void SuperVoxAudioProcessor::applyPowerBypassMix(juce::AudioBuffer<float>& buffer,
                                                   int outputChannels,
-                                                  int numSamples) noexcept
+                                                  int numSamples,
+                                                  bool powerEnabledForBlock) noexcept
 {
     const auto channels = juce::jlimit(0, buffer.getNumChannels(), outputChannels);
-    powerWetSmoothed.setTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
+    powerWetSmoothed.setTargetValue(powerEnabledForBlock ? 1.0f : 0.0f);
 
     std::array<float*, 64> outputPointers {};
     std::array<const float*, 64> dryPointers {};

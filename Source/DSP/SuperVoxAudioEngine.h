@@ -15,6 +15,8 @@
 
 namespace supervox::dsp
 {
+inline constexpr int realtimeSafetyMaximumFrames = 32768;
+
 class SuperVoxAudioEngine
 {
 public:

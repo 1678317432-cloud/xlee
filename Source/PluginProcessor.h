@@ -96,6 +96,15 @@ public:
 #endif
 
 private:
+    void processAudioChunk(juce::AudioBuffer<float>& buffer,
+                           const supervox::dsp::RealtimeState& state,
+                           bool foundHostTempo,
+                           bool powerEnabledForBlock
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                           , std::uint64_t diagnosticCallbackEntryTick,
+                           std::uint64_t diagnosticRevisionBegin
+#endif
+                           ) noexcept;
     void applyPresetToParameters(int categoryIndex, int presetIndex);
     void captureModeState(int modeIndex);
     void restoreModeState(int modeIndex);
@@ -116,7 +125,8 @@ private:
                          float ceiling) noexcept;
     void applyPowerBypassMix(juce::AudioBuffer<float>& buffer,
                              int outputChannels,
-                             int numSamples) noexcept;
+                             int numSamples,
+                             bool powerEnabledForBlock) noexcept;
     void captureOutputMeter(const juce::AudioBuffer<float>& buffer,
                             int outputChannels) noexcept;
 

@@ -5,7 +5,13 @@ namespace supervox::dsp
 void SuperVoxAudioEngine::prepare(const juce::dsp::ProcessSpec& spec)
 {
     auto processingSpec = spec;
-    processingSpec.maximumBlockSize = juce::jmax<juce::uint32>(4096u, spec.maximumBlockSize);
+    // Host callbacks may exceed the prepare hint.
+    // Keep every fixed-capacity AI/DSP work buffer aligned with the processor's
+    // existing realtime safety ceiling so callbacks through that ceiling are
+    // fully processed without crossing a scratch-buffer boundary.
+    processingSpec.maximumBlockSize = juce::jmax(
+        static_cast<juce::uint32> (realtimeSafetyMaximumFrames),
+        spec.maximumBlockSize);
     aiFrontend.prepare(processingSpec.sampleRate,
                        static_cast<int> (processingSpec.maximumBlockSize),
                        static_cast<int> (processingSpec.numChannels));
