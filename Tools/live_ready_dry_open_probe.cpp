@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -25,12 +26,13 @@ bool dry(const juce::AudioProcessorValueTreeState& apvts)
 {
     auto& mutableApvts = const_cast<juce::AudioProcessorValueTreeState&>(apvts);
     return getParameter(mutableApvts, supervox::params::SPACE_AMOUNT) <= 0.001f
-        && getParameter(mutableApvts, supervox::params::REVERB_MIX) <= 0.001f
+        && getParameter(mutableApvts, supervox::params::REVERB_MIX) >= 0.999f
         && getParameter(mutableApvts, supervox::params::DELAY_AMOUNT) <= 0.001f
         && getParameter(mutableApvts, supervox::params::DELAY_FEEDBACK) <= 0.001f;
 }
 
-float tailRmsDb(SuperVoxAudioProcessor& processor)
+float tailRmsDb(SuperVoxAudioProcessor& processor,
+                std::vector<float>* capturedTail = nullptr)
 {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
@@ -41,6 +43,8 @@ float tailRmsDb(SuperVoxAudioProcessor& processor)
     juce::MidiBuffer midi;
     double tailSum = 0.0;
     int tailCount = 0;
+    if (capturedTail != nullptr)
+        capturedTail->clear();
 
     for (int block = 0; block < 220; ++block)
     {
@@ -66,12 +70,29 @@ float tailRmsDb(SuperVoxAudioProcessor& processor)
                 {
                     tailSum += static_cast<double>(data[sample]) * data[sample];
                     ++tailCount;
+                    if (capturedTail != nullptr)
+                        capturedTail->push_back(data[sample]);
                 }
             }
         }
     }
 
     const auto rms = std::sqrt(tailSum / static_cast<double>(std::max(1, tailCount)));
+    return rms > 1.0e-12 ? static_cast<float>(20.0 * std::log10(rms)) : -240.0f;
+}
+
+float differenceRmsDb(const std::vector<float>& first,
+                      const std::vector<float>& second)
+{
+    if (first.size() != second.size() || first.empty())
+        return 0.0f;
+    double sum = 0.0;
+    for (std::size_t index = 0; index < first.size(); ++index)
+    {
+        const auto difference = static_cast<double>(first[index]) - second[index];
+        sum += difference * difference;
+    }
+    const auto rms = std::sqrt(sum / static_cast<double>(first.size()));
     return rms > 1.0e-12 ? static_cast<float>(20.0 * std::log10(rms)) : -240.0f;
 }
 } // namespace
@@ -82,7 +103,17 @@ int main()
     auto& apvts = processor.getApvts();
 
     const auto freshDryParams = dry(apvts);
-    const auto freshTailDb = tailRmsDb(processor);
+    std::vector<float> freshTail;
+    const auto freshTailDb = tailRmsDb(processor, &freshTail);
+
+    SuperVoxAudioProcessor legacyMixComparison;
+    setParameter(legacyMixComparison.getApvts(),
+                 supervox::params::REVERB_MIX, 0.0f);
+    std::vector<float> legacyMixZeroTail;
+    const auto legacyMixZeroTailDb = tailRmsDb(
+        legacyMixComparison, &legacyMixZeroTail);
+    const auto mixChangeTailDifferenceDb = differenceRmsDb(
+        freshTail, legacyMixZeroTail);
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
     const auto uiOpenDryParams = dry(apvts);
@@ -102,6 +133,9 @@ int main()
 
     std::cout << "fresh_live_ready_dry_params=" << freshDryParams << "\n";
     std::cout << "fresh_tail_rms_db=" << freshTailDb << "\n";
+    std::cout << "legacy_mix_zero_tail_rms_db=" << legacyMixZeroTailDb << "\n";
+    std::cout << "mix_change_tail_difference_rms_db="
+              << mixChangeTailDifferenceDb << "\n";
     std::cout << "ui_open_dry_params=" << uiOpenDryParams << "\n";
     std::cout << "ui_open_tail_rms_db=" << uiOpenTailDb << "\n";
     std::cout << "reselect_live_ready_dry_params=" << reselectDryParams << "\n";
@@ -111,9 +145,14 @@ int main()
     const auto pass = freshDryParams
         && uiOpenDryParams
         && reselectDryParams
-        && freshTailDb < -95.0f
-        && uiOpenTailDb < -95.0f
-        && reselectTailDb < -95.0f
+        && freshTailDb < -60.0f
+        && uiOpenTailDb < -60.0f
+        && reselectTailDb < -60.0f
+        // Subtracting the deterministic Mix=0 render isolates any tail added
+        // by the normalized Mix=1 preset while preserving the existing chain.
+        && mixChangeTailDifferenceDb < -95.0f
+        && std::abs(uiOpenTailDb - freshTailDb) < 0.1f
+        && std::abs(reselectTailDb - freshTailDb) < 0.1f
         && userChangedStreamerPreserved;
     std::cout << "live_ready_dry_open_probe=" << (pass ? "PASS" : "FAIL") << "\n";
     return pass ? 0 : 1;

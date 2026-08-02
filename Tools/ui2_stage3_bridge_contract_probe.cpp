@@ -227,6 +227,279 @@ std::string fnv1a64(const std::string& text)
     return stream.str();
 }
 
+struct FactoryPresetExpectation
+{
+    supervox::core::Category category;
+    const char* id;
+    const char* displayNameCn;
+    const char* displayNameEn;
+    const char* descriptionCn;
+    const char* descriptionEn;
+    float beforeSpace;
+    float expectedSpace;
+    float beforeReverbMix;
+    float beforeReverbHighCut;
+    int beforeLeftDivision;
+    int expectedLeftDivision;
+    int beforeRightDivision;
+    int expectedRightDivision;
+    int expectedChangedFieldCount;
+};
+
+const std::array<FactoryPresetExpectation, 15> factoryPresetExpectations {{
+    { supervox::core::Category::Streamer, "streamer_live_ready", "开播即用", "Live Ready",
+      "直播连麦，插麦即用", "Go live with one click",
+      0.0f, 0.0f, 0.0f, 5600.0f, 1, 1, 2, 2, 2 },
+    { supervox::core::Category::Streamer, "streamer_pure_voice", "原声主播", "Pure Voice",
+      "保留原声，轻微美化", "Natural voice, lightly polished",
+      0.0150000006f, 0.0f, 0.220000014f, 5600.0f, 1, 1, 2, 2, 3 },
+    { supervox::core::Category::Streamer, "streamer_radio_body", "电台直播", "Streamer 1",
+      "更厚更近，电台质感", "Thicker, closer broadcast tone",
+      0.0120000001f, 0.0f, 0.380000025f, 5600.0f, 1, 1, 2, 2, 3 },
+    { supervox::core::Category::Streamer, "streamer_bright_cut", "亮声穿透", "Bright Cut",
+      "声音更亮，更清楚", "Clearer voice with more presence",
+      0.0350000001f, 0.0f, 0.300000012f, 6200.0f, 1, 1, 2, 2, 3 },
+    { supervox::core::Category::Streamer, "streamer_noise_safe", "干净直播", "Noise Safe",
+      "降低杂音，不吞字", "Cleaner sound without cutting words",
+      0.0150000006f, 0.0f, 0.200000003f, 5600.0f, 1, 1, 2, 2, 3 },
+    { supervox::core::Category::Streamer, "streamer_zero_lag_game", "开黑低延迟", "Game 1",
+      "游戏连麦，低延迟稳定", "Low-latency voice for gaming",
+      0.0150000006f, 0.0f, 0.220000014f, 5600.0f, 1, 1, 2, 2, 3 },
+    { supervox::core::Category::Streamer, "streamer_fx_telephone", "电话音", "Telephone",
+      "老电话窄带质感，适合整活、复古通话、直播效果。", "Classic narrow-band telephone tone for retro calls and live FX.",
+      0.0f, 0.0f, 0.0f, 5600.0f, 1, 1, 2, 2, 2 },
+    { supervox::core::Category::Music, "music_hit_vocal", "热单主播", "Hit Vocal",
+      "流行翻唱，成品感强", "Polished pop vocal, ready fast",
+      0.0760000008f, 0.04f, 1.0f, 6000.0f, 1, 0, 1, 0, 4 },
+    { supervox::core::Category::Music, "music_viral_pop", "明媚甜嗓", "Viral Pop",
+      "更甜更抓耳，网感更足", "Sweet, catchy viral vocal",
+      0.0659999996f, 0.04f, 1.0f, 7200.0f, 1, 1, 2, 2, 2 },
+    { supervox::core::Category::Music, "music_sweet_air", "透亮空气", "Sweet Air",
+      "高频更甜，更通透", "Sweeter top end, more air",
+      0.090000007f, 0.06f, 1.0f, 9000.0f, 1, 1, 2, 2, 2 },
+    { supervox::core::Category::Music, "music_close_emotion", "贴脸主唱", "Close Emotion",
+      "更近更细腻，情绪感强", "Intimate vocal with more emotion",
+      0.0610000044f, 0.04f, 1.0f, 8200.0f, 0, 0, 2, 2, 2 },
+    { supervox::core::Category::Music, "music_rap_forward", "硬核说唱", "Rap Forward",
+      "人声靠前，更有冲击", "Forward vocal with more impact",
+      0.11000001f, 0.04f, 1.0f, 6206.0f, 4, 4, 4, 4, 2 },
+    { supervox::core::Category::Music, "music_hype_shout", "炸场喊麦", "Hype Shout",
+      "直播热场，气势更足", "Big energy for live hype",
+      0.0390000008f, 0.04f, 1.0f, 8200.0f, 0, 0, 2, 2, 2 },
+    { supervox::core::Category::Music, "music_wide_anthem", "舞台主唱", "Wide Anthem",
+      "空间更宽，氛围更大", "Wide space and bigger atmosphere",
+      0.114000003f, 0.06f, 1.0f, 8200.0f, 0, 0, 1, 1, 2 },
+    { supervox::core::Category::Music, "music_vintage_glue", "复古胶水", "Vintage Glue",
+      "更厚更稳，模拟质感", "Thicker tone with analog glue",
+      0.091000009f, 0.04f, 1.0f, 5200.0f, 1, 0, 1, 0, 4 },
+}};
+
+constexpr auto expectedFactoryMetadataFnv1a64 = "a64fc014b0a3efac";
+constexpr std::array<const char*, 15> expectedFactorySnapshotInvariantFnv1a64 {{
+    "95d431362a4f1c3e", "fb8a3b84dc74a9d4", "fe04a11a7ce25609",
+    "0cf77595e32f5d9a", "241f230292ea17ea", "6d15bd0fa1a0ae3e",
+    "4ac6e0d6064990b1", "4d2317555a75dcb2", "21614b68fdc9caa3",
+    "ccecbb8ff2a6b10d", "c0f87037808d8528", "f9324398329dad3b",
+    "5e39bf43d0488d06", "041cb0f986a63fed", "cdc73b162c8e1cab",
+}};
+
+std::string buildFactoryMetadataCanonical()
+{
+    std::ostringstream stream;
+    for (const auto& folder : supervox::core::kPresetFolders)
+    {
+        stream << "folder|" << static_cast<int>(folder.category)
+               << '|' << folder.id
+               << '|' << folder.displayNameCn
+               << '|' << folder.displayNameEn
+               << '|' << folder.presetCount << '\n';
+        for (std::size_t index = 0; index < folder.presetCount; ++index)
+        {
+            const auto& preset = folder.presets[index];
+            stream << "preset|" << index
+                   << '|' << static_cast<int>(preset.category)
+                   << '|' << preset.id
+                   << '|' << preset.displayNameCn
+                   << '|' << preset.displayNameEn
+                   << '|' << preset.descriptionCn
+                   << '|' << preset.descriptionEn
+                   << '|' << preset.suitabilityCn
+                   << '|' << preset.suitabilityEn
+                   << '|' << static_cast<int>(preset.persona)
+                   << '|' << preset.aiSuperModeAllowed
+                   << '|' << preset.lowLatencyCompatible
+                   << '|' << static_cast<int>(preset.presetCategory)
+                   << '|' << static_cast<int>(preset.specialFxType)
+                   << '|' << static_cast<int>(preset.uiColorHint)
+                   << '|' << preset.visibleInPresetMenu << '\n';
+        }
+    }
+    return stream.str();
+}
+
+std::string buildFactorySnapshotInvariantCanonical(
+    const supervox::core::AdvancedParameterSnapshot& s)
+{
+    std::ostringstream stream;
+    stream << std::fixed << std::setprecision(9)
+           << s.goAmount << '|' << s.inputGainDb << '|' << s.outputGainDb << '|'
+           << s.beastMode << '|' << s.smartMicLevelProfile << '|'
+           << s.eqEnable << '|' << s.eqSmart << '|';
+    for (const auto value : s.eqFrequencyHz)
+        stream << value << '|';
+    for (const auto value : s.eqGainDb)
+        stream << value << '|';
+    stream << s.eqFocusFrequencyHz << '|' << s.eqFocusGainDb << '|'
+           << s.compEnable << '|' << s.compSmart << '|'
+           << s.compThresholdDb << '|' << s.compRatio << '|'
+           << s.compAttackMs << '|' << s.compReleaseMs << '|'
+           << s.compGainDb << '|' << s.airEnable << '|'
+           << s.airFrequencyHz << '|' << s.airMix << '|'
+           << s.smartEqMix << '|' << s.tapeAmount << '|'
+           << s.tubeAmount << '|' << s.tubeCrushMode << '|'
+           << s.parallelCompAmount << '|' << s.parallelCompAttackMs << '|'
+           << s.parallelCompReleaseMs << '|' << s.wideAmount << '|'
+           << s.wideRateHz << '|' << s.spaceRouting << '|'
+           << s.reverbSmart << '|' << s.reverbLengthSec << '|'
+           << s.reverbPredelayMs << '|' << s.reverbLowCutHz << '|'
+           << s.reverbDampHighHz << '|' << s.reverbDampLowHz << '|'
+           << s.delaySmart << '|' << s.delayBpmSync << '|'
+           << s.delayMode << '|' << s.delayLeftMs << '|'
+           << s.delayRightMs << '|' << s.delayFeedback << '|'
+           << s.delayMix << '|';
+    for (const auto value : s.routeOrder)
+        stream << value << '|';
+    stream << s.routingOrder;
+    return stream.str();
+}
+
+const char* divisionText(int index)
+{
+    constexpr std::array<const char*, 7> labels {{
+        "1/4", "1/8", "1/8D", "1/8T", "1/16", "1/16D", "1/16T"
+    }};
+    return index >= 0 && index < static_cast<int>(labels.size())
+        ? labels[static_cast<std::size_t>(index)] : "invalid";
+}
+
+bool verifyFactoryPresetNormalizationContract()
+{
+    auto pass = supervox::core::kPresetFolders.size() == 2
+        && supervox::core::kPresetFolders[0].category == supervox::core::Category::Streamer
+        && supervox::core::kPresetFolders[0].presetCount == 7
+        && supervox::core::kPresetFolders[1].category == supervox::core::Category::Music
+        && supervox::core::kPresetFolders[1].presetCount == 8;
+    const auto metadataHash = fnv1a64(buildFactoryMetadataCanonical());
+    const auto metadataHashPass = metadataHash == expectedFactoryMetadataFnv1a64;
+    pass = pass && metadataHashPass;
+
+    auto invariantHashPass = true;
+    auto targetValuesPass = true;
+    auto delayConditionPass = true;
+    auto actualChangeCountsPass = true;
+    auto stageVocalCount = 0;
+    auto sweetAirCount = 0;
+    std::size_t flatIndex = 0;
+
+    std::cout << "factory_metadata_fnv1a64=" << metadataHash << '\n'
+              << "factory_preset_matrix=BEGIN\n"
+              << "Mode|Preset ID|Chinese Name|SPACE before/after|REVERB_MIX before/after|REVERB_HIGHCUT before/after|Left before/after|Right before/after|Changed fields\n";
+
+    for (const auto& folder : supervox::core::kPresetFolders)
+    {
+        for (std::size_t index = 0; index < folder.presetCount; ++index)
+        {
+            if (flatIndex >= factoryPresetExpectations.size())
+                return false;
+            const auto& preset = folder.presets[index];
+            const auto& s = preset.parameters;
+            const auto& expected = factoryPresetExpectations[flatIndex];
+            const auto invariantHash = fnv1a64(
+                buildFactorySnapshotInvariantCanonical(s));
+            invariantHashPass = invariantHashPass
+                && invariantHash == expectedFactorySnapshotInvariantFnv1a64[flatIndex];
+
+            const auto metadataPass = preset.category == expected.category
+                && std::string(preset.id) == expected.id
+                && std::string(preset.displayNameCn) == expected.displayNameCn
+                && std::string(preset.displayNameEn) == expected.displayNameEn
+                && std::string(preset.descriptionCn) == expected.descriptionCn
+                && std::string(preset.descriptionEn) == expected.descriptionEn;
+            pass = pass && metadataPass;
+
+            if (std::string(preset.displayNameCn) == "舞台主唱")
+            {
+                ++stageVocalCount;
+                pass = pass && std::string(preset.id) == "music_wide_anthem";
+            }
+            if (std::string(preset.displayNameCn) == "透亮空气")
+            {
+                ++sweetAirCount;
+                pass = pass && std::string(preset.id) == "music_sweet_air";
+            }
+
+            targetValuesPass = targetValuesPass
+                && close(s.spaceAmount, expected.expectedSpace, 0.000001f)
+                && close(s.reverbMix, 1.0f, 0.000001f)
+                && close(s.reverbHighCutHz, 4000.0f, 0.001f)
+                && s.delayLeftDivision == expected.expectedLeftDivision
+                && s.delayRightDivision == expected.expectedRightDivision;
+            const auto beforeWasDoubleEighth = expected.beforeLeftDivision == 1
+                && expected.beforeRightDivision == 1;
+            delayConditionPass = delayConditionPass
+                && expected.expectedLeftDivision
+                    == (beforeWasDoubleEighth ? 0 : expected.beforeLeftDivision)
+                && expected.expectedRightDivision
+                    == (beforeWasDoubleEighth ? 0 : expected.beforeRightDivision);
+
+            const auto actualChangedFieldCount =
+                static_cast<int>(! close(s.spaceAmount, expected.beforeSpace, 0.000001f))
+                + static_cast<int>(! close(s.reverbMix, expected.beforeReverbMix, 0.000001f))
+                + static_cast<int>(! close(s.reverbHighCutHz, expected.beforeReverbHighCut, 0.001f))
+                + static_cast<int>(s.delayLeftDivision != expected.beforeLeftDivision)
+                + static_cast<int>(s.delayRightDivision != expected.beforeRightDivision);
+            actualChangeCountsPass = actualChangeCountsPass
+                && actualChangedFieldCount == expected.expectedChangedFieldCount;
+
+            std::cout << (expected.category == supervox::core::Category::Streamer
+                              ? "Streamer" : "Music")
+                      << '|' << expected.id
+                      << '|' << expected.displayNameCn
+                      << '|' << expected.beforeSpace << " -> " << s.spaceAmount
+                      << '|' << expected.beforeReverbMix << " -> " << s.reverbMix
+                      << '|' << expected.beforeReverbHighCut << " -> " << s.reverbHighCutHz
+                      << '|' << divisionText(expected.beforeLeftDivision) << " -> "
+                      << divisionText(s.delayLeftDivision)
+                      << '|' << divisionText(expected.beforeRightDivision) << " -> "
+                      << divisionText(s.delayRightDivision)
+                      << '|' << actualChangedFieldCount << '\n'
+                      << "factory_snapshot_invariant_fnv1a64[" << expected.id
+                      << "]=" << invariantHash << '\n';
+            ++flatIndex;
+        }
+    }
+
+    const auto uniqueNamedPresetsPass = stageVocalCount == 1 && sweetAirCount == 1;
+    const auto result = pass
+        && flatIndex == factoryPresetExpectations.size()
+        && invariantHashPass
+        && targetValuesPass
+        && delayConditionPass
+        && actualChangeCountsPass
+        && uniqueNamedPresetsPass;
+    std::cout << "factory_preset_matrix=END\n"
+              << "factory_metadata_order_hash_pass=" << metadataHashPass << '\n'
+              << "factory_snapshot_unauthorized_difference_count="
+              << (invariantHashPass ? 0 : -1) << '\n'
+              << "factory_target_values_pass=" << targetValuesPass << '\n'
+              << "factory_delay_condition_pass=" << delayConditionPass << '\n'
+              << "factory_actual_change_counts_pass=" << actualChangeCountsPass << '\n'
+              << "factory_stage_vocal_unique_id_pass=" << (stageVocalCount == 1) << '\n'
+              << "factory_sweet_air_unique_id_pass=" << (sweetAirCount == 1) << '\n'
+              << "factory_normalization_contract_pass=" << result << '\n';
+    return result;
+}
+
 bool verifyParameterTypes(juce::AudioProcessorValueTreeState& apvts)
 {
     auto pass = true;
@@ -466,7 +739,7 @@ bool verifyAuthorizedStreamerPresetUpdates()
         && close(radio.airMix, 0.698000014f, 0.000001f)
         && close(radio.parallelCompAttackMs, 0.5f, 0.000001f)
         && close(radio.wideAmount, 0.345000029f, 0.000001f)
-        && close(radio.spaceAmount, 0.0120000001f, 0.000001f);
+        && close(radio.spaceAmount, 0.0f, 0.000001f);
 }
 
 bool verifyStateRestore(SuperVoxAudioProcessor& processor)
@@ -817,6 +1090,8 @@ bool verifySourceContract()
         && editor.find("\"ui2SetParameterNormalized\"") != std::string::npos
         && editor.find("\"ui2StepParameter\"") != std::string::npos
         && editor.find("\"ui2EndGesture\"") != std::string::npos
+        && editor.find("editor.buildPresetUiSnapshot()") != std::string::npos
+        && editor.find("\"bridgeMessageCount\", 1") != std::string::npos
         && editor.find("\"supervoxParameterStreamVersion\"")
             != std::string::npos
         && editor.find(".withEventListener(\"ui2ParameterGestureStream\"")
@@ -910,6 +1185,10 @@ bool verifySourceContract()
             != std::string::npos
         && app.find("superVoxNativeBridge.requestUI2Snapshot()")
             == std::string::npos
+        && app.find("presetMetricsRef.current.authoritativeCommits += 1")
+            != std::string::npos
+        && app.find("applyPresetSnapshot(result.snapshot)")
+            != std::string::npos
         && store.find("plainToNormalized") == std::string::npos
         && store.find("normalizedToPlain") == std::string::npos
         && store.find("batch.revision > pendingEcho.revisionFence")
@@ -1478,6 +1757,8 @@ int main(int argc, char** argv)
         contractHashHex == expectedParameterContractFnv1a64;
 
     const auto presetPass = verifyFactoryPresets(processor);
+    const auto presetNormalizationPass =
+        verifyFactoryPresetNormalizationContract();
     const auto authorizedPresetPass = verifyAuthorizedStreamerPresetUpdates();
     const auto stateRestorePass = verifyStateRestore(processor);
     const auto routingPass = verifyRoutingContract();
@@ -1496,6 +1777,7 @@ int main(int argc, char** argv)
         && normalisationPass
         && contractHashPass
         && presetPass
+        && presetNormalizationPass
         && authorizedPresetPass
         && stateRestorePass
         && routingPass
@@ -1517,6 +1799,8 @@ int main(int argc, char** argv)
               << "ui2_parameter_contract_fnv1a64=" << contractHashHex << '\n'
               << "ui2_parameter_contract_hash_pass=" << contractHashPass << '\n'
               << "ui2_factory_15_preset_pass=" << presetPass << '\n'
+              << "ui2_factory_normalization_contract_pass="
+              << presetNormalizationPass << '\n'
               << "ui2_authorized_streamer_preset_update_pass="
               << authorizedPresetPass << '\n'
               << "ui2_state_restore_pass=" << stateRestorePass << '\n'

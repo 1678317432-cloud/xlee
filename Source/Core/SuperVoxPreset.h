@@ -684,6 +684,15 @@ inline AdvancedParameterSnapshot makeMusicSnapshot(int variation) noexcept
     return s;
 }
 
+inline AdvancedParameterSnapshot makeTelephoneSnapshot() noexcept
+{
+    auto snapshot = makeStreamerSnapshot(0);
+    snapshot.spaceAmount = 0.0f;
+    snapshot.reverbMix = 1.0f;
+    snapshot.reverbHighCutHz = 4000.0f;
+    return snapshot;
+}
+
 #include "Core/SuperVoxA4NUserSnapshots.h"
 
 inline const std::array<SuperVoxPreset, 7> kStreamerPresets {{
@@ -714,7 +723,7 @@ inline const std::array<SuperVoxPreset, 7> kStreamerPresets {{
     { Category::Streamer, "streamer_fx_telephone", reinterpret_cast<const char*>(u8"电话音"), "Telephone",
       reinterpret_cast<const char*>(u8"老电话窄带质感，适合整活、复古通话、直播效果。"), "Classic narrow-band telephone tone for retro calls and live FX.",
       reinterpret_cast<const char*>(u8"特殊"), "Special",
-      SuperVoxPersona::StreamerAuthority, true, true, makeStreamerSnapshot(0),
+      SuperVoxPersona::StreamerAuthority, true, true, makeTelephoneSnapshot(),
       PresetCategory::specialFx, SpecialFxType::telephone, PresetUiColorHint::normal }
 }};
 
