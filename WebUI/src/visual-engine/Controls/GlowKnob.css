@@ -154,8 +154,8 @@
     0 0 18px rgba(var(--accent-rgb), 0.36);
 }
 
-/* Space keeps its neutral face edge; interaction emphasis belongs to the 270°
-   progress arc, pointer, and value readout, never to a full circular ring. */
+/* Space removes the full face edge; interaction emphasis belongs only to the
+   270° progress arc, pointer, and value readout. */
 .glow-knob-control.glow-knob-control--no-full-ring .glow-knob-face {
   border-color: transparent;
   box-shadow:

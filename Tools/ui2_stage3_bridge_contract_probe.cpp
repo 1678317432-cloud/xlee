@@ -1139,7 +1139,7 @@ bool verifySpaceKnobVisualContract()
     const auto clearRef = clearBlock.find("dragRef.current = null");
     const auto releaseCapture = clearBlock.find("releasePointerCapture");
     const auto noFullRingStart = glowKnobCss.find(
-        "/* Space keeps its neutral face edge;");
+        "/* Space removes the full face edge;");
     const auto noFullRingRules = noFullRingStart != std::string::npos
         ? glowKnobCss.substr(noFullRingStart)
         : std::string {};
