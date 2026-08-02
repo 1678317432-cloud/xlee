@@ -1109,6 +1109,18 @@ void SuperVoxAudioProcessor::processAudioChunk(
             buffer.clear(channel, 0, numSamples);
     }
 
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (liveMonoSourceChannel >= 0)
+    {
+        const auto sourceMask = 1u << static_cast<std::uint32_t>(liveMonoSourceChannel);
+        for (int channel = 0; channel < juce::jmin(outputChannels, bufferChannels); ++channel)
+        {
+            audioFlightRecorder.setAllStageChannelHostSourceMask(
+                static_cast<std::uint32_t>(channel), sourceMask);
+        }
+    }
+#endif
+
     applySmoothedTrim(buffer, outputChannels, inputGainSmoothed, state.inputGainDb);
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
     audioFlightRecorder.recordStage(

@@ -1342,17 +1342,21 @@ bool runManualCaptureContract(const juce::File& exportRoot)
                       && blocksCsv.contains("host_frames")
                       && blocksCsv.contains("chunk_count")
                       && blocksCsv.contains("123.5000")
-                      && blocksCsv.contains("route_module_4"),
+                      && blocksCsv.contains("route_module_4")
+                      && blocksCsv.contains("dominant_anomaly"),
                   "block CSV persists full runtime and timing context") && pass;
     pass = expect(stagesCsv.contains("host_input") && stagesCsv.contains("stage,revision")
-                      && stagesCsv.contains("max_repeat_run"),
+                      && stagesCsv.contains("max_repeat_run")
+                      && stagesCsv.contains("sample_hold_channels"),
                   "stage CSV persists diagnostic metrics") && pass;
     pass = expect(actionsCsv.contains("parameter") && actionsCsv.contains("1196572994"),
                   "action CSV persists parameter changes") && pass;
     pass = expect(metadataJson.contains("IEEE_FLOAT_32")
                       && metadataJson.contains("SuperVoxFlightRecorderProbe")
                       && metadataJson.contains("18364758544493064720")
-                      && metadataJson.contains("reproduction_seed_known"),
+                      && metadataJson.contains("reproduction_seed_known")
+                      && metadataJson.contains("sample_hold_activity_run")
+                      && metadataJson.contains("diagnostic_schema_version"),
                   "metadata identifies lossless float evidence and stage contract") && pass;
     const auto validateWave = [&] (const char* fileName, Recorder::AudioStream stream)
     {
@@ -1422,6 +1426,742 @@ bool runAutomaticTriggerContract()
     const auto summary = recorder.captureSummary();
     return expect(recorder.getState() == Recorder::State::sealed, "nonfinite capture seals")
         && expect(summary.triggerReason == Recorder::TriggerReason::nonFinite, "nonfinite data triggers automatically");
+}
+
+bool runSampleHoldQualificationContract()
+{
+    allocationsInAudioScope.store(0, std::memory_order_release);
+
+    const auto prepareRecorder = [] (Recorder& recorder, int frames)
+    {
+        Recorder::Configuration configuration;
+        configuration.sampleRate = sampleRate;
+        configuration.preparedMaximumFrames = static_cast<std::uint32_t>(frames);
+        configuration.channels = channels;
+        configuration.preRollSeconds = 3.0;
+        configuration.postRollSeconds = 1.0;
+        configuration.deadlineAutoTriggerRatio = 0.0;
+        configuration.impossiblePeak = 64.0f;
+        configuration.boundaryJumpAbsolute = 8.0f;
+        configuration.isolatedSpikeAbsolute = 8.0f;
+        configuration.sampleHoldRun = 32;
+        return recorder.prepare(configuration, makeMetadata());
+    };
+
+    const auto processBlock = [] (Recorder& recorder,
+                                  juce::AudioBuffer<float>& input,
+                                  juce::AudioBuffer<float>& output,
+                                  std::uint64_t sequence,
+                                  int frames,
+                                  bool recordDelayStage = false)
+    {
+        auto context = makeContext(sequence, frames);
+        context.preparedMaximumFrames = static_cast<std::uint16_t>(frames);
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        if (recordDelayStage)
+            recorder.recordStage(Recorder::Stage::postDelay, output, frames);
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+    };
+
+    const auto processBlockWithDelay = [] (Recorder& recorder,
+                                           juce::AudioBuffer<float>& input,
+                                           juce::AudioBuffer<float>& delayStage,
+                                           juce::AudioBuffer<float>& output,
+                                           std::uint64_t sequence,
+                                           int frames)
+    {
+        auto context = makeContext(sequence, frames);
+        context.preparedMaximumFrames = static_cast<std::uint16_t>(frames);
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        recorder.recordStage(Recorder::Stage::postDelay, delayStage, frames);
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+    };
+
+    auto pass = true;
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold idle-DC recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        input.clear();
+        output.clear();
+        for (int block = 0; block < 8; ++block)
+        {
+            for (int channel = 0; channel < channels; ++channel)
+                for (int sample = 0; sample < blockSize; ++sample)
+                {
+                    const auto value = block == 0 && sample < 16
+                        ? -0.00020f - static_cast<float>(sample) * 0.00002f
+                        : -0.000712029f;
+                    output.setSample(channel, sample, value);
+                }
+            processBlock(recorder, input, output, static_cast<std::uint64_t>(block),
+                         blockSize, true);
+        }
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "startup silence plus settling into a stable nonzero DSP idle value does not trigger sample-hold") && pass;
+    }
+
+    for (const auto activeChannel : std::array<int, 2> { 0, 1 })
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold channel-binding recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        input.clear();
+        output.clear();
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = static_cast<float>(0.01 * std::sin(2.0 * pi * 431.0
+                * static_cast<double>(sample) / sampleRate));
+            input.setSample(activeChannel, sample, value);
+            output.setSample(activeChannel, sample, value);
+        }
+        processBlock(recorder, input, output, 0, blockSize, true);
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "one silent channel cannot borrow the active channel RMS to trigger sample-hold") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold sparse-zero recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        input.clear();
+        output.clear();
+        input.setSample(1, blockSize / 2, 0.01f);
+        output.setSample(1, blockSize / 2, 0.01f);
+        processBlock(recorder, input, output, 0, blockSize, true);
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "long zero runs around a sparse impulse do not count as a held sample") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, 16),
+                      "sample-hold oversized timeline recorder prepares with a small host hint") && pass;
+        constexpr auto oversizedFrames = 512;
+        juce::AudioBuffer<float> input(channels, oversizedFrames);
+        juce::AudioBuffer<float> stage(channels, oversizedFrames);
+        juce::AudioBuffer<float> output(channels, oversizedFrames);
+        input.clear();
+        stage.clear();
+        output.clear();
+        const auto heldValue = static_cast<float>(
+            0.02 * std::sin(2.0 * pi * 307.0 * 100.0 / sampleRate));
+        for (int sample = 0; sample < oversizedFrames; ++sample)
+        {
+            const auto liveValue = static_cast<float>(
+                0.02 * std::sin(2.0 * pi * 307.0
+                    * static_cast<double>(sample + 1) / sampleRate));
+            if (sample >= 64)
+                input.setSample(0, sample, liveValue);
+            stage.setSample(0, sample,
+                            sample < 64 ? 0.0f
+                                : sample < 100 ? liveValue
+                                : sample < 140 ? heldValue
+                                : liveValue);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        auto context = makeContext(0, oversizedFrames);
+        context.preparedMaximumFrames = 16;
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        recorder.recordStage(Recorder::Stage::postAi, stage, oversizedFrames);
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "host activity beyond the prepare hint still qualifies a later same-channel hold") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold future-activity recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> stage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        input.clear();
+        stage.clear();
+        output.clear();
+        const auto heldValue = 0.02f;
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.02f : -0.02f;
+            if (sample >= 40)
+                input.setSample(0, sample, liveValue);
+            stage.setSample(0, sample,
+                            sample < 5 ? liveValue
+                                : sample < 40 ? heldValue
+                                : liveValue);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        auto context = makeContext(0, blockSize);
+        context.preparedMaximumFrames = blockSize;
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        recorder.recordStage(Recorder::Stage::postAi, stage, blockSize);
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "future host activity cannot retroactively authorize an earlier hold") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold within-block causality recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = sample % 2 == 0 ? 0.02f : -0.02f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, blockSize);
+
+        const auto heldValue = delayStage.getSample(0, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, liveValue);
+                delayStage.setSample(channel, sample,
+                                     sample < 40 ? heldValue : liveValue);
+                output.setSample(channel, sample, liveValue);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 1, blockSize);
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "a qualified hold that recovers before block end is not hidden by future host activity") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold true-stereo isolation recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        const auto processIdentityStageBlock = [&] (std::uint64_t sequence)
+        {
+            auto context = makeContext(sequence, blockSize);
+            context.preparedMaximumFrames = blockSize;
+            audioScopeActive = true;
+            recorder.beginBlock(input, context);
+            recorder.recordStage(Recorder::Stage::postAi, delayStage, blockSize);
+            recorder.endBlock(output, channels);
+            audioScopeActive = false;
+        };
+        input.clear();
+        delayStage.clear();
+        output.clear();
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.02f : -0.02f;
+            input.setSample(0, sample, liveValue);
+            delayStage.setSample(1, sample, liveValue);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        processIdentityStageBlock(0);
+
+        const auto heldRight = delayStage.getSample(1, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            input.setSample(0, sample, liveValue);
+            input.setSample(1, sample, 0.0f);
+            delayStage.setSample(0, sample, 0.0f);
+            delayStage.setSample(1, sample, heldRight);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        processIdentityStageBlock(1);
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "an identity stage cannot borrow true-stereo host channel zero activity for channel one") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold true-stereo crossfeed recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        input.clear();
+        delayStage.clear();
+        output.clear();
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.02f : -0.02f;
+            input.setSample(0, sample, liveValue);
+            delayStage.setSample(1, sample, liveValue);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, blockSize);
+
+        const auto heldRight = delayStage.getSample(1, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            input.setSample(0, sample, liveValue);
+            input.setSample(1, sample, 0.0f);
+            delayStage.setSample(0, sample, 0.0f);
+            delayStage.setSample(1, sample, heldRight);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, -liveValue);
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 1, blockSize);
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "a crossfeed stage can bind channel one evidence to active true-stereo host channel zero") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold mono-to-stereo mapping recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        const auto processMonoBlock = [&] (std::uint64_t sequence)
+        {
+            auto context = makeContext(sequence, blockSize);
+            context.inputChannels = 1;
+            context.preparedMaximumFrames = blockSize;
+            audioScopeActive = true;
+            recorder.beginBlock(input, context);
+            recorder.recordStage(Recorder::Stage::postAi, delayStage, blockSize);
+            recorder.endBlock(output, channels);
+            audioScopeActive = false;
+        };
+
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.02f : -0.02f;
+            input.setSample(0, sample, liveValue);
+            input.setSample(1, sample, 0.0f);
+            delayStage.setSample(0, sample, liveValue);
+            delayStage.setSample(1, sample, -liveValue);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, liveValue);
+        }
+        processMonoBlock(0);
+
+        const auto heldRight = delayStage.getSample(1, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            input.setSample(0, sample, liveValue);
+            input.setSample(1, sample, 0.0f);
+            delayStage.setSample(0, sample, liveValue);
+            delayStage.setSample(1, sample, heldRight);
+            output.setSample(0, sample, liveValue);
+            output.setSample(1, sample, liveValue);
+        }
+        processMonoBlock(1);
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "mono host channel zero authorizes the copied downstream channel one hold") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "mono-to-stereo sample-hold capture seals") && pass;
+        const auto summary = recorder.captureSummary();
+        Recorder::BlockRecord holdRecord;
+        const auto delayStageIndex = static_cast<std::size_t>(Recorder::Stage::postAi);
+        pass = expect(summary.blockCount > 0
+                          && recorder.copyCapturedBlock(summary.blockCount - 1, holdRecord)
+                          && holdRecord.stages[delayStageIndex].sampleHoldChannels == 0b10u,
+                      "mono-to-stereo hold evidence identifies only downstream channel one") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold right-only source mapping recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        const auto processRightSourceBlock = [&] (std::uint64_t sequence)
+        {
+            auto context = makeContext(sequence, blockSize);
+            context.preparedMaximumFrames = blockSize;
+            audioScopeActive = true;
+            recorder.beginBlock(input, context);
+            recorder.setAllStageChannelHostSourceMask(0, 0b10u);
+            recorder.setAllStageChannelHostSourceMask(1, 0b10u);
+            recorder.recordStage(Recorder::Stage::postAi, delayStage, blockSize);
+            recorder.endBlock(output, channels);
+            audioScopeActive = false;
+        };
+
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.02f : -0.02f;
+            input.setSample(0, sample, 0.0f);
+            input.setSample(1, sample, liveValue);
+            delayStage.setSample(0, sample, -liveValue);
+            delayStage.setSample(1, sample, liveValue);
+            output.setSample(0, sample, -liveValue);
+            output.setSample(1, sample, liveValue);
+        }
+        processRightSourceBlock(0);
+
+        const auto heldLeft = delayStage.getSample(0, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            input.setSample(0, sample, 0.0f);
+            input.setSample(1, sample, liveValue);
+            delayStage.setSample(0, sample, heldLeft);
+            delayStage.setSample(1, sample, liveValue);
+            output.setSample(0, sample, -liveValue);
+            output.setSample(1, sample, liveValue);
+        }
+        processRightSourceBlock(1);
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "right-only host source authorizes its mapped downstream channel zero hold") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "right-only mapped sample-hold capture seals") && pass;
+        const auto summary = recorder.captureSummary();
+        Recorder::BlockRecord holdRecord;
+        const auto delayStageIndex = static_cast<std::size_t>(Recorder::Stage::postAi);
+        pass = expect(summary.blockCount > 0
+                          && recorder.copyCapturedBlock(summary.blockCount - 1, holdRecord)
+                          && holdRecord.stages[delayStageIndex].sampleHoldChannels == 0b01u,
+                      "right-only source mapping records only the held downstream channel zero") && pass;
+    }
+
+    for (const auto frames : std::array<int, 4> { 16, 32, 64, 512 })
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, frames),
+                      "sample-hold positive recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, frames);
+        juce::AudioBuffer<float> delayStage(channels, frames);
+        juce::AudioBuffer<float> output(channels, frames);
+        for (int sample = 0; sample < frames; ++sample)
+        {
+            const auto value = static_cast<float>(0.02 * std::sin(2.0 * pi * 307.0
+                * static_cast<double>(sample + 1) / sampleRate));
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, frames);
+
+        const auto heldValue = delayStage.getSample(0, frames - 1);
+        auto sequence = std::uint64_t { 1 };
+        for (int block = 0; block < 4 && recorder.getState() == Recorder::State::armed; ++block)
+        {
+            for (int sample = 0; sample < frames; ++sample)
+            {
+                const auto value = static_cast<float>(0.02 * std::sin(2.0 * pi * 307.0
+                    * static_cast<double>(sequence * static_cast<std::uint64_t>(frames)
+                        + static_cast<std::uint64_t>(sample) + 1u) / sampleRate));
+                for (int channel = 0; channel < channels; ++channel)
+                {
+                    input.setSample(channel, sample, value);
+                    delayStage.setSample(channel, sample, heldValue);
+                    output.setSample(channel, sample, value);
+                }
+            }
+            processBlockWithDelay(recorder, input, delayStage, output, sequence++, frames);
+        }
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "a bit-exact nonzero hold after real same-channel activity triggers across block sizes") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "sample-hold positive capture seals") && pass;
+        pass = expect(recorder.captureSummary().triggerReason == Recorder::TriggerReason::sampleHold,
+                      "qualified hold retains the sample-hold reason") && pass;
+
+        pass = expect(recorder.rearm(), "sample-hold recorder rearms") && pass;
+        for (int block = 0; block < 8; ++block)
+        {
+            for (int channel = 0; channel < channels; ++channel)
+                for (int sample = 0; sample < frames; ++sample)
+                {
+                    input.setSample(channel, sample, -0.000712029f);
+                    delayStage.setSample(channel, sample, -0.000712029f);
+                    output.setSample(channel, sample, -0.000712029f);
+                }
+            processBlockWithDelay(recorder, input, delayStage, output,
+                                  static_cast<std::uint64_t>(block), frames);
+        }
+        pass = expect(recorder.getState() == Recorder::State::armed,
+                      "rearm clears activity qualification so stable idle values do not retrigger") && pass;
+
+        for (int sample = 0; sample < frames; ++sample)
+        {
+            const auto value = sample % 2 == 0 ? 0.02f : -0.02f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 8, frames);
+        const auto freshHeldValue = delayStage.getSample(0, frames - 1);
+        auto freshSequence = std::uint64_t { 9 };
+        for (int block = 0; block < 4 && recorder.getState() == Recorder::State::armed; ++block)
+        {
+            for (int sample = 0; sample < frames; ++sample)
+            {
+                const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+                for (int channel = 0; channel < channels; ++channel)
+                {
+                    input.setSample(channel, sample, liveValue);
+                    delayStage.setSample(channel, sample, freshHeldValue);
+                    output.setSample(channel, sample, liveValue);
+                }
+            }
+            processBlockWithDelay(recorder, input, delayStage, output,
+                                  freshSequence++, frames);
+        }
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "rearm restores fresh activity-to-hold detection") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "rearmed sample-hold capture seals") && pass;
+        const auto rearmedSummary = recorder.captureSummary();
+        Recorder::BlockRecord rearmedHoldRecord;
+        const auto delayStageIndex = static_cast<std::size_t>(Recorder::Stage::postDelay);
+        pass = expect(rearmedSummary.triggerReason == Recorder::TriggerReason::sampleHold
+                          && rearmedSummary.blockCount > 0
+                          && recorder.copyCapturedBlock(rearmedSummary.blockCount - 1,
+                                                       rearmedHoldRecord)
+                          && rearmedHoldRecord.stages[delayStageIndex].sampleHoldChannels == 0b11u,
+                      "rearm restores the sample-hold reason and both-channel evidence mask") && pass;
+    }
+
+    for (const auto rate : std::array<double, 4> { 44100.0, 48000.0, 88200.0, 96000.0 })
+    {
+        Recorder recorder;
+        Recorder::Configuration configuration;
+        configuration.sampleRate = rate;
+        configuration.preparedMaximumFrames = 16;
+        configuration.channels = channels;
+        configuration.preRollSeconds = 3.0;
+        configuration.postRollSeconds = 1.0;
+        configuration.deadlineAutoTriggerRatio = 0.0;
+        configuration.impossiblePeak = 64.0f;
+        configuration.boundaryJumpAbsolute = 8.0f;
+        configuration.isolatedSpikeAbsolute = 8.0f;
+        configuration.sampleHoldRun = 0;
+        pass = expect(recorder.prepare(configuration, makeMetadata()),
+                      "sample-rate-scaled sample-hold recorder prepares") && pass;
+
+        juce::AudioBuffer<float> input(channels, 16);
+        juce::AudioBuffer<float> delayStage(channels, 16);
+        juce::AudioBuffer<float> output(channels, 16);
+        for (int sample = 0; sample < 8; ++sample)
+        {
+            const auto value = sample % 2 == 0 ? 0.02f : -0.02f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, 8);
+
+        const auto heldValue = delayStage.getSample(0, 7);
+        const auto expectedHoldSamples = static_cast<int>(std::ceil(rate * (32.0 / 48000.0)));
+        for (int heldSample = 1; heldSample <= expectedHoldSamples; ++heldSample)
+        {
+            const auto liveValue = heldSample % 2 == 0 ? 0.015f : -0.015f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, 0, liveValue);
+                delayStage.setSample(channel, 0, heldValue);
+                output.setSample(channel, 0, liveValue);
+            }
+            processBlockWithDelay(recorder, input, delayStage, output,
+                                  static_cast<std::uint64_t>(heldSample), 1);
+            if (heldSample < expectedHoldSamples)
+            {
+                pass = expect(recorder.getState() == Recorder::State::armed,
+                              "sample-hold duration does not shorten at higher sample rates") && pass;
+            }
+        }
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "sample-hold duration remains constant across supported sample rates") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "sample-rate-scaled sample-hold capture seals") && pass;
+        pass = expect(recorder.captureSummary().triggerReason == Recorder::TriggerReason::sampleHold,
+                      "sample-rate-scaled hold retains the sample-hold reason") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "sample-hold severity recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = static_cast<float>(0.02 * std::sin(2.0 * pi * 307.0
+                * static_cast<double>(sample + 1) / sampleRate));
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, blockSize);
+
+        const auto heldValue = delayStage.getSample(0, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = static_cast<float>(0.02 * std::sin(2.0 * pi * 307.0
+                * static_cast<double>(blockSize + sample + 1) / sampleRate));
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, heldValue);
+                output.setSample(channel, sample, value);
+            }
+        }
+        output.setSample(0, 7, std::numeric_limits<float>::quiet_NaN());
+        processBlockWithDelay(recorder, input, delayStage, output, 1, blockSize);
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "sample-hold severity capture seals") && pass;
+        pass = expect(recorder.captureSummary().triggerReason == Recorder::TriggerReason::nonFinite,
+                      "a later same-callback nonfinite anomaly outranks an earlier stage sample-hold candidate") && pass;
+        Recorder::BlockRecord anomalyRecord;
+        const auto summary = recorder.captureSummary();
+        pass = expect(summary.blockCount > 0
+                          && recorder.copyCapturedBlock(summary.blockCount - 1, anomalyRecord)
+                          && anomalyRecord.firstAnomaly == Recorder::TriggerReason::sampleHold
+                          && anomalyRecord.dominantAnomaly == Recorder::TriggerReason::nonFinite,
+                      "first_anomaly retains the first detector hit while trigger authority uses the dominant candidate") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "automatic-priority order recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> delayStage(channels, blockSize);
+        juce::AudioBuffer<float> anomalyStage(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = sample % 2 == 0 ? 0.02f : -0.02f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                delayStage.setSample(channel, sample, value);
+                anomalyStage.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        processBlockWithDelay(recorder, input, delayStage, output, 0, blockSize);
+
+        const auto heldValue = delayStage.getSample(0, blockSize - 1);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto liveValue = sample % 2 == 0 ? 0.015f : -0.015f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, liveValue);
+                delayStage.setSample(channel, sample, heldValue);
+                anomalyStage.setSample(channel, sample, liveValue);
+                output.setSample(channel, sample, liveValue);
+            }
+        }
+        anomalyStage.setSample(0, 3, std::numeric_limits<float>::quiet_NaN());
+        auto context = makeContext(1, blockSize);
+        context.preparedMaximumFrames = blockSize;
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        recorder.recordStage(Recorder::Stage::postAi, anomalyStage, blockSize);
+        recorder.recordStage(Recorder::Stage::postDelay, delayStage, blockSize);
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "automatic-priority order capture seals") && pass;
+        const auto summary = recorder.captureSummary();
+        Recorder::BlockRecord anomalyRecord;
+        const auto delayStageIndex = static_cast<std::size_t>(Recorder::Stage::postDelay);
+        pass = expect(summary.triggerReason == Recorder::TriggerReason::nonFinite
+                          && summary.blockCount > 0
+                          && recorder.copyCapturedBlock(summary.blockCount - 1, anomalyRecord)
+                          && anomalyRecord.firstAnomaly == Recorder::TriggerReason::nonFinite
+                          && anomalyRecord.dominantAnomaly == Recorder::TriggerReason::nonFinite
+                          && anomalyRecord.stages[delayStageIndex].sampleHoldChannels != 0,
+                      "a later lower-priority hold cannot replace an earlier nonfinite dominant anomaly") && pass;
+    }
+
+    {
+        Recorder recorder;
+        pass = expect(prepareRecorder(recorder, blockSize),
+                      "in-flight explicit-trigger recorder prepares") && pass;
+        juce::AudioBuffer<float> input(channels, blockSize);
+        juce::AudioBuffer<float> output(channels, blockSize);
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = sample % 2 == 0 ? 0.01f : -0.01f;
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                input.setSample(channel, sample, value);
+                output.setSample(channel, sample, value);
+            }
+        }
+        auto context = makeContext(0, blockSize);
+        context.preparedMaximumFrames = blockSize;
+        audioScopeActive = true;
+        recorder.beginBlock(input, context);
+        audioScopeActive = false;
+        recorder.requestTrigger(Recorder::TriggerReason::manual,
+                                Recorder::Operation::powerToggle, 0x1234u);
+        output.setSample(0, 7, std::numeric_limits<float>::quiet_NaN());
+        audioScopeActive = true;
+        recorder.endBlock(output, channels);
+        audioScopeActive = false;
+        pass = expect(recorder.getState() == Recorder::State::triggered,
+                      "in-flight Power trigger activates before shutdown sealing") && pass;
+        pass = expect(recorder.sealPartialCaptureForShutdown(),
+                      "in-flight explicit-trigger capture seals") && pass;
+        const auto summary = recorder.captureSummary();
+        pass = expect(summary.triggerReason == Recorder::TriggerReason::manual
+                          && summary.triggerOperation == Recorder::Operation::powerToggle
+                          && summary.triggerOperationRevision == 0x1234u
+                          && summary.triggerAbsoluteSample == 0,
+                      "a published Power trigger remains capture authority when the same callback also reports an anomaly") && pass;
+        Recorder::BlockRecord anomalyRecord;
+        pass = expect(summary.blockCount > 0
+                          && recorder.copyCapturedBlock(summary.blockCount - 1, anomalyRecord)
+                          && anomalyRecord.firstAnomaly == Recorder::TriggerReason::nonFinite
+                          && anomalyRecord.dominantAnomaly == Recorder::TriggerReason::nonFinite,
+                      "an automatic anomaly remains in block evidence when an explicit trigger owns the capture") && pass;
+    }
+
+    pass = expect(allocationsInAudioScope.load(std::memory_order_acquire) == 0,
+                  "sample-hold qualification performs zero intercepted C++ new allocations") && pass;
+    return pass;
 }
 
 bool runDeadlineTriggerSemanticsContract()
@@ -2194,6 +2934,7 @@ int main(int argc, char** argv)
     const auto tinyVariableBlockPass = runTinyVariableBlockRetentionContract();
     const auto manualPass = runManualCaptureContract(exportRoot);
     const auto automaticPass = runAutomaticTriggerContract();
+    const auto sampleHoldPass = runSampleHoldQualificationContract();
     const auto deadlinePass = runDeadlineTriggerSemanticsContract();
     const auto silenceRecoveryPass = runSuddenSilenceRecoveryContract();
     const auto triggeredActionPass = runTriggeredActionRetentionContract();
@@ -2206,7 +2947,7 @@ int main(int argc, char** argv)
         && reverbDisablePass
         && spaceTransitionRealtimePass
         && tinyVariableBlockPass
-        && manualPass && automaticPass && deadlinePass && silenceRecoveryPass
+        && manualPass && automaticPass && sampleHoldPass && deadlinePass && silenceRecoveryPass
         && triggeredActionPass && processorPass && hostBypassPass && removed;
     std::cout << "audio_integrity_flight_recorder=" << (pass ? "PASS" : "FAIL") << '\n';
     return pass ? 0 : 1;

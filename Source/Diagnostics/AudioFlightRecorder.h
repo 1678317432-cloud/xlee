@@ -29,6 +29,7 @@ public:
     static constexpr std::size_t maxChannels = 8;
     static constexpr std::size_t recentActionCount = 8;
     static constexpr std::size_t actionHistoryCapacity = 65536;
+    static constexpr std::uint32_t hostActivityTimelineCapacityFrames = 32768;
 
     enum class State : std::uint8_t
     {
@@ -130,7 +131,12 @@ public:
         float boundaryJumpToRmsRatio = 12.0f;
         float isolatedSpikeAbsolute = 0.35f;
         float isolatedSpikeToRmsRatio = 24.0f;
-        std::uint32_t sampleHoldRun = 32;
+        std::uint32_t sampleHoldRun = 0;
+        std::uint32_t sampleHoldActivityRun = 4;
+        double sampleHoldMinimumSeconds = 32.0 / 48000.0;
+        double sampleHoldActivityMaximumSeconds = 0.25;
+        float sampleHoldMinimumMagnitude = 1.0e-6f;
+        float sampleHoldMinimumDelta = 1.0e-7f;
         std::uint32_t metricHistoryQuantumFrames = 16;
         double transientRecoveryMaximumSeconds = 0.25;
         float channelMismatchQuietRms = 1.0e-7f;
@@ -237,6 +243,7 @@ public:
         std::uint32_t repeatedSamples = 0;
         std::uint32_t maxConsecutiveZero = 0;
         std::uint32_t maxConsecutiveRepeated = 0;
+        std::uint32_t sampleHoldChannels = 0;
     };
 
     struct WorkCounters
@@ -281,6 +288,7 @@ public:
         std::uint64_t storageSequence = 0;
         std::uint32_t stageMask = 0;
         TriggerReason firstAnomaly = TriggerReason::none;
+        TriggerReason dominantAnomaly = TriggerReason::none;
     };
 
     struct CaptureSummary
@@ -358,7 +366,22 @@ public:
         configuration.boundaryJumpToRmsRatio = std::clamp(configuration.boundaryJumpToRmsRatio, 2.0f, 128.0f);
         configuration.isolatedSpikeAbsolute = std::clamp(configuration.isolatedSpikeAbsolute, 0.05f, 8.0f);
         configuration.isolatedSpikeToRmsRatio = std::clamp(configuration.isolatedSpikeToRmsRatio, 2.0f, 256.0f);
-        configuration.sampleHoldRun = std::clamp<std::uint32_t>(configuration.sampleHoldRun, 4, 4096);
+        configuration.sampleHoldMinimumSeconds = std::clamp(
+            configuration.sampleHoldMinimumSeconds, 0.0001, 0.10);
+        if (configuration.sampleHoldRun == 0)
+        {
+            configuration.sampleHoldRun = static_cast<std::uint32_t>(std::ceil(
+                configuration.sampleRate * configuration.sampleHoldMinimumSeconds));
+        }
+        configuration.sampleHoldRun = std::clamp<std::uint32_t>(configuration.sampleHoldRun, 4, 38400);
+        configuration.sampleHoldActivityRun = std::clamp<std::uint32_t>(
+            configuration.sampleHoldActivityRun, 2, 64);
+        configuration.sampleHoldActivityMaximumSeconds = std::clamp(
+            configuration.sampleHoldActivityMaximumSeconds, 0.01, 2.0);
+        configuration.sampleHoldMinimumMagnitude = std::clamp(
+            configuration.sampleHoldMinimumMagnitude, 0.0f, 0.10f);
+        configuration.sampleHoldMinimumDelta = std::clamp(
+            configuration.sampleHoldMinimumDelta, 0.0f, 0.10f);
         configuration.metricHistoryQuantumFrames = std::clamp<std::uint32_t>(configuration.metricHistoryQuantumFrames, 1, 256);
         configuration.transientRecoveryMaximumSeconds = std::clamp(
             configuration.transientRecoveryMaximumSeconds, 0.01, 1.0);
@@ -377,6 +400,8 @@ public:
         postRollSamples = static_cast<std::uint64_t>(std::ceil(configuration.sampleRate * configuration.postRollSeconds));
         deadlineTriggerGraceSamples = static_cast<std::uint64_t>(
             std::ceil(configuration.sampleRate * configuration.deadlineTriggerGraceSeconds));
+        sampleHoldActivityMaximumSamples = static_cast<std::uint64_t>(std::ceil(
+            configuration.sampleRate * configuration.sampleHoldActivityMaximumSeconds));
 
         if (audioCapacitySamples == 0
             || audioCapacitySamples > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max() / configuration.channels))
@@ -393,12 +418,17 @@ public:
             inputAudio.assign(audioStorageCount, 0.0f);
             outputAudio.assign(audioStorageCount, 0.0f);
             blockRecords.assign(static_cast<std::size_t>(metricRecords), BlockRecord {});
+            hostActivityTimeline.assign(
+                static_cast<std::size_t>(configuration.channels)
+                    * static_cast<std::size_t>(hostActivityTimelineCapacityFrames),
+                0);
         }
         catch (...)
         {
             inputAudio.clear();
             outputAudio.clear();
             blockRecords.clear();
+            hostActivityTimeline.clear();
             return failPrepare();
         }
 
@@ -420,6 +450,14 @@ public:
             stageState.fill(0);
         for (auto& stageState : previousStageRepeatRun)
             stageState.fill(0);
+        for (auto& stageState : previousStageActivityRun)
+            stageState.fill(0);
+        for (auto& stageState : previousStageLastActivitySample)
+            stageState.fill(0);
+        hostInputActivityAtBlockStart.fill(0);
+        for (auto& stageMasks : currentStageHostSourceMasks)
+            stageMasks.fill(0);
+        currentHostActivityTimelineFrames = 0;
         for (auto& action : actionSlots)
         {
             action.operation.store(Operation::none, std::memory_order_relaxed);
@@ -445,6 +483,8 @@ public:
         triggerOperationRevision = 0;
         triggerTick = 0;
         currentBlockActive = false;
+        currentFirstAutomaticTrigger = TriggerReason::none;
+        currentAutomaticTrigger = TriggerReason::none;
         pendingTriggerReason = TriggerReason::none;
         pendingTriggerOperation = Operation::none;
         pendingTriggerRevision = 0;
@@ -623,19 +663,94 @@ public:
         currentFrames = std::min<std::uint32_t>(context.actualFrames,
                                                 static_cast<std::uint32_t>(std::max(0, input.getNumSamples())));
         currentRecord.context.actualFrames = currentFrames;
+        currentFirstAutomaticTrigger = TriggerReason::none;
         currentAutomaticTrigger = TriggerReason::none;
+        for (auto& stageMasks : currentStageHostSourceMasks)
+            stageMasks.fill(0);
+        const auto declaredHostChannels = std::min<std::uint32_t>(
+            context.inputChannels, configuration.channels);
+        const auto allDeclaredHostChannelsMask = declaredHostChannels == 0
+            ? 0u
+            : (1u << declaredHostChannels) - 1u;
+        for (std::size_t stageIndex = 0;
+             stageIndex < static_cast<std::size_t>(Stage::count);
+             ++stageIndex)
+        {
+            const auto stage = static_cast<Stage>(stageIndex);
+            const auto mayCrossfeed = stage == Stage::postTapeTube
+                || stage == Stage::postParallelBus
+                || stage == Stage::postDelay
+                || stage == Stage::postReverb
+                || stage == Stage::postSpaceSum
+                || stage == Stage::postClipLimiter
+                || stage == Stage::finalOutput;
+            for (std::uint32_t channel = 0; channel < configuration.channels; ++channel)
+            {
+                auto& sourceMask = currentStageHostSourceMasks[stageIndex]
+                    [static_cast<std::size_t>(channel)];
+                if (declaredHostChannels == 1)
+                    sourceMask = 1u;
+                else if (mayCrossfeed)
+                    sourceMask = allDeclaredHostChannelsMask;
+                else if (channel < declaredHostChannels)
+                    sourceMask = 1u << channel;
+            }
+        }
+
+        currentHostActivityTimelineFrames = std::min<std::uint32_t>(
+            currentFrames, hostActivityTimelineCapacityFrames);
+        const auto hostStageIndex = static_cast<std::size_t>(Stage::hostInput);
+        for (std::uint32_t channel = 0; channel < configuration.channels; ++channel)
+        {
+            const auto channelIndex = static_cast<std::size_t>(channel);
+            hostInputActivityAtBlockStart[channelIndex]
+                = previousStageLastActivitySample[hostStageIndex][channelIndex];
+        }
         captureRecentActions(currentRecord.recentActions);
 
         if (context.actualFrames > static_cast<std::uint32_t>(std::max(0, input.getNumSamples()))
             || context.bufferChannels > input.getNumChannels()
             || context.inputChannels > context.bufferChannels)
         {
-            currentAutomaticTrigger = TriggerReason::invalidDimensions;
+            promoteAutomaticTrigger(TriggerReason::invalidDimensions);
         }
 
         copyAudioToRing(inputAudio, input, context.inputChannels, currentFrames, totalSamplesWritten);
         recordStage(Stage::hostInput, input, static_cast<int>(currentFrames), context.inputChannels);
         consumePendingTrigger(totalSamplesWritten);
+    }
+
+    void setStageChannelHostSourceMask(Stage stage,
+                                       std::uint32_t stageChannel,
+                                       std::uint32_t hostSourceMask) noexcept
+    {
+        if (! currentBlockActive || stage >= Stage::count
+            || stageChannel >= configuration.channels)
+            return;
+
+        const auto declaredHostChannels = std::min<std::uint32_t>(
+            currentRecord.context.inputChannels, configuration.channels);
+        const auto validMask = declaredHostChannels == 0
+            ? 0u
+            : (1u << declaredHostChannels) - 1u;
+        currentStageHostSourceMasks[static_cast<std::size_t>(stage)]
+            [static_cast<std::size_t>(stageChannel)] = hostSourceMask & validMask;
+    }
+
+    void setAllStageChannelHostSourceMask(std::uint32_t stageChannel,
+                                          std::uint32_t hostSourceMask) noexcept
+    {
+        if (! currentBlockActive || stageChannel >= configuration.channels)
+            return;
+
+        const auto declaredHostChannels = std::min<std::uint32_t>(
+            currentRecord.context.inputChannels, configuration.channels);
+        const auto validMask = declaredHostChannels == 0
+            ? 0u
+            : (1u << declaredHostChannels) - 1u;
+        const auto safeMask = hostSourceMask & validMask;
+        for (auto& stageMasks : currentStageHostSourceMasks)
+            stageMasks[static_cast<std::size_t>(stageChannel)] = safeMask;
     }
 
     void recordStage(Stage stage,
@@ -654,23 +769,18 @@ public:
         currentRecord.stages[stageIndex] = metrics;
         currentRecord.stageMask |= stageBit(stage);
 
-        if (metrics.nonFinite > 0 && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::nonFinite;
-        else if (metrics.peak > configuration.impossiblePeak
-                 && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::impossiblePeak;
-        else if (metrics.boundaryStep > configuration.boundaryJumpAbsolute
-                 && metrics.boundaryStep > metrics.rms * configuration.boundaryJumpToRmsRatio
-                 && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::blockBoundaryDiscontinuity;
-        else if (metrics.peak > configuration.isolatedSpikeAbsolute
-                 && metrics.peakToRms > configuration.isolatedSpikeToRmsRatio
-                 && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::isolatedSpike;
-        else if (metrics.maxConsecutiveRepeated >= configuration.sampleHoldRun
-                 && metrics.rms > 1.0e-7f
-                 && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::sampleHold;
+        if (metrics.nonFinite > 0)
+            promoteAutomaticTrigger(TriggerReason::nonFinite);
+        if (metrics.peak > configuration.impossiblePeak)
+            promoteAutomaticTrigger(TriggerReason::impossiblePeak);
+        if (metrics.boundaryStep > configuration.boundaryJumpAbsolute
+            && metrics.boundaryStep > metrics.rms * configuration.boundaryJumpToRmsRatio)
+            promoteAutomaticTrigger(TriggerReason::blockBoundaryDiscontinuity);
+        if (metrics.peak > configuration.isolatedSpikeAbsolute
+            && metrics.peakToRms > configuration.isolatedSpikeToRmsRatio)
+            promoteAutomaticTrigger(TriggerReason::isolatedSpike);
+        if (metrics.sampleHoldChannels != 0 && currentRecord.context.runtime.powerOn)
+            promoteAutomaticTrigger(TriggerReason::sampleHold);
 
         updateTransientDetectors(stage, metrics, static_cast<std::uint32_t>(frames));
 
@@ -682,17 +792,17 @@ public:
         if (currentBlockActive)
         {
             currentRecord.work = work;
-            if (work.illegalDelayIndices > 0 && currentAutomaticTrigger == TriggerReason::none)
-                currentAutomaticTrigger = TriggerReason::illegalDelayIndex;
-            else if (work.internalBoundsViolations > 0 && currentAutomaticTrigger == TriggerReason::none)
-                currentAutomaticTrigger = TriggerReason::internalBoundsViolation;
+            if (work.illegalDelayIndices > 0)
+                promoteAutomaticTrigger(TriggerReason::illegalDelayIndex);
+            if (work.internalBoundsViolations > 0)
+                promoteAutomaticTrigger(TriggerReason::internalBoundsViolation);
         }
     }
 
     void flagAnomaly(TriggerReason reason) noexcept
     {
-        if (currentBlockActive && reason != TriggerReason::none && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = reason;
+        if (currentBlockActive && reason != TriggerReason::none)
+            promoteAutomaticTrigger(reason);
     }
 
     void endBlock(const juce::AudioBuffer<float>& output, int outputChannels) noexcept
@@ -727,28 +837,27 @@ public:
         }
 
         if (currentRecord.context.runtime.parameterRevisionBegin
-                != currentRecord.context.runtime.parameterRevisionEnd
-            && currentAutomaticTrigger == TriggerReason::none)
-            currentAutomaticTrigger = TriggerReason::parameterRevisionTear;
+                != currentRecord.context.runtime.parameterRevisionEnd)
+            promoteAutomaticTrigger(TriggerReason::parameterRevisionTear);
 
         if (! currentRecord.context.runtime.nonRealtimeRender
             && finalChunk
             && configuration.deadlineAutoTriggerRatio > 0.0
             && totalSamplesWritten + frames >= deadlineTriggerGraceSamples
-            && currentRecord.hostDeadlineTicks > 0
-            && currentAutomaticTrigger == TriggerReason::none)
+            && currentRecord.hostDeadlineTicks > 0)
         {
             if (currentRecord.hostCallbackElapsedTicks > currentRecord.hostDeadlineTicks)
-                currentAutomaticTrigger = TriggerReason::callbackOverBudget;
+                promoteAutomaticTrigger(TriggerReason::callbackOverBudget);
             else if (static_cast<double>(currentRecord.hostCallbackElapsedTicks)
                          > static_cast<double>(currentRecord.hostDeadlineTicks)
                              * configuration.deadlineAutoTriggerRatio)
-                currentAutomaticTrigger = TriggerReason::callbackNearDeadline;
+                promoteAutomaticTrigger(TriggerReason::callbackNearDeadline);
         }
 
         if (currentAutomaticTrigger != TriggerReason::none)
         {
-            currentRecord.firstAnomaly = currentAutomaticTrigger;
+            currentRecord.firstAnomaly = currentFirstAutomaticTrigger;
+            currentRecord.dominantAnomaly = currentAutomaticTrigger;
             const auto hostAbsoluteSampleStart = currentRecord.absoluteSampleStart
                     >= currentRecord.context.chunkOffsetFrames
                 ? currentRecord.absoluteSampleStart - currentRecord.context.chunkOffsetFrames
@@ -757,7 +866,8 @@ public:
                     || currentAutomaticTrigger == TriggerReason::callbackOverBudget
                 ? hostAbsoluteSampleStart
                 : currentRecord.absoluteSampleStart;
-            activateTrigger(currentAutomaticTrigger, Operation::none, 0, anomalyAbsoluteSample);
+            activateAutomaticTriggerWithPendingArbitration(
+                currentAutomaticTrigger, anomalyAbsoluteSample);
         }
 
         const auto triggered = state.load(std::memory_order_relaxed) == State::triggered;
@@ -949,6 +1059,15 @@ public:
             stageState.fill(0);
         for (auto& stageState : previousStageRepeatRun)
             stageState.fill(0);
+        for (auto& stageState : previousStageActivityRun)
+            stageState.fill(0);
+        for (auto& stageState : previousStageLastActivitySample)
+            stageState.fill(0);
+        std::fill(hostActivityTimeline.begin(), hostActivityTimeline.end(), 0);
+        hostInputActivityAtBlockStart.fill(0);
+        for (auto& stageMasks : currentStageHostSourceMasks)
+            stageMasks.fill(0);
+        currentHostActivityTimelineFrames = 0;
 
         triggerReason = TriggerReason::none;
         triggerOperation = Operation::none;
@@ -967,6 +1086,7 @@ public:
         nextMetricSample = 0;
         previousHostCallbackStartTick = 0;
         currentRecord = {};
+        currentFirstAutomaticTrigger = TriggerReason::none;
         currentAutomaticTrigger = TriggerReason::none;
         currentFrames = 0;
         currentBlockActive = false;
@@ -1054,6 +1174,41 @@ private:
         return actionWriterGate.load(std::memory_order_acquire) & actionWriterCountMask;
     }
 
+    static constexpr int triggerPriority(TriggerReason reason) noexcept
+    {
+        switch (reason)
+        {
+            case TriggerReason::none: return 0;
+            case TriggerReason::manual: return 0;
+            case TriggerReason::callbackNearDeadline: return 5;
+            case TriggerReason::sampleHold: return 10;
+            case TriggerReason::suddenSilence: return 20;
+            case TriggerReason::channelMismatch: return 20;
+            case TriggerReason::blockBoundaryDiscontinuity: return 30;
+            case TriggerReason::isolatedSpike: return 35;
+            case TriggerReason::callbackOverBudget: return 40;
+            case TriggerReason::parameterRevisionTear: return 50;
+            case TriggerReason::invalidDimensions: return 60;
+            case TriggerReason::internalBoundsViolation: return 70;
+            case TriggerReason::illegalDelayIndex: return 70;
+            case TriggerReason::illegalInputChannelRead: return 70;
+            case TriggerReason::impossiblePeak: return 80;
+            case TriggerReason::nonFinite: return 90;
+            case TriggerReason::processCrashSuspected: return 100;
+        }
+        return 0;
+    }
+
+    void promoteAutomaticTrigger(TriggerReason reason) noexcept
+    {
+        if (reason == TriggerReason::none || reason == TriggerReason::manual)
+            return;
+        if (currentFirstAutomaticTrigger == TriggerReason::none)
+            currentFirstAutomaticTrigger = reason;
+        if (triggerPriority(reason) > triggerPriority(currentAutomaticTrigger))
+            currentAutomaticTrigger = reason;
+    }
+
     void updateTransientDetectors(Stage stage,
                                   const StageMetrics& metrics,
                                   std::uint32_t frames) noexcept
@@ -1076,9 +1231,8 @@ private:
                 {
                     if (candidate.accumulatedFrames <= maximumFrames
                         && revisionStable(candidate)
-                        && currentRecord.context.runtime.powerOn
-                        && currentAutomaticTrigger == TriggerReason::none)
-                        currentAutomaticTrigger = TriggerReason::suddenSilence;
+                        && currentRecord.context.runtime.powerOn)
+                        promoteAutomaticTrigger(TriggerReason::suddenSilence);
                     candidate = {};
                 }
                 else if (candidate.accumulatedFrames > maximumFrames
@@ -1119,9 +1273,8 @@ private:
             {
                 if (candidate.accumulatedFrames <= maximumFrames
                     && revisionStable(candidate)
-                    && currentRecord.context.runtime.powerOn
-                    && currentAutomaticTrigger == TriggerReason::none)
-                    currentAutomaticTrigger = TriggerReason::channelMismatch;
+                    && currentRecord.context.runtime.powerOn)
+                    promoteAutomaticTrigger(TriggerReason::channelMismatch);
                 candidate = {};
             }
             else if (candidate.accumulatedFrames > maximumFrames
@@ -1246,19 +1399,75 @@ private:
         return "unknown";
     }
 
-    void consumePendingTrigger(std::uint64_t absoluteSample) noexcept
+    bool consumePendingTrigger(std::uint64_t absoluteSample) noexcept
     {
-        if (pendingTriggerState.load(std::memory_order_acquire) != PendingTriggerState::ready)
-            return;
+        auto expected = PendingTriggerState::ready;
+        if (! pendingTriggerState.compare_exchange_strong(
+                expected, PendingTriggerState::writing,
+                std::memory_order_acq_rel, std::memory_order_acquire))
+            return false;
 
         const auto reason = pendingTriggerReason;
         const auto operation = pendingTriggerOperation;
         const auto revision = pendingTriggerRevision;
+        const auto activated = activateTrigger(reason, operation, revision, absoluteSample);
+        if (! activated
+            && state.load(std::memory_order_acquire) == State::rearming)
+        {
+            pendingTriggerState.store(PendingTriggerState::ready, std::memory_order_release);
+            return false;
+        }
+        pendingTriggerReason = TriggerReason::none;
+        pendingTriggerOperation = Operation::none;
+        pendingTriggerRevision = 0;
         pendingTriggerState.store(PendingTriggerState::empty, std::memory_order_release);
-        activateTrigger(reason, operation, revision, absoluteSample);
+        return activated;
     }
 
-    void activateTrigger(TriggerReason reason,
+    void activateAutomaticTriggerWithPendingArbitration(
+        TriggerReason reason, std::uint64_t absoluteSample) noexcept
+    {
+        if (state.load(std::memory_order_acquire) != State::armed)
+            return;
+
+        auto pending = pendingTriggerState.load(std::memory_order_acquire);
+        if (pending == PendingTriggerState::ready)
+        {
+            consumePendingTrigger(absoluteSample);
+            return;
+        }
+        if (pending == PendingTriggerState::writing)
+            return;
+
+        auto expected = PendingTriggerState::empty;
+        if (! pendingTriggerState.compare_exchange_strong(
+                expected, PendingTriggerState::writing,
+                std::memory_order_acq_rel, std::memory_order_acquire))
+        {
+            if (expected == PendingTriggerState::ready)
+                consumePendingTrigger(absoluteSample);
+            return;
+        }
+
+        if (activateTrigger(reason, Operation::none, 0, absoluteSample))
+        {
+            pendingTriggerState.store(PendingTriggerState::empty, std::memory_order_release);
+            return;
+        }
+
+        if (state.load(std::memory_order_acquire) == State::rearming)
+        {
+            pendingTriggerReason = reason;
+            pendingTriggerOperation = Operation::none;
+            pendingTriggerRevision = 0;
+            pendingTriggerState.store(PendingTriggerState::ready, std::memory_order_release);
+            return;
+        }
+
+        pendingTriggerState.store(PendingTriggerState::empty, std::memory_order_release);
+    }
+
+    bool activateTrigger(TriggerReason reason,
                          Operation operation,
                          std::uint64_t revision,
                          std::uint64_t absoluteSample) noexcept
@@ -1267,13 +1476,14 @@ private:
         if (! state.compare_exchange_strong(expected, State::triggered,
                                              std::memory_order_acq_rel,
                                              std::memory_order_relaxed))
-            return;
+            return false;
 
         triggerReason = reason;
         triggerOperation = operation;
         triggerOperationRevision = revision;
         triggerTick = static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
         triggerAbsoluteSample = absoluteSample;
+        return true;
     }
 
     void sealCapture() noexcept
@@ -1364,27 +1574,52 @@ private:
         double leftSquareSum = 0.0;
         double rightSquareSum = 0.0;
         std::uint64_t finiteSamples = 0;
+        const auto hostStageIndex = static_cast<std::size_t>(Stage::hostInput);
+        const auto isHostInputStage = stageIndex == hostStageIndex;
 
         for (int channel = 0; channel < channels; ++channel)
         {
+            const auto channelIndex = static_cast<std::size_t>(channel);
             const auto* samples = buffer.getReadPointer(channel);
-            auto previous = previousStageLast[stageIndex][static_cast<std::size_t>(channel)];
-            auto zeroRun = previousStageZeroRun[stageIndex][static_cast<std::size_t>(channel)];
-            auto repeatRun = previousStageRepeatRun[stageIndex][static_cast<std::size_t>(channel)];
+            auto previous = previousStageLast[stageIndex][channelIndex];
+            auto zeroRun = previousStageZeroRun[stageIndex][channelIndex];
+            auto repeatRun = previousStageRepeatRun[stageIndex][channelIndex];
+            auto activityRun = previousStageActivityRun[stageIndex][channelIndex];
+            auto lastActivitySample = previousStageLastActivitySample[stageIndex][channelIndex];
+            auto* hostTimelineForChannel = isHostInputStage
+                    && ! hostActivityTimeline.empty()
+                ? hostActivityTimeline.data()
+                    + channelIndex * static_cast<std::size_t>(hostActivityTimelineCapacityFrames)
+                : nullptr;
             for (int sample = 0; sample < frames; ++sample)
             {
                 const auto raw = samples[sample];
+                if (hostTimelineForChannel != nullptr
+                    && sample < static_cast<int>(currentHostActivityTimelineFrames))
+                {
+                    hostTimelineForChannel[static_cast<std::size_t>(sample)] = lastActivitySample;
+                }
                 if (! std::isfinite(raw))
                 {
                     ++metrics.nonFinite;
                     previous = 0.0f;
                     zeroRun = 0;
                     repeatRun = 0;
+                    activityRun = 0;
+                    lastActivitySample = 0;
+                    if (hostTimelineForChannel != nullptr
+                        && sample < static_cast<int>(currentHostActivityTimelineFrames))
+                    {
+                        hostTimelineForChannel[static_cast<std::size_t>(sample)] = 0;
+                    }
                     continue;
                 }
 
                 const auto magnitude = std::abs(raw);
                 const auto step = std::abs(raw - previous);
+                const auto previousMagnitude = std::abs(previous);
+                const auto sampleOneBased = currentRecord.absoluteSampleStart
+                    + static_cast<std::uint64_t>(sample) + 1u;
                 metrics.peak = std::max(metrics.peak, magnitude);
                 metrics.maxStep = std::max(metrics.maxStep, step);
                 if (sample == 0)
@@ -1404,15 +1639,82 @@ private:
                     zeroRun = 0;
                 }
 
-                if (std::bit_cast<std::uint32_t>(raw) == std::bit_cast<std::uint32_t>(previous))
+                const auto eligibleNonzero = magnitude > configuration.sampleHoldMinimumMagnitude;
+                const auto bitwiseRepeated = std::bit_cast<std::uint32_t>(raw)
+                    == std::bit_cast<std::uint32_t>(previous);
+                if (eligibleNonzero && bitwiseRepeated)
                 {
                     ++metrics.repeatedSamples;
-                    ++repeatRun;
+                    if (repeatRun < std::numeric_limits<std::uint32_t>::max())
+                        ++repeatRun;
                     metrics.maxConsecutiveRepeated = std::max(metrics.maxConsecutiveRepeated, repeatRun);
+                    activityRun = 0;
+
+                    const auto stageActivityRecent = lastActivitySample != 0
+                        && sampleOneBased >= lastActivitySample
+                        && sampleOneBased - lastActivitySample <= sampleHoldActivityMaximumSamples;
+                    auto hostActivityRecent = false;
+                    auto hostSourceMask = currentStageHostSourceMasks[stageIndex][channelIndex];
+                    for (std::uint32_t hostChannel = 0;
+                         hostChannel < configuration.channels && hostSourceMask != 0;
+                         ++hostChannel)
+                    {
+                        const auto hostChannelBit = 1u << hostChannel;
+                        if ((hostSourceMask & hostChannelBit) == 0)
+                            continue;
+                        hostSourceMask &= ~hostChannelBit;
+                        const auto hostChannelIndex = static_cast<std::size_t>(hostChannel);
+                        const auto hostActivitySample
+                            = sample < static_cast<int>(currentHostActivityTimelineFrames)
+                                && ! hostActivityTimeline.empty()
+                            ? hostActivityTimeline[
+                                hostChannelIndex
+                                    * static_cast<std::size_t>(hostActivityTimelineCapacityFrames)
+                                + static_cast<std::size_t>(sample)]
+                            : hostInputActivityAtBlockStart[hostChannelIndex];
+                        if (hostActivitySample != 0
+                            && sampleOneBased >= hostActivitySample
+                            && sampleOneBased - hostActivitySample
+                                <= sampleHoldActivityMaximumSamples)
+                        {
+                            hostActivityRecent = true;
+                            break;
+                        }
+                    }
+                    if (repeatRun >= configuration.sampleHoldRun
+                        && stageActivityRecent
+                        && hostActivityRecent)
+                    {
+                        metrics.sampleHoldChannels |= static_cast<std::uint32_t>(1u << channel);
+                    }
                 }
                 else
                 {
                     repeatRun = 0;
+                    const auto meaningfulChange = eligibleNonzero
+                        && previousMagnitude > configuration.sampleHoldMinimumMagnitude
+                        && step > configuration.sampleHoldMinimumDelta;
+                    if (meaningfulChange)
+                    {
+                        if (activityRun < std::numeric_limits<std::uint32_t>::max())
+                            ++activityRun;
+                        if (activityRun >= configuration.sampleHoldActivityRun)
+                        {
+                            lastActivitySample = sampleOneBased;
+                        }
+                    }
+                    else
+                    {
+                        activityRun = 0;
+                        if (! eligibleNonzero)
+                            lastActivitySample = 0;
+                    }
+                }
+
+                if (hostTimelineForChannel != nullptr
+                    && sample < static_cast<int>(currentHostActivityTimelineFrames))
+                {
+                    hostTimelineForChannel[static_cast<std::size_t>(sample)] = lastActivitySample;
                 }
 
                 const auto value = static_cast<double>(raw);
@@ -1426,9 +1728,11 @@ private:
                 previous = raw;
             }
 
-            previousStageLast[stageIndex][static_cast<std::size_t>(channel)] = previous;
-            previousStageZeroRun[stageIndex][static_cast<std::size_t>(channel)] = zeroRun;
-            previousStageRepeatRun[stageIndex][static_cast<std::size_t>(channel)] = repeatRun;
+            previousStageLast[stageIndex][channelIndex] = previous;
+            previousStageZeroRun[stageIndex][channelIndex] = zeroRun;
+            previousStageRepeatRun[stageIndex][channelIndex] = repeatRun;
+            previousStageActivityRun[stageIndex][channelIndex] = activityRun;
+            previousStageLastActivitySample[stageIndex][channelIndex] = lastActivitySample;
         }
 
         metrics.firstLeft = buffer.getSample(0, 0);
@@ -1583,7 +1887,7 @@ private:
         }
 
         output->writeText(
-            "ordinal,storage_sequence,callback_sequence,absolute_sample,frames,host_frames,chunk_offset,chunk_index,chunk_count,host_exceeds_prepare_hint,prepared_max_frames,input_channels,output_channels,buffer_channels,callback_thread_id,obs_instance_id,host_callback_start_tick,chunk_start_tick,callback_interval_ticks,chunk_elapsed_ticks,chunk_deadline_ticks,host_elapsed_ticks,host_deadline_ticks,deadline_risk,deadline_miss,non_realtime_render,stage_mask,first_anomaly,reset_mask,reset_count,reset_bytes,tail_clear_samples,tail_clear_bytes,safe_frames,internal_capacity_exceeded,internal_bounds_violations,illegal_delay_indices,revision_begin,revision_end,power,host_bypassed,ai_enhance_parameter,ai_processing_active,ai_cleanup_profile,mode,preset_index,preset_id,user_preset_active,user_preset_name_hash,go,space,delay,reverb,effective_bpm,host_bpm,tap_bpm,host_tempo_available,delay_sync,delay_mode,delay_left_division,delay_right_division,delay_left_ms,delay_right_ms,delay_feedback,reverb_length,reverb_predelay,reverb_highcut,reverb_lowcut,reverb_damp_high,reverb_damp_low,tube_mode,space_routing,routing_order,route_module_0,route_module_1,route_module_2,route_module_3,route_module_4,editor_open,editor_generation,ui_page\n",
+            "ordinal,storage_sequence,callback_sequence,absolute_sample,frames,host_frames,chunk_offset,chunk_index,chunk_count,host_exceeds_prepare_hint,prepared_max_frames,input_channels,output_channels,buffer_channels,callback_thread_id,obs_instance_id,host_callback_start_tick,chunk_start_tick,callback_interval_ticks,chunk_elapsed_ticks,chunk_deadline_ticks,host_elapsed_ticks,host_deadline_ticks,deadline_risk,deadline_miss,non_realtime_render,stage_mask,first_anomaly,reset_mask,reset_count,reset_bytes,tail_clear_samples,tail_clear_bytes,safe_frames,internal_capacity_exceeded,internal_bounds_violations,illegal_delay_indices,revision_begin,revision_end,power,host_bypassed,ai_enhance_parameter,ai_processing_active,ai_cleanup_profile,mode,preset_index,preset_id,user_preset_active,user_preset_name_hash,go,space,delay,reverb,effective_bpm,host_bpm,tap_bpm,host_tempo_available,delay_sync,delay_mode,delay_left_division,delay_right_division,delay_left_ms,delay_right_ms,delay_feedback,reverb_length,reverb_predelay,reverb_highcut,reverb_lowcut,reverb_damp_high,reverb_damp_low,tube_mode,space_routing,routing_order,route_module_0,route_module_1,route_module_2,route_module_3,route_module_4,editor_open,editor_generation,ui_page,dominant_anomaly\n",
             false, false, "\n");
         BlockRecord record;
         for (std::uint64_t offset = 0; offset < summary.blockCandidateCount; ++offset)
@@ -1680,7 +1984,8 @@ private:
                  << juce::String(record.context.runtime.routeOrder[4]) << ','
                  << (record.context.runtime.editorOpen ? "1" : "0") << ','
                  << juce::String(record.context.runtime.editorGeneration) << ','
-                 << juce::String(record.context.runtime.uiPage) << '\n';
+                 << juce::String(record.context.runtime.uiPage) << ','
+                 << triggerName(record.dominantAnomaly) << '\n';
             output->writeText(line, false, false, "\n");
         }
         output->flush();
@@ -1705,7 +2010,7 @@ private:
         }
 
         output->writeText(
-            "ordinal,absolute_sample,stage,revision,peak,rms,dc,max_step,boundary_step,peak_to_rms,first_left,first_right,last_left,last_right,left_rms,right_rms,left_right_rms_delta,nonfinite,subnormal,near_full_scale,zero_samples,repeated_samples,max_zero_run,max_repeat_run\n",
+            "ordinal,absolute_sample,stage,revision,peak,rms,dc,max_step,boundary_step,peak_to_rms,first_left,first_right,last_left,last_right,left_rms,right_rms,left_right_rms_delta,nonfinite,subnormal,near_full_scale,zero_samples,repeated_samples,max_zero_run,max_repeat_run,sample_hold_channels\n",
             false, false, "\n");
         BlockRecord record;
         for (std::uint64_t offset = 0; offset < summary.blockCandidateCount; ++offset)
@@ -1745,7 +2050,8 @@ private:
                      << juce::String(metrics.zeroSamples) << ','
                      << juce::String(metrics.repeatedSamples) << ','
                      << juce::String(metrics.maxConsecutiveZero) << ','
-                     << juce::String(metrics.maxConsecutiveRepeated) << '\n';
+                     << juce::String(metrics.maxConsecutiveRepeated) << ','
+                     << juce::String(metrics.sampleHoldChannels) << '\n';
                 output->writeText(line, false, false, "\n");
             }
         }
@@ -1810,6 +2116,7 @@ private:
                    juce::String& error) const
     {
         auto* object = new juce::DynamicObject();
+        object->setProperty("diagnostic_schema_version", 2);
         object->setProperty("source_commit", juce::String::fromUTF8(summary.staticMetadata.sourceCommit.data()));
         object->setProperty("webui_archive_sha256", juce::String::fromUTF8(summary.staticMetadata.webUiArchiveSha256.data()));
         object->setProperty("build_type", juce::String::fromUTF8(summary.staticMetadata.buildType.data()));
@@ -1829,6 +2136,13 @@ private:
         object->setProperty("post_roll_seconds", configuration.postRollSeconds);
         object->setProperty("deadline_auto_trigger_ratio", configuration.deadlineAutoTriggerRatio);
         object->setProperty("deadline_trigger_grace_seconds", configuration.deadlineTriggerGraceSeconds);
+        object->setProperty("sample_hold_run", static_cast<int>(configuration.sampleHoldRun));
+        object->setProperty("sample_hold_activity_run", static_cast<int>(configuration.sampleHoldActivityRun));
+        object->setProperty("sample_hold_activity_maximum_seconds", configuration.sampleHoldActivityMaximumSeconds);
+        object->setProperty("sample_hold_minimum_magnitude", configuration.sampleHoldMinimumMagnitude);
+        object->setProperty("sample_hold_minimum_delta", configuration.sampleHoldMinimumDelta);
+        object->setProperty("host_activity_timeline_capacity_frames",
+                            static_cast<int>(hostActivityTimelineCapacityFrames));
         object->setProperty("metric_history_quantum_frames", static_cast<int>(configuration.metricHistoryQuantumFrames));
         object->setProperty("stage_count", static_cast<int>(Stage::count));
         object->setProperty("wav_encoding", "IEEE_FLOAT_32");
@@ -1855,10 +2169,16 @@ private:
     std::vector<float> inputAudio;
     std::vector<float> outputAudio;
     std::vector<BlockRecord> blockRecords;
+    std::vector<std::uint64_t> hostActivityTimeline;
     std::array<std::array<float, maxChannels>, static_cast<std::size_t>(Stage::count)> previousStageLast {};
     std::array<float, static_cast<std::size_t>(Stage::count)> previousStageRms {};
     std::array<std::array<std::uint32_t, maxChannels>, static_cast<std::size_t>(Stage::count)> previousStageZeroRun {};
     std::array<std::array<std::uint32_t, maxChannels>, static_cast<std::size_t>(Stage::count)> previousStageRepeatRun {};
+    std::array<std::array<std::uint32_t, maxChannels>, static_cast<std::size_t>(Stage::count)> previousStageActivityRun {};
+    std::array<std::array<std::uint64_t, maxChannels>, static_cast<std::size_t>(Stage::count)> previousStageLastActivitySample {};
+    std::array<std::uint64_t, maxChannels> hostInputActivityAtBlockStart {};
+    std::array<std::array<std::uint32_t, maxChannels>,
+               static_cast<std::size_t>(Stage::count)> currentStageHostSourceMasks {};
     std::array<TransientCandidate, static_cast<std::size_t>(Stage::count)> silenceCandidates {};
     std::array<TransientCandidate, static_cast<std::size_t>(Stage::count)> channelMismatchCandidates {};
     std::array<AtomicActionSlot, actionHistoryCapacity> actionSlots {};
@@ -1875,6 +2195,7 @@ private:
     std::uint64_t preRollSamples = 0;
     std::uint64_t postRollSamples = 0;
     std::uint64_t deadlineTriggerGraceSamples = 0;
+    std::uint64_t sampleHoldActivityMaximumSamples = 0;
     std::uint64_t totalSamplesWritten = 0;
     std::uint64_t totalBlocksWritten = 0;
     std::uint64_t totalMetricRecordsWritten = 0;
@@ -1890,8 +2211,10 @@ private:
     Operation triggerOperation = Operation::none;
     std::uint64_t triggerOperationRevision = 0;
     BlockRecord currentRecord {};
+    TriggerReason currentFirstAutomaticTrigger = TriggerReason::none;
     TriggerReason currentAutomaticTrigger = TriggerReason::none;
     std::uint32_t currentFrames = 0;
+    std::uint32_t currentHostActivityTimelineFrames = 0;
     bool currentBlockActive = false;
 };
 
