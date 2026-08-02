@@ -1,6 +1,7 @@
 #include "Diagnostics/AudioFlightRecorder.h"
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <limits>
 #include <new>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -154,6 +156,18 @@ bool expect(bool condition, const char* message)
     if (! condition)
         std::cerr << "FAIL: " << message << '\n';
     return condition;
+}
+
+bool setProcessorPlainParameter(SuperVoxAudioProcessor& processor,
+                                const char* parameterId,
+                                float plainValue)
+{
+    if (auto* parameter = processor.getApvts().getParameter(parameterId))
+    {
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(plainValue));
+        return true;
+    }
+    return false;
 }
 
 Recorder::StaticMetadata makeMetadata()
@@ -333,6 +347,812 @@ bool runHostInputDeclaredChannelContract()
                   "output-only poison never wins trigger authority")
         && expect(poisonChannelIsZero,
                   "output-only poison channel is zero-filled in evidence");
+}
+
+bool runProcessorMonoOutputOnlyChannelIsolationContract()
+{
+    SuperVoxAudioProcessor referenceProcessor;
+    SuperVoxAudioProcessor poisonedProcessor;
+    const auto monoToStereoLayout = juce::AudioProcessor::BusesLayout {
+        { juce::AudioChannelSet::mono() },
+        { juce::AudioChannelSet::stereo() }
+    };
+    if (! expect(referenceProcessor.setBusesLayout(monoToStereoLayout),
+                 "reference processor accepts mono-input/stereo-output layout")
+        || ! expect(poisonedProcessor.setBusesLayout(monoToStereoLayout),
+                    "poisoned processor accepts mono-input/stereo-output layout"))
+        return false;
+
+    referenceProcessor.prepareToPlay(sampleRate, blockSize);
+    poisonedProcessor.prepareToPlay(sampleRate, blockSize);
+    juce::AudioBuffer<float> referenceBlock(channels, blockSize);
+    juce::AudioBuffer<float> poisonedBlock(channels, blockSize);
+    juce::MidiBuffer referenceMidi;
+    juce::MidiBuffer poisonedMidi;
+    auto pass = true;
+    auto maximumDifference = 0.0f;
+    auto allFinite = true;
+    std::uint64_t absoluteSample = 0;
+
+    allocationsInAudioScope.store(0, std::memory_order_release);
+    for (int blockIndex = 0; blockIndex < 12; ++blockIndex)
+    {
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / sampleRate;
+            const auto declaredMono = static_cast<float>(0.00020 * std::sin(2.0 * pi * 307.0 * t));
+            const auto outputOnlyPoison = static_cast<float>(0.31 * std::sin(2.0 * pi * 911.0 * t + 0.37));
+            referenceBlock.setSample(0, sample, declaredMono);
+            referenceBlock.setSample(1, sample, 0.0f);
+            poisonedBlock.setSample(0, sample, declaredMono);
+            poisonedBlock.setSample(1, sample, outputOnlyPoison);
+        }
+
+        audioScopeActive = true;
+        referenceProcessor.processBlock(referenceBlock, referenceMidi);
+        poisonedProcessor.processBlock(poisonedBlock, poisonedMidi);
+        audioScopeActive = false;
+
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            for (int sample = 0; sample < blockSize; ++sample)
+            {
+                const auto reference = referenceBlock.getSample(channel, sample);
+                const auto poisoned = poisonedBlock.getSample(channel, sample);
+                allFinite = allFinite && std::isfinite(reference) && std::isfinite(poisoned);
+                maximumDifference = juce::jmax(maximumDifference, std::abs(reference - poisoned));
+            }
+        }
+        absoluteSample += blockSize;
+    }
+
+    pass = expect(allFinite, "mono-to-stereo output remains finite with output-only poison") && pass;
+    pass = expect(maximumDifference <= 1.0e-6f,
+                  "declared mono input is independent of output-only channel contents") && pass;
+    pass = expect(allocationsInAudioScope.load(std::memory_order_acquire) == 0,
+                  "mono output-only isolation performs zero intercepted callback allocations") && pass;
+    referenceProcessor.releaseResources();
+    poisonedProcessor.releaseResources();
+    return pass;
+}
+
+bool runProcessorOversizeBlockContract()
+{
+    constexpr int oversizedFrames = 8192;
+    SuperVoxAudioProcessor processor;
+    if (! expect(processor.setBusesLayout(juce::AudioProcessor::BusesLayout {
+                    { juce::AudioChannelSet::stereo() },
+                    { juce::AudioChannelSet::stereo() }
+                }),
+                "oversize processor accepts stereo layout"))
+        return false;
+
+    processor.prepareToPlay(sampleRate, blockSize);
+    auto& recorder = processor.getAudioFlightRecorderForDiagnostics();
+    recorder.requestTrigger(Recorder::TriggerReason::manual,
+                            Recorder::Operation::powerToggle, 8801);
+    juce::AudioBuffer<float> block(channels, oversizedFrames);
+    juce::MidiBuffer midi;
+    for (int sample = 0; sample < oversizedFrames; ++sample)
+    {
+        const auto t = static_cast<double>(sample) / sampleRate;
+        const auto value = static_cast<float>(0.025 * std::sin(2.0 * pi * 233.0 * t));
+        block.setSample(0, sample, value);
+        block.setSample(1, sample, value);
+    }
+
+    allocationsInAudioScope.store(0, std::memory_order_release);
+    audioScopeActive = true;
+    processor.processBlock(block, midi);
+    audioScopeActive = false;
+    auto allFinite = true;
+    for (int channel = 0; channel < channels; ++channel)
+        for (int sample = 0; sample < oversizedFrames; ++sample)
+            allFinite = allFinite && std::isfinite(block.getSample(channel, sample));
+
+    processor.releaseResources();
+    const auto summary = recorder.captureSummary();
+    Recorder::BlockRecord record;
+    auto foundOversizedRecord = false;
+    auto processedWholeBlock = false;
+    for (std::uint64_t index = 0; index < summary.blockCount; ++index)
+    {
+        if (! recorder.copyCapturedBlock(index, record)
+            || record.context.actualFrames != oversizedFrames)
+            continue;
+        foundOversizedRecord = true;
+        processedWholeBlock = ! record.work.oversizeBlock
+            && record.work.internalBoundsViolations == 0
+            && record.work.safeFrames == oversizedFrames;
+    }
+
+    return expect(allFinite, "actual block above prepare hint remains finite")
+        && expect(foundOversizedRecord, "oversize callback is retained in flight-recorder evidence")
+        && expect(processedWholeBlock, "actual block above prepare hint is processed without internal truncation")
+        && expect(allocationsInAudioScope.load(std::memory_order_acquire) == 0,
+                  "oversize callback performs zero intercepted C++ new allocations");
+}
+
+bool runProcessorAbsoluteOversizeChunkContract()
+{
+    constexpr int processingCapacityFrames = supervox::dsp::realtimeSafetyMaximumFrames;
+    constexpr int oversizedFrames = processingCapacityFrames + 257;
+    SuperVoxAudioProcessor oversizedProcessor;
+    SuperVoxAudioProcessor chunkedReferenceProcessor;
+    const auto stereoLayout = juce::AudioProcessor::BusesLayout {
+        { juce::AudioChannelSet::stereo() },
+        { juce::AudioChannelSet::stereo() }
+    };
+    if (! expect(oversizedProcessor.setBusesLayout(stereoLayout),
+                 "absolute-oversize processor accepts stereo layout")
+        || ! expect(chunkedReferenceProcessor.setBusesLayout(stereoLayout),
+                    "absolute-oversize reference accepts stereo layout"))
+        return false;
+
+    oversizedProcessor.prepareToPlay(sampleRate, blockSize);
+    chunkedReferenceProcessor.prepareToPlay(sampleRate, blockSize);
+    for (auto* processor : { &oversizedProcessor, &chunkedReferenceProcessor })
+    {
+        setProcessorPlainParameter(*processor, supervox::params::SPACE_AMOUNT, 0.62f);
+        setProcessorPlainParameter(*processor, supervox::params::DELAY_AMOUNT, 0.31f);
+        setProcessorPlainParameter(*processor, supervox::params::REVERB_MIX, 1.0f);
+    }
+    juce::AudioBuffer<float> oversizedBlock(channels, oversizedFrames);
+    juce::AudioBuffer<float> chunkedReferenceBlock(channels, oversizedFrames);
+    juce::MidiBuffer oversizedMidi;
+    juce::MidiBuffer referenceMidi;
+    auto& oversizedRecorder = oversizedProcessor.getAudioFlightRecorderForDiagnostics();
+    juce::AudioBuffer<float> oversizedWarmup(channels, 512);
+    juce::AudioBuffer<float> referenceWarmup(channels, 512);
+    for (int sample = 0; sample < oversizedWarmup.getNumSamples(); ++sample)
+    {
+        const auto t = static_cast<double>(sample) / sampleRate;
+        const auto left = static_cast<float>(0.031 * std::sin(2.0 * pi * 181.0 * t));
+        const auto right = static_cast<float>(0.029 * std::sin(2.0 * pi * 197.0 * t + 0.11));
+        oversizedWarmup.setSample(0, sample, left);
+        oversizedWarmup.setSample(1, sample, right);
+        referenceWarmup.setSample(0, sample, left);
+        referenceWarmup.setSample(1, sample, right);
+    }
+    oversizedProcessor.processBlock(oversizedWarmup, oversizedMidi);
+    chunkedReferenceProcessor.processBlock(referenceWarmup, referenceMidi);
+    oversizedRecorder.requestTrigger(Recorder::TriggerReason::manual,
+                                     Recorder::Operation::powerToggle, 8811);
+    for (int sample = 0; sample < oversizedFrames; ++sample)
+    {
+        const auto t = static_cast<double>(sample) / sampleRate;
+        const auto left = static_cast<float>(0.041 * std::sin(2.0 * pi * 229.0 * t)
+                                             + 0.013 * std::sin(2.0 * pi * 1877.0 * t));
+        const auto right = static_cast<float>(0.037 * std::sin(2.0 * pi * 271.0 * t + 0.23)
+                                              + 0.011 * std::sin(2.0 * pi * 1601.0 * t));
+        oversizedBlock.setSample(0, sample, left);
+        oversizedBlock.setSample(1, sample, right);
+        chunkedReferenceBlock.setSample(0, sample, left);
+        chunkedReferenceBlock.setSample(1, sample, right);
+    }
+
+    std::array<float*, channels> referencePointers {
+        chunkedReferenceBlock.getWritePointer(0),
+        chunkedReferenceBlock.getWritePointer(1)
+    };
+    juce::AudioBuffer<float> firstReferenceChunk(referencePointers.data(), channels,
+                                                  0, processingCapacityFrames);
+    juce::AudioBuffer<float> secondReferenceChunk(referencePointers.data(), channels,
+                                                   processingCapacityFrames,
+                                                   oversizedFrames - processingCapacityFrames);
+    chunkedReferenceProcessor.processBlock(firstReferenceChunk, referenceMidi);
+    chunkedReferenceProcessor.processBlock(secondReferenceChunk, referenceMidi);
+
+    allocationsInAudioScope.store(0, std::memory_order_release);
+    audioScopeActive = true;
+    oversizedProcessor.processBlock(oversizedBlock, oversizedMidi);
+    audioScopeActive = false;
+
+    auto allFinite = true;
+    auto maximumDifference = 0.0f;
+    auto tailMaximumChange = 0.0f;
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        for (int sample = 0; sample < oversizedFrames; ++sample)
+        {
+            const auto oversized = oversizedBlock.getSample(channel, sample);
+            const auto reference = chunkedReferenceBlock.getSample(channel, sample);
+            allFinite = allFinite && std::isfinite(oversized) && std::isfinite(reference);
+            maximumDifference = juce::jmax(maximumDifference, std::abs(oversized - reference));
+            if (sample >= processingCapacityFrames)
+            {
+                const auto t = static_cast<double>(sample) / sampleRate;
+                const auto input = channel == 0
+                    ? static_cast<float>(0.041 * std::sin(2.0 * pi * 229.0 * t)
+                                         + 0.013 * std::sin(2.0 * pi * 1877.0 * t))
+                    : static_cast<float>(0.037 * std::sin(2.0 * pi * 271.0 * t + 0.23)
+                                         + 0.011 * std::sin(2.0 * pi * 1601.0 * t));
+                tailMaximumChange = juce::jmax(tailMaximumChange, std::abs(oversized - input));
+            }
+        }
+    }
+
+    oversizedProcessor.releaseResources();
+    chunkedReferenceProcessor.releaseResources();
+    const auto summary = oversizedRecorder.captureSummary();
+    Recorder::BlockRecord record;
+    auto foundFirstChunk = false;
+    auto foundFinalChunk = false;
+    auto sharedCallbackSequence = std::uint64_t { 0 };
+    auto sharedHostEntryTick = std::uint64_t { 0 };
+    auto matchingChunkCount = 0;
+    auto sharedCallbackSequenceSet = false;
+    auto chunkMetadataConsistent = true;
+    auto internalCapacitySemantics = true;
+    auto hostDeadlineSemantics = true;
+    auto falseDeadlineTrigger = false;
+    for (std::uint64_t index = 0; index < summary.blockCount; ++index)
+    {
+        if (! oversizedRecorder.copyCapturedBlock(index, record)
+            || record.context.hostActualFrames != oversizedFrames)
+            continue;
+
+        ++matchingChunkCount;
+        if (! sharedCallbackSequenceSet)
+        {
+            sharedCallbackSequence = record.context.callbackSequence;
+            sharedCallbackSequenceSet = true;
+        }
+        if (sharedHostEntryTick == 0)
+            sharedHostEntryTick = record.context.hostCallbackEntryTick;
+        chunkMetadataConsistent = chunkMetadataConsistent
+            && sharedCallbackSequence == record.context.callbackSequence
+            && record.context.callbackSequence == 1
+            && record.context.chunkCount == 2
+            && sharedHostEntryTick == record.context.hostCallbackEntryTick
+            && record.context.hostActualFrames > record.context.preparedMaximumFrames;
+        internalCapacitySemantics = internalCapacitySemantics
+            && ! record.work.oversizeBlock
+            && record.work.internalBoundsViolations == 0
+            && record.work.illegalDelayIndices == 0
+            && record.work.safeFrames == record.context.actualFrames;
+        falseDeadlineTrigger = falseDeadlineTrigger
+            || record.firstAnomaly == Recorder::TriggerReason::callbackNearDeadline
+            || record.firstAnomaly == Recorder::TriggerReason::callbackOverBudget;
+        if (record.context.chunkIndex == 0)
+        {
+            foundFirstChunk = record.context.chunkOffsetFrames == 0
+                && record.context.actualFrames == processingCapacityFrames
+                && record.callbackIntervalTicks > 0;
+            hostDeadlineSemantics = hostDeadlineSemantics
+                && record.hostCallbackElapsedTicks == 0
+                && record.hostDeadlineTicks == 0;
+        }
+        else if (record.context.chunkIndex == 1)
+        {
+            foundFinalChunk = record.context.chunkOffsetFrames == processingCapacityFrames
+                && record.context.actualFrames == oversizedFrames - processingCapacityFrames
+                && record.callbackIntervalTicks == 0;
+            hostDeadlineSemantics = hostDeadlineSemantics
+                && record.hostCallbackElapsedTicks > 0
+                && record.hostDeadlineTicks > record.localDeadlineTicks;
+        }
+    }
+
+    auto pass = true;
+    pass = expect(allFinite, "callback above the processing capacity remains finite") && pass;
+    pass = expect(maximumDifference <= 1.0e-6f,
+                  "callback above the processing capacity matches manual full-callback chunking") && pass;
+    pass = expect(tailMaximumChange > 1.0e-4f,
+                  "final partial chunk is processed rather than returned as dry input") && pass;
+    pass = expect(matchingChunkCount == 2 && foundFirstChunk && foundFinalChunk
+                      && chunkMetadataConsistent,
+                  "flight recorder preserves host frames and the complete internal chunk relation") && pass;
+    pass = expect(internalCapacitySemantics,
+                  "host callback above the prepare hint does not misreport an internal capacity breach") && pass;
+    pass = expect(hostDeadlineSemantics,
+                  "flight recorder evaluates deadline risk once against the complete host callback") && pass;
+    pass = expect(! falseDeadlineTrigger,
+                  "internal chunk timing does not create a false host callback deadline trigger") && pass;
+    pass = expect(allocationsInAudioScope.load(std::memory_order_acquire) == 0,
+                  "callback above the processing capacity performs zero intercepted C++ new allocations") && pass;
+    return pass;
+}
+
+bool runProcessorMidBlockPowerTransitionContract()
+{
+    constexpr int transitionFrames = supervox::dsp::realtimeSafetyMaximumFrames + 257;
+    SuperVoxAudioProcessor transitionProcessor;
+    SuperVoxAudioProcessor wetReferenceProcessor;
+    const auto stereoLayout = juce::AudioProcessor::BusesLayout {
+        { juce::AudioChannelSet::stereo() },
+        { juce::AudioChannelSet::stereo() }
+    };
+    if (! expect(transitionProcessor.setBusesLayout(stereoLayout),
+                 "Power-transition processor accepts stereo layout")
+        || ! expect(wetReferenceProcessor.setBusesLayout(stereoLayout),
+                    "Power wet-reference processor accepts stereo layout"))
+        return false;
+
+    transitionProcessor.prepareToPlay(sampleRate, transitionFrames);
+    wetReferenceProcessor.prepareToPlay(sampleRate, transitionFrames);
+    juce::MidiBuffer transitionMidi;
+    juce::MidiBuffer referenceMidi;
+    juce::AudioBuffer<float> warmTransition(channels, 512);
+    juce::AudioBuffer<float> warmReference(channels, 512);
+    std::uint64_t absoluteSample = 0;
+    for (int blockIndex = 0; blockIndex < 12; ++blockIndex)
+    {
+        for (int sample = 0; sample < warmTransition.getNumSamples(); ++sample)
+        {
+            const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / sampleRate;
+            const auto value = static_cast<float>(0.09 * std::sin(2.0 * pi * 347.0 * t)
+                                                  + 0.025 * std::sin(2.0 * pi * 1831.0 * t));
+            for (int channel = 0; channel < channels; ++channel)
+            {
+                warmTransition.setSample(channel, sample, value);
+                warmReference.setSample(channel, sample, value);
+            }
+        }
+        transitionProcessor.processBlock(warmTransition, transitionMidi);
+        wetReferenceProcessor.processBlock(warmReference, referenceMidi);
+        absoluteSample += static_cast<std::uint64_t>(warmTransition.getNumSamples());
+    }
+
+    juce::AudioBuffer<float> transitionBlock(channels, transitionFrames);
+    juce::AudioBuffer<float> wetReferenceBlock(channels, transitionFrames);
+    for (int sample = 0; sample < transitionFrames; ++sample)
+    {
+        const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / sampleRate;
+        const auto value = static_cast<float>(0.09 * std::sin(2.0 * pi * 347.0 * t)
+                                              + 0.025 * std::sin(2.0 * pi * 1831.0 * t));
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            transitionBlock.setSample(channel, sample, value);
+            wetReferenceBlock.setSample(channel, sample, value);
+        }
+    }
+
+    std::atomic<bool> callbackStarted { false };
+    std::thread audioThread([&]
+    {
+        callbackStarted.store(true, std::memory_order_release);
+        audioScopeActive = true;
+        transitionProcessor.processBlock(transitionBlock, transitionMidi);
+        audioScopeActive = false;
+    });
+    while (! callbackStarted.load(std::memory_order_acquire))
+        std::this_thread::yield();
+    juce::Thread::sleep(2);
+    transitionProcessor.setPowerEnabled(false, false);
+    audioThread.join();
+
+    wetReferenceProcessor.processBlock(wetReferenceBlock, referenceMidi);
+    auto inFlightDifferenceSquares = 0.0;
+    auto allFinite = true;
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        for (int sample = 0; sample < transitionFrames; ++sample)
+        {
+            const auto transitioned = transitionBlock.getSample(channel, sample);
+            const auto wetReference = wetReferenceBlock.getSample(channel, sample);
+            allFinite = allFinite && std::isfinite(transitioned) && std::isfinite(wetReference);
+            const auto difference = static_cast<double>(transitioned - wetReference);
+            inFlightDifferenceSquares += difference * difference;
+        }
+    }
+
+    juce::AudioBuffer<float> nextTransitionBlock(channels, transitionFrames);
+    juce::AudioBuffer<float> nextWetReferenceBlock(channels, transitionFrames);
+    absoluteSample += transitionFrames;
+    for (int sample = 0; sample < transitionFrames; ++sample)
+    {
+        const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / sampleRate;
+        const auto value = static_cast<float>(0.09 * std::sin(2.0 * pi * 347.0 * t)
+                                              + 0.025 * std::sin(2.0 * pi * 1831.0 * t));
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            nextTransitionBlock.setSample(channel, sample, value);
+            nextWetReferenceBlock.setSample(channel, sample, value);
+        }
+    }
+    transitionProcessor.processBlock(nextTransitionBlock, transitionMidi);
+    wetReferenceProcessor.processBlock(nextWetReferenceBlock, referenceMidi);
+
+    constexpr int comparedHeadFrames = 64;
+    constexpr int comparedTailFrames = 4096;
+    auto headDifferenceSquares = 0.0;
+    auto tailDifferenceSquares = 0.0;
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        for (int sample = 0; sample < transitionFrames; ++sample)
+        {
+            const auto transitioned = nextTransitionBlock.getSample(channel, sample);
+            const auto wetReference = nextWetReferenceBlock.getSample(channel, sample);
+            allFinite = allFinite && std::isfinite(transitioned) && std::isfinite(wetReference);
+            const auto difference = static_cast<double>(transitioned - wetReference);
+            if (sample < comparedHeadFrames)
+                headDifferenceSquares += difference * difference;
+            if (sample >= transitionFrames - comparedTailFrames)
+                tailDifferenceSquares += difference * difference;
+        }
+    }
+    const auto inFlightDifferenceRms = std::sqrt(inFlightDifferenceSquares
+        / static_cast<double>(channels * transitionFrames));
+    const auto headDifferenceRms = std::sqrt(headDifferenceSquares
+        / static_cast<double>(channels * comparedHeadFrames));
+    const auto tailDifferenceRms = std::sqrt(tailDifferenceSquares
+        / static_cast<double>(channels * comparedTailFrames));
+
+    const auto pass = expect(! transitionProcessor.isPowerEnabled(),
+                             "Power changes while the callback is in flight")
+        && expect(allFinite, "mid-block Power transition remains finite")
+        && expect(inFlightDifferenceRms <= 1.0e-6,
+                  "Power state is latched for the callback already in flight")
+        && expect(tailDifferenceRms > 1.0e-5,
+                  "the following callback reaches the dry Power state")
+        && expect(headDifferenceRms < tailDifferenceRms * 0.35,
+                  "the following callback begins with a 15ms wet-to-dry crossfade instead of a snap");
+    transitionProcessor.releaseResources();
+    wetReferenceProcessor.releaseResources();
+    return pass;
+}
+
+bool runReverbDisableClearsFrozenDiffuserTailContract()
+{
+    constexpr int preparedFrames = 2048;
+    supervox::dsp::SuperDSPBase excitedDsp;
+    supervox::dsp::SuperDSPBase cleanReferenceDsp;
+    const juce::dsp::ProcessSpec spec {
+        sampleRate,
+        static_cast<juce::uint32>(preparedFrames),
+        static_cast<juce::uint32>(channels)
+    };
+    excitedDsp.prepare(spec);
+    cleanReferenceDsp.prepare(spec);
+
+    supervox::dsp::RealtimeState state;
+    state.goAmount = 0.0f;
+    state.eqEnable = false;
+    state.compEnable = false;
+    state.airExciterEnable = false;
+    state.smartEqMix = 0.0f;
+    state.colorDrive = 0.0f;
+    state.crushAmount = 0.0f;
+    state.parallelCompAmount = 0.0f;
+    state.widenerAmount = 0.0f;
+    state.tubeMod1 = false;
+    state.tubeMod2 = false;
+    state.spaceAmount = 0.80f;
+    state.delayAmount = 0.0f;
+    state.reverbMix = 1.0f;
+    state.reverbLengthSec = 3.5f;
+    state.reverbPredelayMs = 1.0f;
+    state.spaceRouting = supervox::params::SpaceRouting::delayIntoReverb;
+
+    juce::AudioBuffer<float> excited(channels, preparedFrames);
+    juce::AudioBuffer<float> cleanReference(channels, preparedFrames);
+    std::uint64_t absoluteSample = 0;
+    for (int blockIndex = 0; blockIndex < 8; ++blockIndex)
+    {
+        cleanReference.clear();
+        for (int sample = 0; sample < preparedFrames; ++sample)
+        {
+            const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / sampleRate;
+            const auto value = static_cast<float>(0.32 * std::sin(2.0 * pi * 613.0 * t)
+                                                  + 0.11 * std::sin(2.0 * pi * 2711.0 * t));
+            for (int channel = 0; channel < channels; ++channel)
+                excited.setSample(channel, sample, value);
+        }
+        excitedDsp.process(excited, state, nullptr);
+        cleanReferenceDsp.process(cleanReference, state, nullptr);
+        absoluteSample += preparedFrames;
+    }
+
+    state.spaceAmount = 0.0f;
+    excited.setSize(channels, blockSize, false, false, true);
+    cleanReference.setSize(channels, blockSize, false, false, true);
+    for (int blockIndex = 0; blockIndex < 4000; ++blockIndex)
+    {
+        excited.clear();
+        cleanReference.clear();
+        excitedDsp.process(excited, state, nullptr);
+        cleanReferenceDsp.process(cleanReference, state, nullptr);
+    }
+
+    state.spaceAmount = 0.80f;
+    excited.setSize(channels, preparedFrames, false, false, true);
+    cleanReference.setSize(channels, preparedFrames, false, false, true);
+    excited.clear();
+    cleanReference.clear();
+    Recorder excitedRecorder;
+    Recorder cleanReferenceRecorder;
+    Recorder::Configuration recorderConfiguration;
+    recorderConfiguration.sampleRate = sampleRate;
+    recorderConfiguration.preparedMaximumFrames = preparedFrames;
+    recorderConfiguration.channels = channels;
+    recorderConfiguration.preRollSeconds = 3.0;
+    recorderConfiguration.postRollSeconds = 1.0;
+    recorderConfiguration.deadlineAutoTriggerRatio = 0.0;
+    if (! excitedRecorder.prepare(recorderConfiguration, makeMetadata())
+        || ! cleanReferenceRecorder.prepare(recorderConfiguration, makeMetadata()))
+        return false;
+
+    auto context = makeContext(1, preparedFrames);
+    context.preparedMaximumFrames = preparedFrames;
+    excitedRecorder.requestTrigger(Recorder::TriggerReason::manual,
+                                    Recorder::Operation::spaceGesture, 9201);
+    excitedRecorder.beginBlock(excited, context);
+    excitedDsp.process(excited, state, &excitedRecorder);
+    excitedRecorder.endBlock(excited, channels);
+    excitedRecorder.sealPartialCaptureForShutdown();
+
+    cleanReferenceRecorder.requestTrigger(Recorder::TriggerReason::manual,
+                                           Recorder::Operation::spaceGesture, 9202);
+    cleanReferenceRecorder.beginBlock(cleanReference, context);
+    cleanReferenceDsp.process(cleanReference, state, &cleanReferenceRecorder);
+    cleanReferenceRecorder.endBlock(cleanReference, channels);
+    cleanReferenceRecorder.sealPartialCaptureForShutdown();
+
+    auto allFinite = true;
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        for (int sample = 0; sample < preparedFrames; ++sample)
+        {
+            const auto actual = excited.getSample(channel, sample);
+            const auto reference = cleanReference.getSample(channel, sample);
+            allFinite = allFinite && std::isfinite(actual) && std::isfinite(reference);
+        }
+    }
+
+    Recorder::BlockRecord excitedRecord;
+    Recorder::BlockRecord referenceRecord;
+    const auto copiedRecords = excitedRecorder.copyCapturedBlock(0, excitedRecord)
+        && cleanReferenceRecorder.copyCapturedBlock(0, referenceRecord);
+    const auto reverbStage = static_cast<std::size_t>(Recorder::Stage::postReverb);
+    const auto reverbRmsDifference = copiedRecords
+        ? std::abs(excitedRecord.stages[reverbStage].rms
+                   - referenceRecord.stages[reverbStage].rms)
+        : std::numeric_limits<float>::infinity();
+    const auto reverbPeakDifference = copiedRecords
+        ? std::abs(excitedRecord.stages[reverbStage].peak
+                   - referenceRecord.stages[reverbStage].peak)
+        : std::numeric_limits<float>::infinity();
+    if (reverbRmsDifference > 1.0e-6f || reverbPeakDifference > 1.0e-5f)
+        std::cerr << "reverb_stage_rms=" << excitedRecord.stages[reverbStage].rms
+                  << " reference_rms=" << referenceRecord.stages[reverbStage].rms
+                  << " reverb_stage_peak=" << excitedRecord.stages[reverbStage].peak
+                  << " reference_peak=" << referenceRecord.stages[reverbStage].peak << '\n';
+
+    return expect(allFinite, "Reverb re-enable after a disabled interval remains finite")
+        && expect(copiedRecords, "Reverb reset probe retains both post-Reverb stage records")
+        && expect(reverbRmsDifference <= 1.0e-6f && reverbPeakDifference <= 1.0e-5f,
+                  "Reverb disable clears all frozen diffuser tail state before re-enable");
+}
+
+bool runSpaceDisableTransitionRealtimeContract()
+{
+    constexpr std::array<double, 4> sampleRates { 44100.0, 48000.0, 88200.0, 96000.0 };
+    constexpr std::array<int, 6> blockSizes { 16, 32, 64, 128, 256, 512 };
+    constexpr int stableDisabledBlocks = 8;
+    constexpr int warmupTransitions = 4;
+    constexpr int measuredTransitions = 128;
+    constexpr double p99BudgetRatioLimit = 0.80;
+    const auto tickFrequency = static_cast<double>(juce::Time::getHighResolutionTicksPerSecond());
+    auto pass = true;
+    auto nonFiniteSamples = std::uint64_t { 0 };
+    auto deadlineMisses = 0;
+    auto worstP99Ratio = 0.0;
+    auto worstMaximumRatio = 0.0;
+    auto worstP99Rate = 0.0;
+    auto worstP99Block = 0;
+    auto worstMaximumRate = 0.0;
+    auto worstMaximumBlock = 0;
+    allocationsInAudioScope.store(0, std::memory_order_release);
+
+    for (const auto rate : sampleRates)
+    {
+        for (const auto frames : blockSizes)
+        {
+            SuperVoxAudioProcessor processor;
+            const auto layoutAccepted = processor.setBusesLayout(juce::AudioProcessor::BusesLayout {
+                { juce::AudioChannelSet::stereo() },
+                { juce::AudioChannelSet::stereo() }
+            });
+            pass = expect(layoutAccepted, "Space transition processor accepts stereo layout") && pass;
+            if (! layoutAccepted)
+                continue;
+
+            processor.prepareToPlay(rate, frames);
+            const auto parametersFound = setProcessorPlainParameter(
+                    processor, supervox::params::DELAY_AMOUNT, 0.31f)
+                && setProcessorPlainParameter(processor, supervox::params::REVERB_MIX, 1.0f)
+                && setProcessorPlainParameter(processor, supervox::params::SPACE_AMOUNT, 0.78f);
+            pass = expect(parametersFound, "Space transition parameters exist") && pass;
+            if (! parametersFound)
+            {
+                processor.releaseResources();
+                continue;
+            }
+
+            juce::AudioBuffer<float> block(channels, frames);
+            juce::MidiBuffer midi;
+            auto absoluteSample = std::uint64_t { 0 };
+            auto cellNonFiniteSamples = std::uint64_t { 0 };
+            const auto cellAllocationsBefore = allocationsInAudioScope.load(std::memory_order_acquire);
+            const auto fillBlock = [&]
+            {
+                for (int sample = 0; sample < frames; ++sample)
+                {
+                    const auto t = static_cast<double>(absoluteSample + static_cast<std::uint64_t>(sample)) / rate;
+                    const auto left = static_cast<float>(0.073 * std::sin(2.0 * pi * 347.0 * t)
+                                                         + 0.019 * std::sin(2.0 * pi * 2137.0 * t));
+                    const auto right = static_cast<float>(0.069 * std::sin(2.0 * pi * 401.0 * t + 0.17)
+                                                          + 0.017 * std::sin(2.0 * pi * 1789.0 * t));
+                    block.setSample(0, sample, left);
+                    block.setSample(1, sample, right);
+                }
+                absoluteSample += static_cast<std::uint64_t>(frames);
+            };
+            const auto processAndMeasure = [&]
+            {
+                fillBlock();
+                const auto startTick = static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
+                audioScopeActive = true;
+                processor.processBlock(block, midi);
+                audioScopeActive = false;
+                const auto endTick = static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
+                for (int channel = 0; channel < channels; ++channel)
+                    for (int sample = 0; sample < frames; ++sample)
+                    {
+                        const auto nonFinite = std::isfinite(block.getSample(channel, sample)) ? 0u : 1u;
+                        nonFiniteSamples += nonFinite;
+                        cellNonFiniteSamples += nonFinite;
+                    }
+                return static_cast<double>(endTick - startTick) * 1000.0 / tickFrequency;
+            };
+
+            auto& recorder = processor.getAudioFlightRecorderForDiagnostics();
+            recorder.requestTrigger(Recorder::TriggerReason::manual,
+                                    Recorder::Operation::spaceGesture,
+                                    static_cast<std::uint64_t>(rate) + static_cast<std::uint64_t>(frames));
+            setProcessorPlainParameter(processor, supervox::params::SPACE_AMOUNT, 0.78f);
+            processAndMeasure();
+            setProcessorPlainParameter(processor, supervox::params::SPACE_AMOUNT, 0.0f);
+            processAndMeasure();
+            for (int blockIndex = 0; blockIndex < stableDisabledBlocks; ++blockIndex)
+                processAndMeasure();
+
+            const auto sealedResetCapture = recorder.sealPartialCaptureForShutdown();
+            const auto resetSummary = recorder.captureSummary();
+            Recorder::BlockRecord resetRecord;
+            auto resetRecordCount = 0;
+            auto stableDisabledRecordCount = 0;
+            auto enabledRecordValid = false;
+            auto transitionRecordValid = false;
+            auto stableDisabledRecordsValid = true;
+            auto resetRecordsInternallySafe = true;
+            for (std::uint64_t index = 0; index < resetSummary.blockCount; ++index)
+            {
+                if (! recorder.copyCapturedBlock(index, resetRecord))
+                {
+                    resetRecordsInternallySafe = false;
+                    continue;
+                }
+
+                ++resetRecordCount;
+                resetRecordsInternallySafe = resetRecordsInternallySafe
+                    && ! resetRecord.work.oversizeBlock
+                    && resetRecord.work.safeFrames == static_cast<std::uint32_t>(frames)
+                    && resetRecord.work.internalBoundsViolations == 0
+                    && resetRecord.work.illegalDelayIndices == 0;
+                for (std::size_t stage = 0;
+                     stage < static_cast<std::size_t>(Recorder::Stage::count);
+                     ++stage)
+                {
+                    if ((resetRecord.stageMask & (1u << static_cast<std::uint32_t>(stage))) != 0)
+                        resetRecordsInternallySafe = resetRecordsInternallySafe
+                            && resetRecord.stages[stage].nonFinite == 0;
+                }
+
+                if (resetRecord.context.callbackSequence == 0)
+                {
+                    enabledRecordValid = resetRecord.work.resetMask == 0
+                        && resetRecord.work.resetCount == 0
+                        && resetRecord.work.largeResetBytes == 0;
+                }
+                else if (resetRecord.context.callbackSequence == 1)
+                {
+                    transitionRecordValid = resetRecord.work.resetMask == 1u
+                        && resetRecord.work.resetCount == 11
+                        && resetRecord.work.largeResetBytes > 0;
+                }
+                else if (resetRecord.context.callbackSequence
+                             < static_cast<std::uint64_t>(stableDisabledBlocks + 2))
+                {
+                    ++stableDisabledRecordCount;
+                    stableDisabledRecordsValid = stableDisabledRecordsValid
+                        && resetRecord.work.resetMask == 0
+                        && resetRecord.work.resetCount == 0
+                        && resetRecord.work.largeResetBytes == 0;
+                }
+                else
+                {
+                    stableDisabledRecordsValid = false;
+                }
+            }
+            const auto resetStructureValid = sealedResetCapture
+                && resetRecordCount == stableDisabledBlocks + 2
+                && enabledRecordValid
+                && transitionRecordValid
+                && stableDisabledRecordCount == stableDisabledBlocks
+                && stableDisabledRecordsValid
+                && resetRecordsInternallySafe;
+            pass = expect(resetStructureValid,
+                          "Space reset occurs once on enabled-to-disabled and never while stable-disabled") && pass;
+
+            std::array<double, measuredTransitions> disableMilliseconds {};
+            for (int transition = -warmupTransitions;
+                 transition < measuredTransitions;
+                 ++transition)
+            {
+                setProcessorPlainParameter(processor, supervox::params::SPACE_AMOUNT, 0.78f);
+                processAndMeasure();
+                setProcessorPlainParameter(processor, supervox::params::SPACE_AMOUNT, 0.0f);
+                const auto elapsedMilliseconds = processAndMeasure();
+                if (transition >= 0)
+                    disableMilliseconds[static_cast<std::size_t>(transition)] = elapsedMilliseconds;
+            }
+
+            std::sort(disableMilliseconds.begin(), disableMilliseconds.end());
+            const auto budgetMilliseconds = static_cast<double>(frames) * 1000.0 / rate;
+            const auto p99Milliseconds = disableMilliseconds[static_cast<std::size_t>(
+                std::ceil(0.99 * static_cast<double>(measuredTransitions)) - 1.0)];
+            const auto maximumMilliseconds = disableMilliseconds.back();
+            const auto p99Ratio = p99Milliseconds / budgetMilliseconds;
+            const auto maximumRatio = maximumMilliseconds / budgetMilliseconds;
+            const auto cellDeadlineMisses = static_cast<int>(std::count_if(
+                disableMilliseconds.begin(), disableMilliseconds.end(),
+                [budgetMilliseconds] (double elapsed) { return elapsed > budgetMilliseconds; }));
+            deadlineMisses += cellDeadlineMisses;
+            const auto cellAllocations = allocationsInAudioScope.load(std::memory_order_acquire)
+                - cellAllocationsBefore;
+            if (p99Ratio > worstP99Ratio)
+            {
+                worstP99Ratio = p99Ratio;
+                worstP99Rate = rate;
+                worstP99Block = frames;
+            }
+            if (maximumRatio > worstMaximumRatio)
+            {
+                worstMaximumRatio = maximumRatio;
+                worstMaximumRate = rate;
+                worstMaximumBlock = frames;
+            }
+            std::cout << "space_disable_transition_cell rate=" << rate
+                      << " block=" << frames
+                      << " budget_ms=" << budgetMilliseconds
+                      << " p99_ms=" << p99Milliseconds
+                      << " max_ms=" << maximumMilliseconds
+                      << " p99_budget_ratio=" << p99Ratio
+                      << " max_budget_ratio=" << maximumRatio
+                      << " deadline_misses=" << cellDeadlineMisses
+                      << " nonfinite=" << cellNonFiniteSamples
+                      << " callback_cpp_new=" << cellAllocations
+                      << " reset_contract=" << (resetStructureValid ? "PASS" : "FAIL") << '\n';
+            pass = expect(p99Ratio <= p99BudgetRatioLimit,
+                          "Space transition p99 remains within 80 percent of the local buffer budget") && pass;
+            processor.releaseResources();
+        }
+    }
+
+    std::cout << "space_disable_transition_worst_p99_budget_ratio=" << worstP99Ratio
+              << " rate=" << worstP99Rate
+              << " block=" << worstP99Block
+              << " worst_max_budget_ratio=" << worstMaximumRatio
+              << " max_rate=" << worstMaximumRate
+              << " max_block=" << worstMaximumBlock
+              << " deadline_misses=" << deadlineMisses << '\n';
+    pass = expect(nonFiniteSamples == 0,
+                  "Space enabled-to-disabled transitions remain finite across the full rate/block matrix") && pass;
+    pass = expect(allocationsInAudioScope.load(std::memory_order_acquire) == 0,
+                  "Space transition matrix performs zero intercepted callback C++ new allocations") && pass;
+    return pass;
 }
 
 bool runTinyVariableBlockRetentionContract()
@@ -519,6 +1339,8 @@ bool runManualCaptureContract(const juce::File& exportRoot)
     const auto metadataJson = captureDirectory.getChildFile("metadata.json").loadFileAsString();
     pass = expect(blocksCsv.contains("probe-preset-id")
                       && blocksCsv.contains("callback_sequence")
+                      && blocksCsv.contains("host_frames")
+                      && blocksCsv.contains("chunk_count")
                       && blocksCsv.contains("123.5000")
                       && blocksCsv.contains("route_module_4"),
                   "block CSV persists full runtime and timing context") && pass;
@@ -604,7 +1426,7 @@ bool runAutomaticTriggerContract()
 
 bool runDeadlineTriggerSemanticsContract()
 {
-    constexpr auto deadlineFrames = 512;
+    constexpr auto deadlineFrames = 4096;
     constexpr auto deadlineSampleRate = 8000.0;
     const auto runCase = [] (double elapsedRatio,
                              bool nonRealtime,
@@ -617,7 +1439,7 @@ bool runDeadlineTriggerSemanticsContract()
         configuration.preparedMaximumFrames = deadlineFrames;
         configuration.channels = channels;
         configuration.preRollSeconds = 3.0;
-        configuration.postRollSeconds = 1.0;
+        configuration.postRollSeconds = 2.0;
         configuration.deadlineAutoTriggerRatio = 0.92;
         configuration.deadlineTriggerGraceSeconds = 0.0;
         configuration.boundaryJumpAbsolute = 8.0f;
@@ -654,6 +1476,110 @@ bool runDeadlineTriggerSemanticsContract()
         return expect(recorder.captureSummary().triggerReason == expectedReason, message);
     };
 
+    const auto runChunkedCase = [] (double hostElapsedRatio,
+                                    bool nonRealtime,
+                                    Recorder::TriggerReason expectedReason,
+                                    const char* message)
+    {
+        constexpr int chunkFrames = deadlineFrames;
+        constexpr int hostFrames = chunkFrames * 2;
+        Recorder recorder;
+        Recorder::Configuration configuration;
+        configuration.sampleRate = deadlineSampleRate;
+        configuration.preparedMaximumFrames = chunkFrames;
+        configuration.channels = channels;
+        configuration.preRollSeconds = 3.0;
+        configuration.postRollSeconds = 2.0;
+        configuration.deadlineAutoTriggerRatio = 0.92;
+        configuration.deadlineTriggerGraceSeconds = 0.0;
+        configuration.boundaryJumpAbsolute = 8.0f;
+        configuration.isolatedSpikeAbsolute = 8.0f;
+        configuration.sampleHoldRun = 4096;
+        configuration.metricHistoryQuantumFrames = 16;
+        if (! recorder.prepare(configuration, makeMetadata()))
+            return false;
+
+        juce::AudioBuffer<float> input(channels, chunkFrames);
+        juce::AudioBuffer<float> output(channels, chunkFrames);
+        fillBlock(input, output, 0, chunkFrames, false);
+        const auto tickFrequency = juce::Time::getHighResolutionTicksPerSecond();
+        const auto hostDeadlineTicks = static_cast<std::uint64_t>(std::ceil(
+            static_cast<double>(hostFrames) * static_cast<double>(tickFrequency)
+                / deadlineSampleRate));
+        const auto requestedElapsed = static_cast<std::uint64_t>(std::ceil(
+            static_cast<double>(hostDeadlineTicks) * hostElapsedRatio));
+        const auto now = static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
+        const auto hostEntryTick = now > requestedElapsed ? now - requestedElapsed : 1;
+
+        auto firstContext = makeContext(77, chunkFrames);
+        firstContext.hostCallbackEntryTick = hostEntryTick;
+        firstContext.callbackEntryTick = hostEntryTick;
+        firstContext.hostActualFrames = hostFrames;
+        firstContext.chunkOffsetFrames = 0;
+        firstContext.chunkIndex = 0;
+        firstContext.chunkCount = 2;
+        firstContext.runtime.nonRealtimeRender = nonRealtime;
+        recorder.beginBlock(input, firstContext);
+        recorder.recordStage(Recorder::Stage::postAi, output, chunkFrames);
+        recorder.recordStage(Recorder::Stage::postSpaceSum, output, chunkFrames);
+        recorder.endBlock(output, channels);
+        const auto firstChunkDidNotTrigger = recorder.getState() == Recorder::State::armed;
+
+        auto finalContext = firstContext;
+        finalContext.callbackEntryTick = static_cast<std::uint64_t>(
+            juce::Time::getHighResolutionTicks());
+        finalContext.chunkOffsetFrames = chunkFrames;
+        finalContext.chunkIndex = 1;
+        recorder.beginBlock(input, finalContext);
+        recorder.recordStage(Recorder::Stage::postAi, output, chunkFrames);
+        recorder.recordStage(Recorder::Stage::postSpaceSum, output, chunkFrames);
+        recorder.endBlock(output, channels);
+
+        const auto expectedState = expectedReason == Recorder::TriggerReason::none
+            ? Recorder::State::armed
+            : Recorder::State::triggered;
+        const auto finalStateValid = recorder.getState() == expectedState;
+        if (expectedReason == Recorder::TriggerReason::none)
+        {
+            recorder.requestTrigger(Recorder::TriggerReason::manual,
+                                    Recorder::Operation::none, 0);
+        }
+        const auto sealed = recorder.sealPartialCaptureForShutdown();
+        const auto summary = recorder.captureSummary();
+        Recorder::BlockRecord firstRecord;
+        Recorder::BlockRecord finalRecord;
+        const auto copiedRecords = summary.blockCount == 2
+            && recorder.copyCapturedBlock(0, firstRecord)
+            && recorder.copyCapturedBlock(1, finalRecord);
+        const auto firstChunkExceededOnlyItsLocalBudget = copiedRecords
+            && firstRecord.callbackElapsedTicks > firstRecord.localDeadlineTicks
+            && firstRecord.hostCallbackElapsedTicks == 0
+            && firstRecord.hostDeadlineTicks == 0
+            && firstRecord.firstAnomaly == Recorder::TriggerReason::none;
+        const auto finalChunkOwnsHostDeadline = copiedRecords
+            && finalRecord.context.callbackSequence == firstRecord.context.callbackSequence
+            && finalRecord.context.hostCallbackEntryTick == firstRecord.context.hostCallbackEntryTick
+            && finalRecord.context.chunkIndex == 1
+            && finalRecord.context.chunkCount == 2
+            && finalRecord.hostCallbackElapsedTicks > 0
+            && finalRecord.hostDeadlineTicks == hostDeadlineTicks
+            && finalRecord.firstAnomaly == expectedReason;
+        const auto expectedCaptureReason = expectedReason == Recorder::TriggerReason::none
+            ? Recorder::TriggerReason::manual
+            : expectedReason;
+
+        return expect(firstChunkDidNotTrigger,
+                      "non-final internal chunk never owns the host deadline trigger")
+            && expect(finalStateValid, message)
+            && expect(sealed && copiedRecords,
+                      "controlled chunked deadline capture retains exactly two chunks")
+            && expect(firstChunkExceededOnlyItsLocalBudget,
+                      "local chunk over-budget timing remains diagnostic-only")
+            && expect(finalChunkOwnsHostDeadline,
+                      "final chunk alone records and classifies the complete host callback deadline")
+            && expect(summary.triggerReason == expectedCaptureReason, message);
+    };
+
     auto pass = runCase(0.91, false, Recorder::TriggerReason::none,
                         "91 percent of deadline does not trigger");
     pass = runCase(0.93, false, Recorder::TriggerReason::callbackNearDeadline,
@@ -662,6 +1588,14 @@ bool runDeadlineTriggerSemanticsContract()
                    "deadline overrun is labelled over-budget") && pass;
     pass = runCase(1.05, true, Recorder::TriggerReason::none,
                    "offline render excludes deadline triggers") && pass;
+    pass = runChunkedCase(0.91, false, Recorder::TriggerReason::none,
+                          "chunked host callback at 91 percent does not trigger") && pass;
+    pass = runChunkedCase(0.93, false, Recorder::TriggerReason::callbackNearDeadline,
+                          "chunked host callback at 93 percent is labelled near-deadline") && pass;
+    pass = runChunkedCase(1.05, false, Recorder::TriggerReason::callbackOverBudget,
+                          "chunked host callback overrun is labelled over-budget") && pass;
+    pass = runChunkedCase(1.05, true, Recorder::TriggerReason::none,
+                          "offline chunked host callback excludes deadline triggers") && pass;
     return pass;
 }
 
@@ -829,7 +1763,8 @@ bool runProcessorIntegrationContract()
         | Recorder::stageBit(Recorder::Stage::postClipLimiter)
         | Recorder::stageBit(Recorder::Stage::finalOutput);
     auto sawCompleteStageRecord = false;
-    auto sawSpaceResetEvidence = false;
+    auto stableDisabledBlocks = 0;
+    auto stableDisabledResetBlocks = 0;
     Recorder::BlockRecord record;
     for (std::uint64_t index = 0; index < summary.blockCount; ++index)
     {
@@ -838,11 +1773,18 @@ bool runProcessorIntegrationContract()
 
         sawCompleteStageRecord = sawCompleteStageRecord
             || (record.stageMask & requiredStages) == requiredStages;
-        sawSpaceResetEvidence = sawSpaceResetEvidence
-            || (record.work.resetCount > 0 && record.work.largeResetBytes > 0);
+        if (record.context.callbackSequence >= 8
+            && record.context.runtime.spaceAmount <= 0.001f)
+        {
+            ++stableDisabledBlocks;
+            stableDisabledResetBlocks += record.work.resetCount > 0 ? 1 : 0;
+        }
     }
     pass = expect(sawCompleteStageRecord, "processor records every required stage") && pass;
-    pass = expect(sawSpaceResetEvidence, "diagnostics expose current Space-off reset storm without changing it") && pass;
+    pass = expect(stableDisabledBlocks > 0,
+                  "processor evidence contains stable Space-disabled callbacks") && pass;
+    pass = expect(stableDisabledResetBlocks == 0,
+                  "stable Space-disabled callbacks do not reset delay/reverb state every block") && pass;
 
     processor.releaseResources();
     return pass;
@@ -1070,6 +2012,8 @@ bool runProcessorAsyncExportContract(const juce::File& exportRoot)
                 && allStageGroupsAreComplete(stageCsv, blockCsv)
                 && metadataBlockCountMatches
                 && blockCsv.contains("callback_sequence")
+                && blockCsv.contains("host_frames")
+                && blockCsv.contains("chunk_count")
                 && blockCsv.contains("reverb_highcut")
                 && blockCsv.contains("deadline_risk")
                 && blockCsv.contains("non_realtime_render")
@@ -1241,6 +2185,12 @@ int main(int argc, char** argv)
     }
 
     const auto declaredChannelPass = runHostInputDeclaredChannelContract();
+    const auto monoIsolationPass = runProcessorMonoOutputOnlyChannelIsolationContract();
+    const auto oversizeBlockPass = runProcessorOversizeBlockContract();
+    const auto absoluteOversizePass = runProcessorAbsoluteOversizeChunkContract();
+    const auto powerTransitionPass = runProcessorMidBlockPowerTransitionContract();
+    const auto reverbDisablePass = runReverbDisableClearsFrozenDiffuserTailContract();
+    const auto spaceTransitionRealtimePass = runSpaceDisableTransitionRealtimeContract();
     const auto tinyVariableBlockPass = runTinyVariableBlockRetentionContract();
     const auto manualPass = runManualCaptureContract(exportRoot);
     const auto automaticPass = runAutomaticTriggerContract();
@@ -1250,7 +2200,12 @@ int main(int argc, char** argv)
     const auto processorPass = runProcessorIntegrationContract();
     const auto hostBypassPass = runProcessorHostBypassAndNavigationContract();
     const auto removed = exportRoot.deleteRecursively();
-    const auto pass = declaredChannelPass && tinyVariableBlockPass
+    const auto pass = declaredChannelPass && monoIsolationPass && oversizeBlockPass
+        && absoluteOversizePass
+        && powerTransitionPass
+        && reverbDisablePass
+        && spaceTransitionRealtimePass
+        && tinyVariableBlockPass
         && manualPass && automaticPass && deadlinePass && silenceRecoveryPass
         && triggeredActionPass && processorPass && hostBypassPass && removed;
     std::cout << "audio_integrity_flight_recorder=" << (pass ? "PASS" : "FAIL") << '\n';

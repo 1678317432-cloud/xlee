@@ -2,6 +2,8 @@
 
 Status: `BLOCKED / NOT RELEASE CANDIDATE`
 Source baseline: `056b564b79df6f3abd94e7dd650bf49944bd6d32`
+Flight-recorder commit: `9a69d3966bbad7bbd168e9ecd79e35a634d01ba4`
+Root-fix commit: `0e539329c2198af287c478eae9581657225c8b0d`
 Scope: intermittent short digital zap / bit-crush-like burst, audio callback integrity, Power/Bypass transitions, and three-host parity. UI, preset values, APVTS contract, intended sound, latency, and visual behavior remain frozen.
 
 ## 2026-08-02 observed incident
@@ -15,6 +17,10 @@ The user confirmed that the severe event was heard from the normal-audio Standal
 - Core Audio logged MOTU UltraLite output-volume writes during the window. SuperVox has no hardware-volume API, so these writes are retained as correlation markers rather than attributed to the plug-in.
 
 Decision: retain both branches until an internal capture exists. A future event must establish whether Standalone input was already damaged, whether the first bad data appears at a specific SuperVox stage, or whether output remained valid but the callback missed its device deadline.
+
+### Later Power-associated Standalone termination
+
+The same recorder-free Standalone process disappeared at `2026-08-02 23:30:03.008 CST` after the user reported operating Power. Its executable SHA-256 was `db2429433854ba75f7804563c1e6335fcf73bfe2ed92576a4cfec1fef37e80b5`, with embedded source `056b564b79df6f3abd94e7dd650bf49944bd6d32`. Unified logging proves process termination but reports an unknown RBS exit context. There is no `.ips`, `.crash`, core, ReportCrash event, exception type, faulting thread, or stack. WebKit child termination followed host death and is not assigned as the cause. Therefore the termination and its causal relationship to Power remain unclassified; the next reproduction must use the recorder-enabled normal-audio candidate.
 
 ## Official-contract research matrix
 
@@ -37,13 +43,14 @@ Decision: retain both branches until an internal capture exists. A future event 
 | 15 | Multi-instance isolation | Each processing instance must own independent mutable DSP and buffer state. | Shared/static delay, smoother, scratch, bridge, or RNG state can cause rare cross-instance corruption. | Record stable instance IDs and state addresses; fuzz 1/2/4 OBS instances with distinct deterministic signals and verify no cross-correlation or shared revision. | [OBS Source API](https://docs.obsproject.com/reference-sources), [JUCE AudioProcessor](https://docs.juce.com/master/classjuce_1_1AudioProcessor.html) |
 | 16 | Shared-device scheduling | Audio clients sharing a device/workgroup deadline can cause system overload even when one client does not load the plug-in. | Another high-load client can make Standalone miss delivery and produce an audible artifact. | Capture Audio System Trace plus process/thread activity for Standalone, coreaudiod, driver, and concurrent hosts. Repeat isolated and with controlled competing clients without changing buffer/latency. | [Analyzing audio performance with Instruments](https://developer.apple.com/documentation/audiotoolbox/analyzing-audio-performance-with-instruments), [Meet Audio Workgroups](https://developer.apple.com/videos/play/wwdc2020/10224/) |
 
-## Current source hypotheses, ordered for capture
+## Deterministic findings and remaining hypotheses
 
-1. **Continuous real-time resets when Space is off.** `SuperDSPBase::processTriplePath` currently calls `spaceDelay.reset()`, `reverbPredelay.reset()`, and `reverb.reset()` every block while `SPACE_AMOUNT <= 0.001`. All seven normalized Streamer Factory presets now intentionally set Space to zero. At 48 kHz / 64 samples this executes about 750 times per second and clears state whose delay capacity is much larger than one block. This is a strong deadline-spike candidate and must be timed before modification.
-2. **Invalid mono-in/stereo-out channel read.** `PluginProcessor::processBlock` inspects buffer channel 1 to infer a Logic right-side microphone even when the declared input count is one. JUCE explicitly says extra output channels may contain garbage. The path can select channel 1 and copy it into both outputs. A poisoned-output-channel probe can prove this deterministically. It is highly relevant to Logic AU, but the observed Standalone startup reported a stereo input mask, so it is not yet assigned as the cause of this specific Standalone event.
-3. **Power/Bypass transition.** The processor uses a 15 ms wet/dry crossfade and preallocated dry buffer, but host/UI bypass entry, dry capture validity, block-edge revisions, and any lifecycle reset still need a unified trace. The user reported at least one severe failure while operating a plug-in switch.
-4. **External/shared-device overload.** The real incident window contains independent MainStage overload resets and a system audio skip. This branch is proven present but cannot exonerate SuperVox until the plug-in's callback and stage outputs are captured.
-5. **Oversize/variable block and state-change paths.** Scratch buffers are prepared from a host hint while JUCE permits larger actual blocks. Existing guards and all state-changing filters/delays require deterministic boundary tests.
+1. **Proven: continuous Space-disabled reset storm.** Before `0e539329`, every stable disabled callback cleared large Delay/Reverb state. The deterministic evidence showed resets on stable disabled callbacks. The fix resets once on the enabled-to-disabled edge and clears all retained Delay/Reverb filters, predelay, four diffusers, JUCE Reverb, feedback, and modulation phase. Stable disabled callbacks now report zero resets. Diagnostic-build Space transition timing matrices, run after the structural reset capture seals the recorder, cover 44.1/48/88.2/96 kHz and 16/32/64/128/256/512 samples; three consecutive runs of the final probe kept nearest-rank p99 at or below `0.453x` of budget with `nonfinite=0` and zero intercepted callback C++ `new`. The deterministic guard is p99-based because maximum wall-clock time and individual deadline misses on a non-realtime test thread can include unrelated OS preemption; those outliers are recorded but are not treated as proof of a product callback miss. Real-host click/dropout and deadline validation is still required.
+2. **Proven: invalid mono-in/stereo-out channel authority.** The pre-fix processor read output-only channel 1, which JUCE leaves undefined, and a deterministic poison-channel test changed both outputs. The fixed path reads only declared input channel 0 and duplicates it to stereo; poisoned and zero output-only inputs now match within `1e-6`, remain finite, and allocate no intercepted callback C++ objects.
+3. **Proven: actual frames could exceed prepared scratch capacity.** With `prepareToPlay=64` and an actual 8192-frame callback, the pre-fix AI path returned partway through the callback and the compressor dry blend crossed its 4096-frame scratch boundary. Fixed AI/DSP/Power scratch capacity is aligned at 32768 frames; larger callbacks are processed completely as non-owning chunks. The 33025-frame test matches an explicit 32768+257 reference within `1e-6`, processes the final 257 frames, and performs zero intercepted callback C++ `new` allocations.
+4. **Proven: Power state could tear within an in-flight callback.** The pre-fix path read Power more than once, so a UI change during processing could change dry-reference/mix semantics inside one callback. Power is now latched once per original host callback; a 33025-frame in-flight toggle remains wet for the complete callback, and the following callback uses the existing 15 ms wet-to-dry crossfade.
+5. **Proven: disabled Reverb retained frozen filter/diffuser state.** A deterministic excite-disable-re-enable comparison exposed stale post-Reverb energy. The transition reset now clears predelay, high/low-pass state, all four diffusers, JUCE Reverb, and modulation phase; re-enable matches a clean reference within the stage tolerance.
+6. **Still open: external/shared-device overload and the Power-associated process death.** The incident window proves concurrent system audio pressure, but no recorder from the affected process and no crash stack exist. Neither the external branch nor a distinct lifecycle/UI crash branch may be closed before real-host reproduction.
 
 ## Flight recorder evidence contract
 
@@ -57,7 +64,16 @@ The first implementation commit is diagnostics only and does not alter sound. Wh
 - starts a new, explicitly short pre-roll session after each export instead of splicing callbacks lost during sealed/export time into an apparently continuous timeline;
 - quiesces pending triggers and fixed-ID action writers before `releaseResources` or destruction seals a partial post-roll capture;
 - include host/build/WebUI identifiers, sample rate, actual/hint frames, buses/channels, mode/preset, GO/Power/AI/Space/Delay/Reverb/Tube/routing/BPM/revisions, recent fixed-ID actions, callback timing, editor/page state, thread ID, and OBS instance ID;
+- preserve the original host callback sequence, entry tick, total frames, chunk offset/index/count, and host-level deadline even when a callback above 32768 frames is processed internally in bounded chunks;
 - compiles out and remains disabled by default in production, with no recorder/exporter symbol or hot-path branch when diagnostics are not built.
+
+## Verification completed before host testing
+
+- `SuperVoxAudioIntegrityFlightRecorderProbe=PASS`, including poisoned output-only input, prepare-hint oversize, absolute oversize chunking, controlled two-chunk host-deadline semantics, cross-chunk Power latch, Reverb frozen-tail reset, the full Space transition/reset matrix, variable 1/15-frame retention, asynchronous export/rearm, and shutdown flush.
+- `SuperVoxLowBufferProbe=PASS`; all tested modes and 16–512 blocks reported `nonfinite=0`, and prepare-16/actual-4096 passed.
+- `SuperVoxLowBufferRealtimeStressProbe=PASS`; all ten scenarios at 32–512 passed with `nonfinite=0`.
+- Production WebUI provenance remained fail-closed: after source advanced, the build rejected stale dist until Production WebUI was rebuilt. No UI source or visual behavior changed.
+- These deterministic results justify the minimal source fix but do not satisfy Logic, Standalone, OBS, isolated VST3, long-duration, or human listening acceptance gates.
 
 ## Required bifurcation before a DSP fix
 

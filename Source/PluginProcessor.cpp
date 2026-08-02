@@ -833,11 +833,87 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
     const auto powerEnabledForBlock = isPowerEnabled();
     const auto totalFrames = buffer.getNumSamples();
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    supervox::diagnostics::AudioFlightRecorder::BlockContext diagnosticHostContext;
+    diagnosticHostContext.callbackSequence = diagnosticCallbackSequence++;
+    diagnosticHostContext.callbackEntryTick = diagnosticCallbackEntryTick;
+    diagnosticHostContext.hostCallbackEntryTick = diagnosticCallbackEntryTick;
+    diagnosticHostContext.callbackThreadId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(
+        juce::Thread::getCurrentThreadId()));
+    diagnosticHostContext.obsInstanceId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(this));
+    diagnosticHostContext.actualFrames = static_cast<std::uint32_t>(juce::jmax(0, totalFrames));
+    diagnosticHostContext.hostActualFrames = diagnosticHostContext.actualFrames;
+    diagnosticHostContext.inputChannels = static_cast<std::uint16_t>(
+        juce::jlimit(0, 65535, getTotalNumInputChannels()));
+    diagnosticHostContext.outputChannels = static_cast<std::uint16_t>(
+        juce::jlimit(0, 65535, getTotalNumOutputChannels()));
+    diagnosticHostContext.bufferChannels = static_cast<std::uint16_t>(
+        juce::jlimit(0, 65535, buffer.getNumChannels()));
+    auto& diagnosticRuntime = diagnosticHostContext.runtime;
+    diagnosticRuntime.parameterRevisionBegin = diagnosticRevisionBegin;
+    diagnosticRuntime.parameterRevisionEnd = diagnosticRevisionBegin;
+    diagnosticRuntime.goAmount = state.goAmount;
+    diagnosticRuntime.spaceAmount = state.spaceAmount;
+    diagnosticRuntime.delayAmount = state.delayAmount;
+    diagnosticRuntime.reverbMix = state.reverbMix;
+    diagnosticRuntime.effectiveTempoBpm = state.tempoBpm;
+    diagnosticRuntime.hostTempoBpm = foundHostTempo ? state.tempoBpm : 0.0f;
+    diagnosticRuntime.tapTempoBpm = tapTempoBpm.load(std::memory_order_relaxed);
+    diagnosticRuntime.delayLeftMs = state.delayLeftMs;
+    diagnosticRuntime.delayRightMs = state.delayRightMs;
+    diagnosticRuntime.delayFeedback = state.delayFeedback;
+    diagnosticRuntime.reverbLengthSec = state.reverbLengthSec;
+    diagnosticRuntime.reverbPredelayMs = state.reverbPredelayMs;
+    diagnosticRuntime.reverbHighCutHz = state.reverbHighCutHz;
+    diagnosticRuntime.reverbLowCutHz = state.reverbLowCutHz;
+    diagnosticRuntime.reverbDampHighHz = state.reverbDampHighHz;
+    diagnosticRuntime.reverbDampLowHz = state.reverbDampLowHz;
+    diagnosticRuntime.mode = static_cast<std::uint32_t>(state.mode);
+    diagnosticRuntime.presetIndex = static_cast<std::uint32_t>(juce::jmax(0, state.presetIndex));
+    diagnosticRuntime.userPresetNameHash = diagnosticUserPresetNameHash.load(std::memory_order_acquire);
+    diagnosticRuntime.userPresetActive = diagnosticRuntime.userPresetNameHash != 0;
+    if (diagnosticRuntime.userPresetActive)
+    {
+        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
+            diagnosticRuntime.presetId, "user-preset");
+    }
+    else
+    {
+        const auto diagnosticPresetCategory = supervox::core::categoryFromIndex(
+            static_cast<int>(state.mode));
+        const auto diagnosticPresetIndex = supervox::core::sanitizePresetIndexForMenu(
+            diagnosticPresetCategory, state.presetIndex);
+        const auto& diagnosticPreset = supervox::core::getPreset(
+            diagnosticPresetCategory, diagnosticPresetIndex);
+        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
+            diagnosticRuntime.presetId, diagnosticPreset.id);
+    }
+    diagnosticRuntime.tubeMode = (state.tubeMod1 ? 1u : 0u) | (state.tubeMod2 ? 2u : 0u);
+    diagnosticRuntime.routing = static_cast<std::uint32_t>(state.spaceRouting);
+    diagnosticRuntime.routingOrder = static_cast<std::uint32_t>(state.routingOrder);
+    for (std::size_t routeIndex = 0; routeIndex < state.routeOrder.size(); ++routeIndex)
+        diagnosticRuntime.routeOrder[routeIndex] = static_cast<std::uint32_t>(
+            juce::jmax(0, state.routeOrder[routeIndex]));
+    diagnosticRuntime.delayMode = static_cast<std::uint32_t>(state.delayMode);
+    diagnosticRuntime.delayLeftDivision = static_cast<std::uint32_t>(state.delayLeftDivision);
+    diagnosticRuntime.delayRightDivision = static_cast<std::uint32_t>(state.delayRightDivision);
+    diagnosticRuntime.aiCleanupProfile = static_cast<std::uint32_t>(state.aiCleanupProfile);
+    diagnosticRuntime.editorGeneration = diagnosticEditorGeneration.load(std::memory_order_relaxed);
+    diagnosticRuntime.uiPage = diagnosticUiPage.load(std::memory_order_relaxed);
+    diagnosticRuntime.powerOn = powerEnabledForBlock;
+    diagnosticRuntime.hostBypassed = ! diagnosticRuntime.powerOn;
+    diagnosticRuntime.aiEnhanceParameter = state.beastMode;
+    diagnosticRuntime.aiProcessingActive = ! state.beastMode;
+    diagnosticRuntime.delayBpmSync = state.delayBpmSync;
+    diagnosticRuntime.hostTempoAvailable = foundHostTempo;
+    diagnosticRuntime.editorOpen = diagnosticEditorOpen.load(std::memory_order_relaxed);
+    diagnosticRuntime.nonRealtimeRender = isNonRealtime();
+#endif
     if (totalFrames <= supervox::dsp::realtimeSafetyMaximumFrames)
     {
-        processAudioChunk(buffer, state, foundHostTempo, powerEnabledForBlock
+        processAudioChunk(buffer, state, powerEnabledForBlock
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                          , diagnosticCallbackEntryTick, diagnosticRevisionBegin
+                          , diagnosticHostContext, 0, 0, 1, diagnosticCallbackEntryTick
 #endif
                           );
         return;
@@ -858,6 +934,11 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     for (int channel = 0; channel < processingChannels; ++channel)
         channelPointers[static_cast<std::size_t> (channel)] = buffer.getWritePointer(channel);
 
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto chunkCount = static_cast<std::uint32_t>(
+        totalFrames / supervox::dsp::realtimeSafetyMaximumFrames
+        + (totalFrames % supervox::dsp::realtimeSafetyMaximumFrames != 0 ? 1 : 0));
+#endif
     for (int startFrame = 0; startFrame < totalFrames;
          startFrame += supervox::dsp::realtimeSafetyMaximumFrames)
     {
@@ -869,10 +950,13 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         const auto chunkEntryTick = startFrame == 0
             ? diagnosticCallbackEntryTick
             : static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
+        const auto chunkIndex = static_cast<std::uint32_t>(
+            startFrame / supervox::dsp::realtimeSafetyMaximumFrames);
 #endif
-        processAudioChunk(chunk, state, foundHostTempo, powerEnabledForBlock
+        processAudioChunk(chunk, state, powerEnabledForBlock
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                          , chunkEntryTick, diagnosticRevisionBegin
+                          , diagnosticHostContext, static_cast<std::uint32_t>(startFrame),
+                          chunkIndex, chunkCount, chunkEntryTick
 #endif
                           );
     }
@@ -881,17 +965,16 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
 void SuperVoxAudioProcessor::processAudioChunk(
     juce::AudioBuffer<float>& buffer,
     const supervox::dsp::RealtimeState& state,
-    bool foundHostTempo,
     bool powerEnabledForBlock
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-    , std::uint64_t diagnosticCallbackEntryTick,
-    std::uint64_t diagnosticRevisionBegin
+    , const supervox::diagnostics::AudioFlightRecorder::BlockContext& diagnosticHostContext,
+    std::uint32_t diagnosticChunkOffset,
+    std::uint32_t diagnosticChunkIndex,
+    std::uint32_t diagnosticChunkCount,
+    std::uint64_t diagnosticChunkEntryTick
 #endif
     ) noexcept
 {
-#if ! SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-    juce::ignoreUnused(foundHostTempo);
-#endif
     const auto inputChannels = getTotalNumInputChannels();
     const auto outputChannels = getTotalNumOutputChannels();
     const auto bufferChannels = buffer.getNumChannels();
@@ -913,75 +996,13 @@ void SuperVoxAudioProcessor::processAudioChunk(
     const auto globalInputMute = state.globalInputMute;
 
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-    supervox::diagnostics::AudioFlightRecorder::BlockContext recorderContext;
-    recorderContext.callbackSequence = diagnosticCallbackSequence++;
-    recorderContext.callbackEntryTick = diagnosticCallbackEntryTick;
-    recorderContext.callbackThreadId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(
-        juce::Thread::getCurrentThreadId()));
-    recorderContext.obsInstanceId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(this));
+    auto recorderContext = diagnosticHostContext;
+    recorderContext.callbackEntryTick = diagnosticChunkEntryTick;
     recorderContext.actualFrames = static_cast<std::uint32_t>(juce::jmax(0, numSamples));
-    recorderContext.inputChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, inputChannels));
-    recorderContext.outputChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, outputChannels));
+    recorderContext.chunkOffsetFrames = diagnosticChunkOffset;
+    recorderContext.chunkIndex = diagnosticChunkIndex;
+    recorderContext.chunkCount = diagnosticChunkCount;
     recorderContext.bufferChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, bufferChannels));
-    recorderContext.runtime.parameterRevisionBegin = diagnosticRevisionBegin;
-    recorderContext.runtime.parameterRevisionEnd = diagnosticRevisionBegin;
-    recorderContext.runtime.goAmount = state.goAmount;
-    recorderContext.runtime.spaceAmount = state.spaceAmount;
-    recorderContext.runtime.delayAmount = state.delayAmount;
-    recorderContext.runtime.reverbMix = state.reverbMix;
-    recorderContext.runtime.effectiveTempoBpm = state.tempoBpm;
-    recorderContext.runtime.hostTempoBpm = foundHostTempo ? state.tempoBpm : 0.0f;
-    recorderContext.runtime.tapTempoBpm = tapTempoBpm.load(std::memory_order_relaxed);
-    recorderContext.runtime.delayLeftMs = state.delayLeftMs;
-    recorderContext.runtime.delayRightMs = state.delayRightMs;
-    recorderContext.runtime.delayFeedback = state.delayFeedback;
-    recorderContext.runtime.reverbLengthSec = state.reverbLengthSec;
-    recorderContext.runtime.reverbPredelayMs = state.reverbPredelayMs;
-    recorderContext.runtime.reverbHighCutHz = state.reverbHighCutHz;
-    recorderContext.runtime.reverbLowCutHz = state.reverbLowCutHz;
-    recorderContext.runtime.reverbDampHighHz = state.reverbDampHighHz;
-    recorderContext.runtime.reverbDampLowHz = state.reverbDampLowHz;
-    recorderContext.runtime.mode = static_cast<std::uint32_t>(state.mode);
-    recorderContext.runtime.presetIndex = static_cast<std::uint32_t>(juce::jmax(0, state.presetIndex));
-    recorderContext.runtime.userPresetNameHash = diagnosticUserPresetNameHash.load(
-        std::memory_order_acquire);
-    recorderContext.runtime.userPresetActive = recorderContext.runtime.userPresetNameHash != 0;
-    if (recorderContext.runtime.userPresetActive)
-    {
-        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
-            recorderContext.runtime.presetId, "user-preset");
-    }
-    else
-    {
-        const auto diagnosticPresetCategory = supervox::core::categoryFromIndex(
-            static_cast<int>(state.mode));
-        const auto diagnosticPresetIndex = supervox::core::sanitizePresetIndexForMenu(
-            diagnosticPresetCategory, state.presetIndex);
-        const auto& diagnosticPreset = supervox::core::getPreset(
-            diagnosticPresetCategory, diagnosticPresetIndex);
-        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
-            recorderContext.runtime.presetId, diagnosticPreset.id);
-    }
-    recorderContext.runtime.tubeMode = (state.tubeMod1 ? 1u : 0u) | (state.tubeMod2 ? 2u : 0u);
-    recorderContext.runtime.routing = static_cast<std::uint32_t>(state.spaceRouting);
-    recorderContext.runtime.routingOrder = static_cast<std::uint32_t>(state.routingOrder);
-    for (std::size_t routeIndex = 0; routeIndex < state.routeOrder.size(); ++routeIndex)
-        recorderContext.runtime.routeOrder[routeIndex] = static_cast<std::uint32_t>(
-            juce::jmax(0, state.routeOrder[routeIndex]));
-    recorderContext.runtime.delayMode = static_cast<std::uint32_t>(state.delayMode);
-    recorderContext.runtime.delayLeftDivision = static_cast<std::uint32_t>(state.delayLeftDivision);
-    recorderContext.runtime.delayRightDivision = static_cast<std::uint32_t>(state.delayRightDivision);
-    recorderContext.runtime.aiCleanupProfile = static_cast<std::uint32_t>(state.aiCleanupProfile);
-    recorderContext.runtime.editorGeneration = diagnosticEditorGeneration.load(std::memory_order_relaxed);
-    recorderContext.runtime.uiPage = diagnosticUiPage.load(std::memory_order_relaxed);
-    recorderContext.runtime.powerOn = powerEnabledForBlock;
-    recorderContext.runtime.hostBypassed = ! recorderContext.runtime.powerOn;
-    recorderContext.runtime.aiEnhanceParameter = state.beastMode;
-    recorderContext.runtime.aiProcessingActive = ! state.beastMode;
-    recorderContext.runtime.delayBpmSync = state.delayBpmSync;
-    recorderContext.runtime.hostTempoAvailable = foundHostTempo;
-    recorderContext.runtime.editorOpen = diagnosticEditorOpen.load(std::memory_order_relaxed);
-    recorderContext.runtime.nonRealtimeRender = isNonRealtime();
     audioFlightRecorder.beginBlock(buffer, recorderContext);
 #endif
 

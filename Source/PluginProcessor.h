@@ -98,11 +98,13 @@ public:
 private:
     void processAudioChunk(juce::AudioBuffer<float>& buffer,
                            const supervox::dsp::RealtimeState& state,
-                           bool foundHostTempo,
                            bool powerEnabledForBlock
 #if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
-                           , std::uint64_t diagnosticCallbackEntryTick,
-                           std::uint64_t diagnosticRevisionBegin
+                           , const supervox::diagnostics::AudioFlightRecorder::BlockContext& diagnosticHostContext,
+                           std::uint32_t diagnosticChunkOffset,
+                           std::uint32_t diagnosticChunkIndex,
+                           std::uint32_t diagnosticChunkCount,
+                           std::uint64_t diagnosticChunkEntryTick
 #endif
                            ) noexcept;
     void applyPresetToParameters(int categoryIndex, int presetIndex);

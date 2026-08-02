@@ -200,9 +200,14 @@ public:
         RuntimeSnapshot runtime {};
         std::uint64_t callbackSequence = 0;
         std::uint64_t callbackEntryTick = 0;
+        std::uint64_t hostCallbackEntryTick = 0;
         std::uint64_t callbackThreadId = 0;
         std::uint64_t obsInstanceId = 0;
         std::uint32_t actualFrames = 0;
+        std::uint32_t hostActualFrames = 0;
+        std::uint32_t chunkOffsetFrames = 0;
+        std::uint32_t chunkIndex = 0;
+        std::uint32_t chunkCount = 1;
         std::uint16_t inputChannels = 0;
         std::uint16_t outputChannels = 0;
         std::uint16_t bufferChannels = 0;
@@ -271,6 +276,8 @@ public:
         std::uint64_t callbackElapsedTicks = 0;
         std::uint64_t callbackIntervalTicks = 0;
         std::uint64_t localDeadlineTicks = 0;
+        std::uint64_t hostCallbackElapsedTicks = 0;
+        std::uint64_t hostDeadlineTicks = 0;
         std::uint64_t storageSequence = 0;
         std::uint32_t stageMask = 0;
         TriggerReason firstAnomaly = TriggerReason::none;
@@ -428,7 +435,7 @@ public:
         totalBlocksWritten = 0;
         totalMetricRecordsWritten = 0;
         nextMetricSample = 0;
-        previousCallbackStartTick = 0;
+        previousHostCallbackStartTick = 0;
         triggerAbsoluteSample = 0;
         captureStartAbsoluteSample = 0;
         captureEndAbsoluteSample = 0;
@@ -587,15 +594,29 @@ public:
         currentRecord = {};
         currentRecord.ordinal = totalBlocksWritten;
         currentRecord.absoluteSampleStart = totalSamplesWritten;
+        currentRecord.context = context;
+        currentRecord.context.hostActualFrames = context.hostActualFrames > 0
+            ? context.hostActualFrames
+            : context.actualFrames;
+        currentRecord.context.chunkCount = std::max<std::uint32_t>(1, context.chunkCount);
+        currentRecord.context.chunkIndex = std::min(context.chunkIndex,
+                                                    currentRecord.context.chunkCount - 1);
         currentRecord.callbackStartTick = context.callbackEntryTick != 0
             ? context.callbackEntryTick
             : static_cast<std::uint64_t>(juce::Time::getHighResolutionTicks());
-        currentRecord.callbackIntervalTicks = previousCallbackStartTick > 0
-            && currentRecord.callbackStartTick >= previousCallbackStartTick
-            ? currentRecord.callbackStartTick - previousCallbackStartTick
-            : 0;
-        previousCallbackStartTick = currentRecord.callbackStartTick;
-        currentRecord.context = context;
+        currentRecord.context.callbackEntryTick = currentRecord.callbackStartTick;
+        const auto hostCallbackStartTick = context.hostCallbackEntryTick != 0
+            ? context.hostCallbackEntryTick
+            : currentRecord.callbackStartTick;
+        currentRecord.context.hostCallbackEntryTick = hostCallbackStartTick;
+        if (currentRecord.context.chunkIndex == 0)
+        {
+            currentRecord.callbackIntervalTicks = previousHostCallbackStartTick > 0
+                && hostCallbackStartTick >= previousHostCallbackStartTick
+                ? hostCallbackStartTick - previousHostCallbackStartTick
+                : 0;
+            previousHostCallbackStartTick = hostCallbackStartTick;
+        }
         currentRecord.context.preparedMaximumFrames = static_cast<std::uint16_t>(
             std::min<std::uint32_t>(configuration.preparedMaximumFrames,
                                     std::numeric_limits<std::uint16_t>::max()));
@@ -605,7 +626,6 @@ public:
         currentAutomaticTrigger = TriggerReason::none;
         captureRecentActions(currentRecord.recentActions);
 
-        currentRecord.work.oversizeBlock = context.actualFrames > configuration.preparedMaximumFrames;
         if (context.actualFrames > static_cast<std::uint32_t>(std::max(0, input.getNumSamples()))
             || context.bufferChannels > input.getNumChannels()
             || context.inputChannels > context.bufferChannels)
@@ -693,6 +713,18 @@ public:
             : 0;
         currentRecord.localDeadlineTicks = static_cast<std::uint64_t>(
             std::ceil(static_cast<double>(frames) * static_cast<double>(tickFrequency) / configuration.sampleRate));
+        const auto finalChunk = currentRecord.context.chunkIndex
+            >= currentRecord.context.chunkCount - 1;
+        if (finalChunk)
+        {
+            currentRecord.hostCallbackElapsedTicks = currentRecord.callbackEndTick
+                    >= currentRecord.context.hostCallbackEntryTick
+                ? currentRecord.callbackEndTick - currentRecord.context.hostCallbackEntryTick
+                : 0;
+            currentRecord.hostDeadlineTicks = static_cast<std::uint64_t>(std::ceil(
+                static_cast<double>(currentRecord.context.hostActualFrames)
+                * static_cast<double>(tickFrequency) / configuration.sampleRate));
+        }
 
         if (currentRecord.context.runtime.parameterRevisionBegin
                 != currentRecord.context.runtime.parameterRevisionEnd
@@ -700,15 +732,16 @@ public:
             currentAutomaticTrigger = TriggerReason::parameterRevisionTear;
 
         if (! currentRecord.context.runtime.nonRealtimeRender
+            && finalChunk
             && configuration.deadlineAutoTriggerRatio > 0.0
-            && totalSamplesWritten >= deadlineTriggerGraceSamples
-            && currentRecord.localDeadlineTicks > 0
+            && totalSamplesWritten + frames >= deadlineTriggerGraceSamples
+            && currentRecord.hostDeadlineTicks > 0
             && currentAutomaticTrigger == TriggerReason::none)
         {
-            if (currentRecord.callbackElapsedTicks > currentRecord.localDeadlineTicks)
+            if (currentRecord.hostCallbackElapsedTicks > currentRecord.hostDeadlineTicks)
                 currentAutomaticTrigger = TriggerReason::callbackOverBudget;
-            else if (static_cast<double>(currentRecord.callbackElapsedTicks)
-                         > static_cast<double>(currentRecord.localDeadlineTicks)
+            else if (static_cast<double>(currentRecord.hostCallbackElapsedTicks)
+                         > static_cast<double>(currentRecord.hostDeadlineTicks)
                              * configuration.deadlineAutoTriggerRatio)
                 currentAutomaticTrigger = TriggerReason::callbackNearDeadline;
         }
@@ -716,7 +749,15 @@ public:
         if (currentAutomaticTrigger != TriggerReason::none)
         {
             currentRecord.firstAnomaly = currentAutomaticTrigger;
-            activateTrigger(currentAutomaticTrigger, Operation::none, 0, currentRecord.absoluteSampleStart);
+            const auto hostAbsoluteSampleStart = currentRecord.absoluteSampleStart
+                    >= currentRecord.context.chunkOffsetFrames
+                ? currentRecord.absoluteSampleStart - currentRecord.context.chunkOffsetFrames
+                : currentRecord.absoluteSampleStart;
+            const auto anomalyAbsoluteSample = currentAutomaticTrigger == TriggerReason::callbackNearDeadline
+                    || currentAutomaticTrigger == TriggerReason::callbackOverBudget
+                ? hostAbsoluteSampleStart
+                : currentRecord.absoluteSampleStart;
+            activateTrigger(currentAutomaticTrigger, Operation::none, 0, anomalyAbsoluteSample);
         }
 
         const auto triggered = state.load(std::memory_order_relaxed) == State::triggered;
@@ -924,7 +965,7 @@ public:
         totalBlocksWritten = 0;
         totalMetricRecordsWritten = 0;
         nextMetricSample = 0;
-        previousCallbackStartTick = 0;
+        previousHostCallbackStartTick = 0;
         currentRecord = {};
         currentAutomaticTrigger = TriggerReason::none;
         currentFrames = 0;
@@ -1542,7 +1583,7 @@ private:
         }
 
         output->writeText(
-            "ordinal,storage_sequence,callback_sequence,absolute_sample,frames,prepared_max_frames,input_channels,output_channels,buffer_channels,callback_thread_id,obs_instance_id,callback_start_tick,callback_interval_ticks,elapsed_ticks,deadline_ticks,deadline_risk,deadline_miss,non_realtime_render,stage_mask,first_anomaly,reset_mask,reset_count,reset_bytes,tail_clear_samples,tail_clear_bytes,safe_frames,oversize_block,internal_bounds_violations,illegal_delay_indices,revision_begin,revision_end,power,host_bypassed,ai_enhance_parameter,ai_processing_active,ai_cleanup_profile,mode,preset_index,preset_id,user_preset_active,user_preset_name_hash,go,space,delay,reverb,effective_bpm,host_bpm,tap_bpm,host_tempo_available,delay_sync,delay_mode,delay_left_division,delay_right_division,delay_left_ms,delay_right_ms,delay_feedback,reverb_length,reverb_predelay,reverb_highcut,reverb_lowcut,reverb_damp_high,reverb_damp_low,tube_mode,space_routing,routing_order,route_module_0,route_module_1,route_module_2,route_module_3,route_module_4,editor_open,editor_generation,ui_page\n",
+            "ordinal,storage_sequence,callback_sequence,absolute_sample,frames,host_frames,chunk_offset,chunk_index,chunk_count,host_exceeds_prepare_hint,prepared_max_frames,input_channels,output_channels,buffer_channels,callback_thread_id,obs_instance_id,host_callback_start_tick,chunk_start_tick,callback_interval_ticks,chunk_elapsed_ticks,chunk_deadline_ticks,host_elapsed_ticks,host_deadline_ticks,deadline_risk,deadline_miss,non_realtime_render,stage_mask,first_anomaly,reset_mask,reset_count,reset_bytes,tail_clear_samples,tail_clear_bytes,safe_frames,internal_capacity_exceeded,internal_bounds_violations,illegal_delay_indices,revision_begin,revision_end,power,host_bypassed,ai_enhance_parameter,ai_processing_active,ai_cleanup_profile,mode,preset_index,preset_id,user_preset_active,user_preset_name_hash,go,space,delay,reverb,effective_bpm,host_bpm,tap_bpm,host_tempo_available,delay_sync,delay_mode,delay_left_division,delay_right_division,delay_left_ms,delay_right_ms,delay_feedback,reverb_length,reverb_predelay,reverb_highcut,reverb_lowcut,reverb_damp_high,reverb_damp_low,tube_mode,space_routing,routing_order,route_module_0,route_module_1,route_module_2,route_module_3,route_module_4,editor_open,editor_generation,ui_page\n",
             false, false, "\n");
         BlockRecord record;
         for (std::uint64_t offset = 0; offset < summary.blockCandidateCount; ++offset)
@@ -1557,23 +1598,33 @@ private:
                  << juce::String(record.context.callbackSequence) << ','
                  << juce::String(record.absoluteSampleStart) << ','
                  << juce::String(record.context.actualFrames) << ','
+                 << juce::String(record.context.hostActualFrames) << ','
+                 << juce::String(record.context.chunkOffsetFrames) << ','
+                 << juce::String(record.context.chunkIndex) << ','
+                 << juce::String(record.context.chunkCount) << ','
+                 << (record.context.hostActualFrames > record.context.preparedMaximumFrames ? "1" : "0") << ','
                  << juce::String(record.context.preparedMaximumFrames) << ','
                  << juce::String(record.context.inputChannels) << ','
                  << juce::String(record.context.outputChannels) << ','
                  << juce::String(record.context.bufferChannels) << ','
                  << juce::String(record.context.callbackThreadId) << ','
                  << juce::String(record.context.obsInstanceId) << ','
+                 << juce::String(record.context.hostCallbackEntryTick) << ','
                  << juce::String(record.callbackStartTick) << ','
                  << juce::String(record.callbackIntervalTicks) << ','
                  << juce::String(record.callbackElapsedTicks) << ','
                  << juce::String(record.localDeadlineTicks) << ','
+                 << juce::String(record.hostCallbackElapsedTicks) << ','
+                 << juce::String(record.hostDeadlineTicks) << ','
                  << (! record.context.runtime.nonRealtimeRender
                          && configuration.deadlineAutoTriggerRatio > 0.0
-                         && static_cast<double>(record.callbackElapsedTicks)
-                             > static_cast<double>(record.localDeadlineTicks)
+                         && record.hostDeadlineTicks > 0
+                         && static_cast<double>(record.hostCallbackElapsedTicks)
+                             > static_cast<double>(record.hostDeadlineTicks)
                                  * configuration.deadlineAutoTriggerRatio ? "1" : "0") << ','
                  << (! record.context.runtime.nonRealtimeRender
-                         && record.callbackElapsedTicks > record.localDeadlineTicks ? "1" : "0") << ','
+                         && record.hostDeadlineTicks > 0
+                         && record.hostCallbackElapsedTicks > record.hostDeadlineTicks ? "1" : "0") << ','
                  << (record.context.runtime.nonRealtimeRender ? "1" : "0") << ','
                  << juce::String(record.stageMask) << ','
                  << triggerName(record.firstAnomaly) << ','
@@ -1828,7 +1879,7 @@ private:
     std::uint64_t totalBlocksWritten = 0;
     std::uint64_t totalMetricRecordsWritten = 0;
     std::uint64_t nextMetricSample = 0;
-    std::uint64_t previousCallbackStartTick = 0;
+    std::uint64_t previousHostCallbackStartTick = 0;
     std::uint64_t triggerAbsoluteSample = 0;
     std::uint64_t captureStartAbsoluteSample = 0;
     std::uint64_t captureEndAbsoluteSample = 0;
