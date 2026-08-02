@@ -902,6 +902,12 @@ bool verifySourceContract()
         && cmake.find("SUPER_VOX_WEBUI_DIST_FILES CONFIGURE_DEPENDS")
             != std::string::npos
         && cmake.find("CMAKE_CONFIGURE_DEPENDS") != std::string::npos
+        && cmake.find("SuperVoxWebUiPreflight") != std::string::npos
+        && cmake.find("verify_webui_bundle.py") != std::string::npos
+        && cmake.find("SuperVoxHumanAcceptanceCandidate")
+            != std::string::npos
+        && cmake.find("--binary \"au=$<TARGET_FILE:SuperVox_AU>\"")
+            != std::string::npos
         && app.find("superVoxNativeBridge.requestUI2Snapshot()")
             == std::string::npos
         && store.find("plainToNormalized") == std::string::npos
@@ -1086,6 +1092,112 @@ bool verifySourceContract()
         && delay.find("DelayTapTempoControl") != std::string::npos
         && tap.find("data-param-control") != std::string::npos
         && tap.find("delayTap(nextTapSequence)") != std::string::npos;
+}
+
+bool verifySpaceKnobVisualContract()
+{
+    const auto footer = readSource("WebUI/src/components/FooterConsole.tsx");
+    const auto styles = readSource("WebUI/src/styles.css");
+    const auto glowKnobCss = readSource(
+        "WebUI/src/visual-engine/Controls/GlowKnob.css");
+    const auto glowKnob = readSource(
+        "WebUI/src/visual-engine/Controls/GlowKnob.tsx");
+    const auto premiumKnob = readSource(
+        "WebUI/src/ui2/controls/PremiumGlassKnob.tsx");
+    const auto gesture = readSource(
+        "WebUI/src/ui2/useUI2ParameterGesture.ts");
+
+    const auto pointerStart = footer.find(
+        "function start(event: ReactPointerEvent<HTMLButtonElement>)");
+    const auto pointerMove = footer.find(
+        "function move(event: ReactPointerEvent<HTMLButtonElement>)");
+    const auto wheelStart = footer.find("const handleWheel = (event: WheelEvent)");
+    const auto windowKeyStart = footer.find(
+        "const handleWindowKeyDown = (event: globalThis.KeyboardEvent)");
+    const auto clearStart = footer.find(
+        "function clearPointerDrag(target: HTMLButtonElement");
+    const auto pointerEnd = footer.find(
+        "function end(event: ReactPointerEvent<HTMLButtonElement>)");
+    const auto pointerStartBlock =
+        pointerStart != std::string::npos
+            && pointerMove != std::string::npos
+            && pointerStart < pointerMove
+        ? footer.substr(pointerStart, pointerMove - pointerStart)
+        : std::string {};
+    const auto wheelBlock =
+        wheelStart != std::string::npos
+            && windowKeyStart != std::string::npos
+            && wheelStart < windowKeyStart
+        ? footer.substr(wheelStart, windowKeyStart - wheelStart)
+        : std::string {};
+    const auto clearBlock =
+        clearStart != std::string::npos
+            && pointerEnd != std::string::npos
+            && clearStart < pointerEnd
+        ? footer.substr(clearStart, pointerEnd - clearStart)
+        : std::string {};
+    const auto clearRef = clearBlock.find("dragRef.current = null");
+    const auto releaseCapture = clearBlock.find("releasePointerCapture");
+    const auto noFullRingStart = glowKnobCss.find(
+        "/* Space keeps its neutral face edge;");
+    const auto noFullRingRules = noFullRingStart != std::string::npos
+        ? glowKnobCss.substr(noFullRingStart)
+        : std::string {};
+
+    return footer.find(
+               "className=\"space-knob glow-knob-control "
+               "glow-knob-control--no-full-ring\"")
+            != std::string::npos
+        && footer.find("onPointerUp={end}") != std::string::npos
+        && footer.find("onPointerCancel={end}") != std::string::npos
+        && footer.find("onLostPointerCapture={end}") != std::string::npos
+        && footer.find("onBlur={(event) => {") != std::string::npos
+        && footer.find("clearPointerDrag(event.currentTarget)")
+            != std::string::npos
+        && ! pointerStartBlock.empty()
+        && pointerStartBlock.find("event.currentTarget.blur()")
+            != std::string::npos
+        && pointerStartBlock.find(".focus(") == std::string::npos
+        && ! wheelBlock.empty()
+        && wheelBlock.find("knob.focus(") == std::string::npos
+        && clearRef != std::string::npos
+        && releaseCapture != std::string::npos
+        && clearRef < releaseCapture
+        && styles.find(
+            ".space-knob:focus-visible {\n"
+            "  outline: 0;\n"
+            "  outline-offset: 0;\n}")
+            != std::string::npos
+        && styles.find(".space-knob:focus-visible + .space-value")
+            != std::string::npos
+        && styles.find(
+            ".go-macro-interaction {\n"
+            "  width: 390px;")
+            != std::string::npos
+        && styles.find("  outline: 0;\n  pointer-events: auto;")
+            != std::string::npos
+        && styles.find(
+            ".go-macro-interaction:focus-visible + .signature-copy "
+            ".signature-value::after")
+            != std::string::npos
+        && ! noFullRingRules.empty()
+        && noFullRingRules.find(
+            ".glow-knob-control.glow-knob-control--no-full-ring "
+            ".glow-knob-face")
+            != std::string::npos
+        && noFullRingRules.find("border-color: transparent")
+            != std::string::npos
+        && noFullRingRules.find("border-color: rgba(") == std::string::npos
+        && noFullRingRules.find("\n    0 0 ") == std::string::npos
+        && glowKnob.find("const GLOW_KNOB_ARC_PATH_PERCENT = 75")
+            != std::string::npos
+        && glowKnob.find("strokeDasharray={progressDasharray}")
+            != std::string::npos
+        && premiumKnob.find("<GlowKnobSurface value={progress} />")
+            != std::string::npos
+        && gesture.find(
+            "\"stroke-dasharray\",\n    visual.progressDasharray")
+            != std::string::npos;
 }
 
 bool verifyFrontendPreviewContract(
@@ -1375,6 +1487,7 @@ int main(int argc, char** argv)
     const auto tapTempoAlgorithmPass = verifyTapTempoAlgorithm();
     const auto tempoResolverPass = verifyTempoResolverAndStateContract();
     const auto sourceContractPass = verifySourceContract();
+    const auto spaceKnobVisualContractPass = verifySpaceKnobVisualContract();
     const auto frontendPreviewPass = verifyFrontendPreviewContract(apvts);
 
     const auto pass = uniqueIdsPass
@@ -1392,6 +1505,7 @@ int main(int argc, char** argv)
         && tapTempoAlgorithmPass
         && tempoResolverPass
         && sourceContractPass
+        && spaceKnobVisualContractPass
         && frontendPreviewPass;
 
     std::cout << "ui2_audited_parameter_count=" << ids.size() << '\n'
@@ -1416,6 +1530,8 @@ int main(int argc, char** argv)
               << "ui2_tempo_resolver_state_contract_pass="
               << tempoResolverPass << '\n'
               << "ui2_source_contract_pass=" << sourceContractPass << '\n'
+              << "space_knob_no_full_ring_contract_pass="
+              << spaceKnobVisualContractPass << '\n'
               << "ui2_frontend_preview_native_default_pass="
               << frontendPreviewPass << '\n'
               << "SUPERVOX_UI2_STAGE3_BRIDGE_CONTRACT="

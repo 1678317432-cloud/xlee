@@ -2130,8 +2130,8 @@ button {
 }
 
 .space-knob:focus-visible {
-  outline: 2px solid rgba(var(--accent-rgb), 0.5);
-  outline-offset: 5px;
+  outline: 0;
+  outline-offset: 0;
 }
 
 .space-knob[data-dragging="true"] {
@@ -2154,6 +2154,11 @@ button {
 .space-module:has(.space-knob[data-dragging="true"]) .space-value {
   color: #fff;
   text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.34);
+}
+
+.space-knob:focus-visible + .space-value {
+  color: #fff;
+  text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.28);
 }
 
 .edition-module {

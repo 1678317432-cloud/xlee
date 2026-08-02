@@ -70,6 +70,9 @@ target_sources(SuperVox
 )
 
 set(SUPER_VOX_WEBUI_DIST "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/dist")
+set(SUPER_VOX_WEBUI_VERIFY_SCRIPT
+    "${CMAKE_CURRENT_SOURCE_DIR}/Tools/verify_webui_bundle.py")
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 if(NOT EXISTS "${SUPER_VOX_WEBUI_DIST}/index.html")
     message(FATAL_ERROR "WebUI production build is missing. Run pnpm --dir WebUI build before configuring.")
 endif()
@@ -85,6 +88,7 @@ file(GLOB_RECURSE SUPER_VOX_WEBUI_DIST_FILES CONFIGURE_DEPENDS
     "${SUPER_VOX_WEBUI_DIST}/*")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${SUPER_VOX_WEBUI_DIST_FILES}
+    "${SUPER_VOX_WEBUI_VERIFY_SCRIPT}"
     "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/THIRD_PARTY_LICENSES.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/WebUI/COMPONENTS_USED.md")
 
@@ -131,11 +135,41 @@ if(NOT SUPER_VOX_WEBUI_ARCHIVE_RESULT EQUAL 0)
 endif()
 file(SHA256 "${SUPER_VOX_WEBUI_ARCHIVE}" SUPER_VOX_WEBUI_ARCHIVE_HASH)
 
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${SUPER_VOX_WEBUI_VERIFY_SCRIPT}"
+            --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+            --dist "${SUPER_VOX_WEBUI_DIST}"
+            --archive "${SUPER_VOX_WEBUI_ARCHIVE}"
+            --archive-sha256 "${SUPER_VOX_WEBUI_ARCHIVE_HASH}"
+    RESULT_VARIABLE SUPER_VOX_WEBUI_VERIFY_RESULT
+    OUTPUT_VARIABLE SUPER_VOX_WEBUI_VERIFY_OUTPUT
+    ERROR_VARIABLE SUPER_VOX_WEBUI_VERIFY_ERROR
+)
+if(NOT SUPER_VOX_WEBUI_VERIFY_RESULT EQUAL 0)
+    message(FATAL_ERROR
+        "Production WebUI verification failed before embedding:\n"
+        "${SUPER_VOX_WEBUI_VERIFY_OUTPUT}${SUPER_VOX_WEBUI_VERIFY_ERROR}")
+endif()
+string(STRIP "${SUPER_VOX_WEBUI_VERIFY_OUTPUT}"
+       SUPER_VOX_WEBUI_VERIFY_OUTPUT)
+message(STATUS "Verified production WebUI:\n${SUPER_VOX_WEBUI_VERIFY_OUTPUT}")
+
 juce_add_binary_data(SuperVoxWebUiData
     NAMESPACE SuperVoxWebUIData
     HEADER_NAME SuperVoxWebUIData.h
     SOURCES "${SUPER_VOX_WEBUI_ARCHIVE}"
 )
+
+add_custom_target(SuperVoxWebUiPreflight
+    COMMAND "${Python3_EXECUTABLE}" "${SUPER_VOX_WEBUI_VERIFY_SCRIPT}"
+            --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+            --dist "${SUPER_VOX_WEBUI_DIST}"
+            --archive "${SUPER_VOX_WEBUI_ARCHIVE}"
+            --archive-sha256 "${SUPER_VOX_WEBUI_ARCHIVE_HASH}"
+    COMMENT "Fail-closed verification of production WebUI provenance and archive"
+    VERBATIM
+)
+add_dependencies(SuperVoxWebUiData SuperVoxWebUiPreflight)
 
 file(GLOB_RECURSE SUPER_VOX_UI01_GENERATED_ASSETS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/Resources/UI/Generated/*.png")
@@ -256,6 +290,23 @@ target_link_libraries(SuperVox
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+if(APPLE)
+    add_custom_target(SuperVoxHumanAcceptanceCandidate
+        COMMAND "${Python3_EXECUTABLE}" "${SUPER_VOX_WEBUI_VERIFY_SCRIPT}"
+                --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+                --dist "${SUPER_VOX_WEBUI_DIST}"
+                --archive "${SUPER_VOX_WEBUI_ARCHIVE}"
+                --archive-sha256 "${SUPER_VOX_WEBUI_ARCHIVE_HASH}"
+                --binary "au=$<TARGET_FILE:SuperVox_AU>"
+                --binary "vst3=$<TARGET_FILE:SuperVox_VST3>"
+                --binary "standalone=$<TARGET_FILE:SuperVox_Standalone>"
+        DEPENDS SuperVox_AU SuperVox_VST3 SuperVox_Standalone
+        COMMENT "Verify one production WebUI archive in AU, VST3, and Standalone"
+        USES_TERMINAL
+        VERBATIM
+    )
+endif()
 
 add_executable(SuperVoxDspProbe
     Tools/dsp_blackbox_probe.cpp

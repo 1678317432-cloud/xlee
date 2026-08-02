@@ -153,3 +153,28 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 0 18px rgba(var(--accent-rgb), 0.36);
 }
+
+/* Space keeps its neutral face edge; interaction emphasis belongs to the 270°
+   progress arc, pointer, and value readout, never to a full circular ring. */
+.glow-knob-control.glow-knob-control--no-full-ring .glow-knob-face {
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 26px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glow-knob-control.glow-knob-control--no-full-ring:hover .glow-knob-face,
+.glow-knob-control.glow-knob-control--no-full-ring:focus-visible .glow-knob-face {
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 26px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.glow-knob-control.glow-knob-control--no-full-ring[data-dragging="true"]
+  .glow-knob-face {
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}

@@ -355,8 +355,7 @@ function SpaceKnob({
   }
 
   function scheduleWheelGestureEnd() {
-    if (wheelGestureTimerRef.current !== null)
-      window.clearTimeout(wheelGestureTimerRef.current)
+    cancelWheelGestureEnd()
     wheelGestureTimerRef.current = window.setTimeout(() => {
       wheelGestureTimerRef.current = null
       onInteractionChange?.(
@@ -364,6 +363,12 @@ function SpaceKnob({
       )
       endGesture()
     }, 220)
+  }
+
+  function cancelWheelGestureEnd() {
+    if (wheelGestureTimerRef.current === null) return
+    window.clearTimeout(wheelGestureTimerRef.current)
+    wheelGestureTimerRef.current = null
   }
 
   function sendInteractiveValue(value: number) {
@@ -422,7 +427,6 @@ function SpaceKnob({
       if (delta === 0) return
 
       event.preventDefault()
-      knob.focus({ preventScroll: true })
       beginGesture()
       onInteractionChange?.("active")
       const step = event.altKey
@@ -441,6 +445,11 @@ function SpaceKnob({
     }
     const handleWindowBlur = () => {
       shiftHeldRef.current = false
+      cancelWheelGestureEnd()
+      clearPointerDrag(knob)
+      knob.blur()
+      onInteractionChange?.("idle")
+      endGesture()
     }
 
     knob.addEventListener("wheel", handleWheel, { passive: false })
@@ -454,8 +463,8 @@ function SpaceKnob({
       window.removeEventListener("blur", handleWindowBlur)
       displayFrameRef.current?.()
       displayFrameRef.current = null
-      if (wheelGestureTimerRef.current !== null)
-        window.clearTimeout(wheelGestureTimerRef.current)
+      cancelWheelGestureEnd()
+      clearPointerDrag(knob, false)
       endGesture()
     }
   }, [])
@@ -464,7 +473,8 @@ function SpaceKnob({
     if (event.pointerType === "mouse" && event.button !== 0) return
 
     event.preventDefault()
-    event.currentTarget.focus({ preventScroll: true })
+    cancelWheelGestureEnd()
+    event.currentTarget.blur()
     event.currentTarget.setPointerCapture(event.pointerId)
     beginGesture()
     onInteractionChange?.("active")
@@ -500,19 +510,24 @@ function SpaceKnob({
     sendInteractiveValue(drag.startValue + (deltaY / dragRange) * sensitivity)
   }
 
+  function clearPointerDrag(target: HTMLButtonElement, updateState = true) {
+    const drag = dragRef.current
+    dragRef.current = null
+    if (updateState) setIsDragging(false)
+    if (drag && target.hasPointerCapture(drag.pointerId))
+      target.releasePointerCapture(drag.pointerId)
+  }
+
   function end(event: ReactPointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
 
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId)
-
-    dragRef.current = null
-    setIsDragging(false)
+    clearPointerDrag(event.currentTarget)
     onInteractionChange?.(
       event.currentTarget.matches(":hover") ? "hover" : "idle",
     )
     endGesture()
+    event.currentTarget.blur()
   }
 
   function changeFromKeyboard(event: ReactKeyboardEvent<HTMLButtonElement>) {
@@ -549,6 +564,7 @@ function SpaceKnob({
     }
 
     event.preventDefault()
+    cancelWheelGestureEnd()
     beginGesture()
     onInteractionChange?.("active")
     sendInteractiveValue(next)
@@ -559,7 +575,7 @@ function SpaceKnob({
       ref={knobRef}
       type="button"
       role="slider"
-      className="space-knob glow-knob-control"
+      className="space-knob glow-knob-control glow-knob-control--no-full-ring"
       data-dragging={isDragging ? "true" : "false"}
       data-space-value={targetSpaceValue.toFixed(3)}
       data-space-target-value={targetSpaceValue.toFixed(3)}
@@ -576,6 +592,7 @@ function SpaceKnob({
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
+      onLostPointerCapture={end}
       onPointerEnter={() => {
         if (!isDragging) onInteractionChange?.("hover")
       }}
@@ -593,8 +610,10 @@ function SpaceKnob({
           endGesture()
         onInteractionChange?.("hover")
       }}
-      onBlur={() => {
+      onBlur={(event) => {
         shiftHeldRef.current = false
+        cancelWheelGestureEnd()
+        clearPointerDrag(event.currentTarget)
         onInteractionChange?.("idle")
         endGesture()
       }}
