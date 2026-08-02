@@ -5,6 +5,19 @@
 
 #include <cmath>
 #include <cstring>
+#include <vector>
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+#ifndef SUPERVOX_SOURCE_COMMIT
+#define SUPERVOX_SOURCE_COMMIT "unreported"
+#endif
+#ifndef SUPERVOX_WEBUI_ARCHIVE_HASH
+#define SUPERVOX_WEBUI_ARCHIVE_HASH "unreported"
+#endif
+#ifndef SUPERVOX_BUILD_TYPE
+#define SUPERVOX_BUILD_TYPE "unknown"
+#endif
+#endif
 
 namespace
 {
@@ -267,6 +280,208 @@ void setValueTreeParameter(juce::ValueTree& state, const juce::Identifier& param
 
 }
 
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+class SuperVoxAudioProcessor::DiagnosticParameterRevisionListener final
+{
+    class HostBypassEntry;
+
+public:
+    DiagnosticParameterRevisionListener(SuperVoxAudioProcessor& owner,
+                                        std::atomic<std::uint64_t>& revisionCounter,
+                                        supervox::diagnostics::AudioFlightRecorder& recorder)
+    {
+        for (auto* parameter : owner.getParameters())
+        {
+            auto* parameterWithId = dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter);
+            if (parameterWithId == nullptr)
+                continue;
+
+            const auto parameterId = parameterWithId->getParameterID();
+            if (owner.apvts.getParameter(parameterId) == nullptr)
+                continue;
+
+            entries.push_back(std::make_unique<Entry>(
+                owner.apvts, parameterId, revisionCounter, recorder));
+        }
+
+        if (owner.hostBypassParameter != nullptr)
+            hostBypassEntry = std::make_unique<HostBypassEntry>(
+                *owner.hostBypassParameter, revisionCounter, recorder);
+    }
+
+private:
+    class Entry final : private juce::AudioProcessorValueTreeState::Listener
+    {
+    public:
+        Entry(juce::AudioProcessorValueTreeState& stateToUse,
+              juce::String parameterIdToUse,
+              std::atomic<std::uint64_t>& revisionCounter,
+              supervox::diagnostics::AudioFlightRecorder& recorderToUse)
+            : state(stateToUse),
+              parameterId(std::move(parameterIdToUse)),
+              revision(revisionCounter),
+              recorder(recorderToUse),
+              parameterIdHash(hashParameterId(parameterId))
+        {
+            state.addParameterListener(parameterId, this);
+        }
+
+        ~Entry() override
+        {
+            state.removeParameterListener(parameterId, this);
+        }
+
+    private:
+        static std::uint32_t hashParameterId(const juce::String& id) noexcept
+        {
+            auto hash = std::uint32_t { 2166136261u };
+            const auto* text = id.toRawUTF8();
+            while (*text != '\0')
+            {
+                hash ^= static_cast<std::uint8_t>(*text++);
+                hash *= 16777619u;
+            }
+            return hash;
+        }
+
+        void parameterChanged(const juce::String&, float newValue) override
+        {
+            const auto nextRevision = revision.fetch_add(1, std::memory_order_acq_rel) + 1;
+            recorder.noteParameterChange(parameterIdHash, newValue, nextRevision);
+        }
+
+        juce::AudioProcessorValueTreeState& state;
+        juce::String parameterId;
+        std::atomic<std::uint64_t>& revision;
+        supervox::diagnostics::AudioFlightRecorder& recorder;
+        std::uint32_t parameterIdHash = 0;
+    };
+
+    class HostBypassEntry final : private juce::AudioProcessorParameter::Listener
+    {
+    public:
+        HostBypassEntry(juce::AudioProcessorParameter& parameterToUse,
+                        std::atomic<std::uint64_t>& revisionCounter,
+                        supervox::diagnostics::AudioFlightRecorder& recorderToUse)
+            : parameter(parameterToUse),
+              revision(revisionCounter),
+              recorder(recorderToUse),
+              lastValueBits(std::bit_cast<std::uint32_t>(parameter.getValue()))
+        {
+            parameter.addListener(this);
+        }
+
+        ~HostBypassEntry() override
+        {
+            parameter.removeListener(this);
+        }
+
+    private:
+        void parameterValueChanged(int, float newValue) override
+        {
+            const auto valueBits = std::bit_cast<std::uint32_t>(newValue);
+            if (lastValueBits.exchange(valueBits, std::memory_order_acq_rel) == valueBits)
+                return;
+
+            const auto nextRevision = revision.fetch_add(1, std::memory_order_acq_rel) + 1;
+            recorder.noteParameterChange(hostBypassParameterIdHash, newValue, nextRevision);
+            recorder.requestTrigger(
+                supervox::diagnostics::AudioFlightRecorder::TriggerReason::manual,
+                supervox::diagnostics::AudioFlightRecorder::Operation::hostBypassToggle,
+                nextRevision);
+        }
+
+        void parameterGestureChanged(int, bool) override {}
+
+        static constexpr std::uint32_t hostBypassParameterIdHash = 0xb213678au;
+        juce::AudioProcessorParameter& parameter;
+        std::atomic<std::uint64_t>& revision;
+        supervox::diagnostics::AudioFlightRecorder& recorder;
+        std::atomic<std::uint32_t> lastValueBits;
+    };
+
+    std::vector<std::unique_ptr<Entry>> entries;
+    std::unique_ptr<HostBypassEntry> hostBypassEntry;
+};
+
+class SuperVoxAudioProcessor::DiagnosticCaptureExportThread final : private juce::Thread
+{
+public:
+    DiagnosticCaptureExportThread(supervox::diagnostics::AudioFlightRecorder& recorderToUse,
+                                  juce::File outputRoot)
+        : juce::Thread("SuperVox Audio Flight Recorder Export"),
+          recorder(recorderToUse),
+          root(std::move(outputRoot))
+    {
+        startThread(juce::Thread::Priority::low);
+    }
+
+    ~DiagnosticCaptureExportThread() override
+    {
+        recorder.sealPartialCaptureForShutdown();
+        signalThreadShouldExit();
+        notify();
+        stopThread(-1);
+    }
+
+private:
+    void run() override
+    {
+        juce::String captureName;
+        auto captureExported = false;
+        for (;;)
+        {
+            const auto exiting = threadShouldExit();
+            if (recorder.getState() == supervox::diagnostics::AudioFlightRecorder::State::sealed)
+            {
+                if (captureName.isEmpty())
+                {
+                    const auto summary = recorder.captureSummary();
+                    captureName = juce::String("capture-")
+                        + juce::String(juce::Time::currentTimeMillis()) + "-"
+                        + juce::String(summary.staticMetadata.instanceId);
+                }
+
+                if (! captureExported)
+                {
+                    captureExported = recorder.exportCapture(root.getChildFile(captureName)).ok;
+                    if (! captureExported)
+                        captureName.clear();
+                }
+
+                if (captureExported && exiting)
+                    return;
+
+                if (captureExported && recorder.rearm())
+                {
+                    captureName.clear();
+                    captureExported = false;
+                }
+                else if (exiting)
+                {
+                    return;
+                }
+                else
+                {
+                    wait(250);
+                }
+            }
+            else
+            {
+                if (exiting)
+                    return;
+                captureName.clear();
+                captureExported = false;
+                wait(20);
+            }
+        }
+    }
+
+    supervox::diagnostics::AudioFlightRecorder& recorder;
+    juce::File root;
+};
+#endif
+
 SuperVoxAudioProcessor::SuperVoxAudioProcessor()
     : AudioProcessor(BusesProperties()
           .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -278,6 +493,11 @@ SuperVoxAudioProcessor::SuperVoxAudioProcessor()
       apvts(*this, nullptr, "PARAMETERS", supervox::params::createParameterLayout()),
       parameterHandles(supervox::params::getParameterHandles(apvts))
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    diagnosticParameterRevisionListener = std::make_unique<DiagnosticParameterRevisionListener>(
+        *this, diagnosticParameterRevision, audioFlightRecorder);
+    audioFlightRecorder.attachParameterRevisionSource(&diagnosticParameterRevision);
+#endif
     setLatencySamples(0);
     applyPresetToParameters(0, 0);
     syncModeMemoryFromCurrentState();
@@ -285,11 +505,18 @@ SuperVoxAudioProcessor::SuperVoxAudioProcessor()
 
 SuperVoxAudioProcessor::~SuperVoxAudioProcessor()
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    diagnosticCaptureExportThread.reset();
+    diagnosticParameterRevisionListener.reset();
+#endif
     supervox::ui::shutdownVisualMotionAssets();
 }
 
 void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    diagnosticCaptureExportThread.reset();
+#endif
     const auto safeSampleRate = sampleRate > 1000.0 ? sampleRate : 44100.0;
     const auto safeBlockSize = juce::jlimit(1, 32768, samplesPerBlock);
     juce::dsp::ProcessSpec spec;
@@ -315,10 +542,68 @@ void SuperVoxAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     inputChannelLock = InputChannelLock::unknown;
     liveMonoSourceChannel = -1;
     trueStereoCandidateSamples = 0;
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    using Recorder = supervox::diagnostics::AudioFlightRecorder;
+    diagnosticCallbackSequence = 0;
+    Recorder::Configuration recorderConfiguration;
+    recorderConfiguration.sampleRate = safeSampleRate;
+    recorderConfiguration.preparedMaximumFrames = static_cast<std::uint32_t>(safeBlockSize);
+    recorderConfiguration.channels = static_cast<std::uint32_t>(juce::jmax(1, getTotalNumOutputChannels()));
+    recorderConfiguration.preRollSeconds = 4.0;
+    recorderConfiguration.postRollSeconds = 1.5;
+
+    Recorder::StaticMetadata recorderMetadata;
+    Recorder::copyFixedText(recorderMetadata.sourceCommit, SUPERVOX_SOURCE_COMMIT);
+    Recorder::copyFixedText(recorderMetadata.webUiArchiveSha256, SUPERVOX_WEBUI_ARCHIVE_HASH);
+    Recorder::copyFixedText(recorderMetadata.buildType, SUPERVOX_BUILD_TYPE);
+    const auto hostExecutable = juce::File::getSpecialLocation(
+        juce::File::currentExecutableFile).getFileName();
+    Recorder::copyFixedText(recorderMetadata.hostExecutable,
+                            std::string_view(hostExecutable.toRawUTF8()));
+    recorderMetadata.instanceId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(this));
+    const auto reproductionSeed = juce::SystemStats::getEnvironmentVariable(
+        "SUPERVOX_AUDIO_FLIGHT_RECORDER_SEED", {}).trim();
+    recorderMetadata.randomSeedKnown = reproductionSeed.isNotEmpty();
+    if (recorderMetadata.randomSeedKnown)
+        recorderMetadata.randomSeed = static_cast<std::uint64_t>(reproductionSeed.getLargeIntValue());
+    switch (wrapperType)
+    {
+        case wrapperType_Standalone: recorderMetadata.host = Recorder::HostKind::standalone; break;
+        case wrapperType_AudioUnit:
+        case wrapperType_AudioUnitv3: recorderMetadata.host = Recorder::HostKind::au; break;
+        case wrapperType_VST3:
+            recorderMetadata.host = hostExecutable.containsIgnoreCase("obs")
+                ? Recorder::HostKind::obsSuperBridge
+                : Recorder::HostKind::vst3;
+            break;
+        case wrapperType_Undefined:
+        case wrapperType_VST:
+        case wrapperType_AAX:
+        case wrapperType_Unity:
+        case wrapperType_LV2: recorderMetadata.host = Recorder::HostKind::unknown; break;
+    }
+
+    if (audioFlightRecorder.prepare(recorderConfiguration, recorderMetadata))
+    {
+        const auto exportPath = juce::SystemStats::getEnvironmentVariable(
+            "SUPERVOX_AUDIO_FLIGHT_RECORDER_DIR", {}).trim();
+        if (exportPath.isNotEmpty())
+        {
+            juce::File exportRoot(exportPath);
+            if (exportRoot.createDirectory().wasOk())
+                diagnosticCaptureExportThread = std::make_unique<DiagnosticCaptureExportThread>(
+                    audioFlightRecorder, std::move(exportRoot));
+        }
+    }
+#endif
 }
 
 void SuperVoxAudioProcessor::releaseResources()
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    audioFlightRecorder.sealPartialCaptureForShutdown();
+#endif
     audioEngine.reset();
     smartMicLevel.reset();
     inputChannelLock = InputChannelLock::unknown;
@@ -506,6 +791,12 @@ bool SuperVoxAudioProcessor::loadUserPreset(const UserPresetInfo& preset, juce::
     sanitizePresetSelectionState();
     restoreProtectedGlobalControls(apvts, protectedControls);
     setCurrentModePresetSelection(preset.modeIndex, preset.name);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        supervox::diagnostics::AudioFlightRecorder::Operation::presetChange,
+        actionRevision);
+#endif
     syncModeMemoryFromCurrentState();
     return true;
 }
@@ -525,6 +816,11 @@ bool SuperVoxAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto diagnosticCallbackEntryTick = static_cast<std::uint64_t>(
+        juce::Time::getHighResolutionTicks());
+    const auto diagnosticRevisionBegin = diagnosticParameterRevision.load(std::memory_order_acquire);
+#endif
 
     auto foundHostTempo = false;
     if (auto* playHead = getPlayHead())
@@ -565,6 +861,79 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     auto state = supervox::dsp::readRealtimeState(parameterHandles);
     state.tempoBpm = currentTempoBpm.load(std::memory_order_relaxed);
     const auto globalInputMute = state.globalInputMute;
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    supervox::diagnostics::AudioFlightRecorder::BlockContext recorderContext;
+    recorderContext.callbackSequence = diagnosticCallbackSequence++;
+    recorderContext.callbackEntryTick = diagnosticCallbackEntryTick;
+    recorderContext.callbackThreadId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(
+        juce::Thread::getCurrentThreadId()));
+    recorderContext.obsInstanceId = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(this));
+    recorderContext.actualFrames = static_cast<std::uint32_t>(juce::jmax(0, numSamples));
+    recorderContext.inputChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, inputChannels));
+    recorderContext.outputChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, outputChannels));
+    recorderContext.bufferChannels = static_cast<std::uint16_t>(juce::jlimit(0, 65535, bufferChannels));
+    recorderContext.runtime.parameterRevisionBegin = diagnosticRevisionBegin;
+    recorderContext.runtime.parameterRevisionEnd = diagnosticRevisionBegin;
+    recorderContext.runtime.goAmount = state.goAmount;
+    recorderContext.runtime.spaceAmount = state.spaceAmount;
+    recorderContext.runtime.delayAmount = state.delayAmount;
+    recorderContext.runtime.reverbMix = state.reverbMix;
+    recorderContext.runtime.effectiveTempoBpm = state.tempoBpm;
+    recorderContext.runtime.hostTempoBpm = foundHostTempo ? state.tempoBpm : 0.0f;
+    recorderContext.runtime.tapTempoBpm = tapTempoBpm.load(std::memory_order_relaxed);
+    recorderContext.runtime.delayLeftMs = state.delayLeftMs;
+    recorderContext.runtime.delayRightMs = state.delayRightMs;
+    recorderContext.runtime.delayFeedback = state.delayFeedback;
+    recorderContext.runtime.reverbLengthSec = state.reverbLengthSec;
+    recorderContext.runtime.reverbPredelayMs = state.reverbPredelayMs;
+    recorderContext.runtime.reverbHighCutHz = state.reverbHighCutHz;
+    recorderContext.runtime.reverbLowCutHz = state.reverbLowCutHz;
+    recorderContext.runtime.reverbDampHighHz = state.reverbDampHighHz;
+    recorderContext.runtime.reverbDampLowHz = state.reverbDampLowHz;
+    recorderContext.runtime.mode = static_cast<std::uint32_t>(state.mode);
+    recorderContext.runtime.presetIndex = static_cast<std::uint32_t>(juce::jmax(0, state.presetIndex));
+    recorderContext.runtime.userPresetNameHash = diagnosticUserPresetNameHash.load(
+        std::memory_order_acquire);
+    recorderContext.runtime.userPresetActive = recorderContext.runtime.userPresetNameHash != 0;
+    if (recorderContext.runtime.userPresetActive)
+    {
+        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
+            recorderContext.runtime.presetId, "user-preset");
+    }
+    else
+    {
+        const auto diagnosticPresetCategory = supervox::core::categoryFromIndex(
+            static_cast<int>(state.mode));
+        const auto diagnosticPresetIndex = supervox::core::sanitizePresetIndexForMenu(
+            diagnosticPresetCategory, state.presetIndex);
+        const auto& diagnosticPreset = supervox::core::getPreset(
+            diagnosticPresetCategory, diagnosticPresetIndex);
+        supervox::diagnostics::AudioFlightRecorder::copyFixedText(
+            recorderContext.runtime.presetId, diagnosticPreset.id);
+    }
+    recorderContext.runtime.tubeMode = (state.tubeMod1 ? 1u : 0u) | (state.tubeMod2 ? 2u : 0u);
+    recorderContext.runtime.routing = static_cast<std::uint32_t>(state.spaceRouting);
+    recorderContext.runtime.routingOrder = static_cast<std::uint32_t>(state.routingOrder);
+    for (std::size_t routeIndex = 0; routeIndex < state.routeOrder.size(); ++routeIndex)
+        recorderContext.runtime.routeOrder[routeIndex] = static_cast<std::uint32_t>(
+            juce::jmax(0, state.routeOrder[routeIndex]));
+    recorderContext.runtime.delayMode = static_cast<std::uint32_t>(state.delayMode);
+    recorderContext.runtime.delayLeftDivision = static_cast<std::uint32_t>(state.delayLeftDivision);
+    recorderContext.runtime.delayRightDivision = static_cast<std::uint32_t>(state.delayRightDivision);
+    recorderContext.runtime.aiCleanupProfile = static_cast<std::uint32_t>(state.aiCleanupProfile);
+    recorderContext.runtime.editorGeneration = diagnosticEditorGeneration.load(std::memory_order_relaxed);
+    recorderContext.runtime.uiPage = diagnosticUiPage.load(std::memory_order_relaxed);
+    recorderContext.runtime.powerOn = isPowerEnabled();
+    recorderContext.runtime.hostBypassed = ! recorderContext.runtime.powerOn;
+    recorderContext.runtime.aiEnhanceParameter = state.beastMode;
+    recorderContext.runtime.aiProcessingActive = ! state.beastMode;
+    recorderContext.runtime.delayBpmSync = state.delayBpmSync;
+    recorderContext.runtime.hostTempoAvailable = foundHostTempo;
+    recorderContext.runtime.editorOpen = diagnosticEditorOpen.load(std::memory_order_relaxed);
+    recorderContext.runtime.nonRealtimeRender = isNonRealtime();
+    audioFlightRecorder.beginBlock(buffer, recorderContext);
+#endif
 
     captureInputMeter(buffer, inputChannels);
     applyGlobalInputMute(buffer, juce::jmin(outputChannels, bufferChannels), globalInputMute);
@@ -720,9 +1089,21 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
 
     applySmoothedTrim(buffer, outputChannels, inputGainSmoothed, state.inputGainDb);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    audioFlightRecorder.recordStage(
+        supervox::diagnostics::AudioFlightRecorder::Stage::postNormalizeInputGain,
+        buffer, numSamples, outputChannels);
+#endif
     smartMicLevel.process(buffer, outputChannels, state.smartMicLevelProfile);
     applyPeakSafety(buffer, outputChannels, 0.94f, 0.995f);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    audioFlightRecorder.recordStage(
+        supervox::diagnostics::AudioFlightRecorder::Stage::postSmartMicLevel,
+        buffer, numSamples, outputChannels);
+    audioEngine.process(buffer, state, &audioFlightRecorder);
+#else
     audioEngine.process(buffer, state);
+#endif
     compGainReductionDb.store(audioEngine.getLastCompGainReductionDb(), std::memory_order_relaxed);
     applySmoothedTrim(buffer, outputChannels, outputGainSmoothed, state.outputGainDb);
     applyPeakSafety(buffer, outputChannels, 0.92f, 0.995f);
@@ -739,6 +1120,9 @@ void SuperVoxAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         powerWetSmoothed.setCurrentAndTargetValue(isPowerEnabled() ? 1.0f : 0.0f);
 
     captureOutputMeter(buffer, outputChannels);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    audioFlightRecorder.endBlock(buffer, outputChannels);
+#endif
 }
 
 juce::AudioProcessorParameter* SuperVoxAudioProcessor::getBypassParameter() const
@@ -756,6 +1140,16 @@ void SuperVoxAudioProcessor::setPowerEnabled(bool enabled, bool notifyHost)
     if (hostBypassParameter == nullptr)
         return;
 
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (isPowerEnabled() != enabled)
+    {
+        const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+        audioFlightRecorder.requestTrigger(
+            supervox::diagnostics::AudioFlightRecorder::TriggerReason::manual,
+            supervox::diagnostics::AudioFlightRecorder::Operation::powerToggle,
+            actionRevision);
+    }
+#endif
     const auto bypassValue = enabled ? 0.0f : 1.0f;
     if (notifyHost)
     {
@@ -767,6 +1161,39 @@ void SuperVoxAudioProcessor::setPowerEnabled(bool enabled, bool notifyHost)
 
     *hostBypassParameter = ! enabled;
 }
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+void SuperVoxAudioProcessor::noteDiagnosticEditorState(bool open, std::uint32_t page) noexcept
+{
+    diagnosticEditorOpen.store(open, std::memory_order_relaxed);
+    diagnosticUiPage.store(page, std::memory_order_relaxed);
+    diagnosticEditorGeneration.fetch_add(1, std::memory_order_relaxed);
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        open ? supervox::diagnostics::AudioFlightRecorder::Operation::editorOpen
+             : supervox::diagnostics::AudioFlightRecorder::Operation::editorClose,
+        actionRevision);
+}
+
+void SuperVoxAudioProcessor::noteDiagnosticUiPage(std::uint32_t page) noexcept
+{
+    const auto safePage = juce::jlimit<std::uint32_t>(0, 2, page);
+    if (diagnosticUiPage.exchange(safePage, std::memory_order_acq_rel) == safePage)
+        return;
+
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        supervox::diagnostics::AudioFlightRecorder::Operation::navigation,
+        actionRevision);
+}
+
+void SuperVoxAudioProcessor::noteDiagnosticOperation(
+    supervox::diagnostics::AudioFlightRecorder::Operation operation) noexcept
+{
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(operation, actionRevision);
+}
+#endif
 
 void SuperVoxAudioProcessor::applyPowerBypassMix(juce::AudioBuffer<float>& buffer,
                                                   int outputChannels,
@@ -937,6 +1364,12 @@ void SuperVoxAudioProcessor::applyGlobalInputMute(juce::AudioBuffer<float>& buff
 
 void SuperVoxAudioProcessor::setTapTempoBpm(float bpm) noexcept
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        supervox::diagnostics::AudioFlightRecorder::Operation::tapTempo,
+        actionRevision);
+#endif
     const auto safeBpm = juce::jlimit(30.0f, 300.0f, bpm);
     tapTempoBpm.store(safeBpm, std::memory_order_relaxed);
     if (! hostTempoAvailable.load(std::memory_order_relaxed))
@@ -1005,6 +1438,13 @@ void SuperVoxAudioProcessor::switchToMode(int modeIndex)
     if (targetMode == activeModeIndex)
         return;
 
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        supervox::diagnostics::AudioFlightRecorder::Operation::modeChange,
+        actionRevision);
+#endif
+
     sanitizePresetSelectionState();
     captureModeState(activeModeIndex);
     restoreModeState(targetMode);
@@ -1012,6 +1452,12 @@ void SuperVoxAudioProcessor::switchToMode(int modeIndex)
 
 void SuperVoxAudioProcessor::applyPresetToParameters(int categoryIndex, int presetIndex)
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    const auto actionRevision = diagnosticActionRevision.fetch_add(1, std::memory_order_relaxed) + 1;
+    audioFlightRecorder.noteOperation(
+        supervox::diagnostics::AudioFlightRecorder::Operation::presetChange,
+        actionRevision);
+#endif
     const auto category = supervox::core::categoryFromIndex(categoryIndex);
     const auto safePresetIndex = supervox::core::sanitizePresetIndexForMenu(category, presetIndex);
     if (safePresetIndex != presetIndex)
@@ -1173,7 +1619,22 @@ void SuperVoxAudioProcessor::sanitizePresetSelectionState()
 void SuperVoxAudioProcessor::setCurrentModePresetSelection(int modeIndex, const juce::String& userPresetName)
 {
     const auto safeMode = modeIndex == 1 ? 1 : 0;
-    apvts.state.setProperty(currentUserPresetPropertyForMode(safeMode), userPresetName.trim(), nullptr);
+    const auto trimmedName = userPresetName.trim();
+    apvts.state.setProperty(currentUserPresetPropertyForMode(safeMode), trimmedName, nullptr);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    auto hash = std::uint64_t { 0 };
+    if (trimmedName.isNotEmpty())
+    {
+        hash = 14695981039346656037ULL;
+        const auto* text = trimmedName.toRawUTF8();
+        while (*text != '\0')
+        {
+            hash ^= static_cast<std::uint8_t>(*text++);
+            hash *= 1099511628211ULL;
+        }
+    }
+    diagnosticUserPresetNameHash.store(hash, std::memory_order_release);
+#endif
 }
 
 juce::String SuperVoxAudioProcessor::getCurrentUserPresetNameForMode(int modeIndex) const

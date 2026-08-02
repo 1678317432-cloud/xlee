@@ -1,9 +1,18 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <cstdint>
 #include "DSP/SuperVoxAudioEngine.h"
 #include "DSP/SmartMicLevel.h"
 #include "Parameters/SuperVoxParameters.h"
+
+#ifndef SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+#define SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER 0
+#endif
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+#include "Diagnostics/AudioFlightRecorder.h"
+#endif
 
 class SuperVoxAudioProcessor final : public juce::AudioProcessor
 {
@@ -76,6 +85,15 @@ public:
     void restoreUiCommandState(const juce::MemoryBlock& state);
     bool isPowerEnabled() const noexcept;
     void setPowerEnabled(bool enabled, bool notifyHost);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    supervox::diagnostics::AudioFlightRecorder& getAudioFlightRecorderForDiagnostics() noexcept
+    {
+        return audioFlightRecorder;
+    }
+    void noteDiagnosticEditorState(bool open, std::uint32_t page = 0) noexcept;
+    void noteDiagnosticUiPage(std::uint32_t page) noexcept;
+    void noteDiagnosticOperation(supervox::diagnostics::AudioFlightRecorder::Operation operation) noexcept;
+#endif
 
 private:
     void applyPresetToParameters(int categoryIndex, int presetIndex);
@@ -132,6 +150,21 @@ private:
     int trueStereoCandidateSamples = 0;
     bool isApplyingModeState = false;
     bool isRestoringUiCommandState = false;
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    class DiagnosticParameterRevisionListener;
+    class DiagnosticCaptureExportThread;
+    std::atomic<std::uint64_t> diagnosticParameterRevision { 0 };
+    std::atomic<std::uint64_t> diagnosticActionRevision { 0 };
+    std::atomic<bool> diagnosticEditorOpen { false };
+    std::atomic<std::uint32_t> diagnosticUiPage { 0 };
+    std::atomic<std::uint32_t> diagnosticEditorGeneration { 0 };
+    std::atomic<std::uint64_t> diagnosticUserPresetNameHash { 0 };
+    supervox::diagnostics::AudioFlightRecorder audioFlightRecorder;
+    std::unique_ptr<DiagnosticParameterRevisionListener> diagnosticParameterRevisionListener;
+    std::unique_ptr<DiagnosticCaptureExportThread> diagnosticCaptureExportThread;
+    std::uint64_t diagnosticCallbackSequence = 0;
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SuperVoxAudioProcessor)
 };

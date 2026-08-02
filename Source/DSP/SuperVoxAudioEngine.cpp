@@ -18,12 +18,25 @@ void SuperVoxAudioEngine::reset()
     dspBase.reset();
 }
 
-void SuperVoxAudioEngine::process(juce::AudioBuffer<float>& buffer, const RealtimeState& state) noexcept
+void SuperVoxAudioEngine::process(juce::AudioBuffer<float>& buffer, const RealtimeState& state
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                                  , supervox::diagnostics::AudioFlightRecorder* flightRecorder
+#endif
+                                  ) noexcept
 {
     juce::ScopedNoDenormals noDenormals;
     aiFrontend.process(buffer, state.beastMode, state.aiCleanupProfile);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (flightRecorder != nullptr)
+        flightRecorder->recordStage(supervox::diagnostics::AudioFlightRecorder::Stage::postAi,
+                                    buffer, buffer.getNumSamples());
+#endif
     auto dspState = state;
     dspState.aiResidualNoiseConfidence = aiFrontend.getMusicResidualNoiseConfidence();
-    dspBase.process(buffer, dspState);
+    dspBase.process(buffer, dspState
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                    , flightRecorder
+#endif
+                    );
 }
 } // namespace supervox::dsp

@@ -500,6 +500,9 @@ export function App() {
     },
     revision: 0,
   }))
+  useEffect(() => {
+    superVoxNativeBridge.reportUiPage(page)
+  }, [page])
   const state = uiStore.stage
   const runtimePresetOptions = uiStore.presets
   const parameterDefaults = uiStore.parameterDefaults

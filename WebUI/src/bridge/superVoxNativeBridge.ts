@@ -1145,6 +1145,15 @@ export const superVoxNativeBridge = {
     )
   },
 
+  reportUiPage(page: "ui1" | "ui2") {
+    const currentBackend = backend()
+    if (
+      currentBackend
+      && hasNativeEventListener("supervoxUiPageChanged")
+    )
+      currentBackend.emitEvent("supervoxUiPageChanged", page === "ui2" ? 2 : 1)
+  },
+
   reportDiagnostic(message: string) {
     if (!stabilityTelemetry.enabled) return
     const currentBackend = backend()

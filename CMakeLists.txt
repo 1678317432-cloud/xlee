@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(SUPER_VOX_ENABLE_AI "Link DeepFilterNet and ONNX Runtime from ThirdParty folders." OFF)
+option(SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+       "Enable the diagnostic realtime-safe audio flight recorder." OFF)
 
 if (APPLE AND NOT DEFINED CMAKE_OSX_ARCHITECTURES)
     set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Build Apple Silicon by default for Logic Pro ARM64." FORCE)
@@ -271,6 +273,7 @@ target_compile_definitions(SuperVox
         JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
+        SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER=$<BOOL:${SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER}>
     PRIVATE
         SUPERVOX_SOURCE_COMMIT="${SUPER_VOX_SOURCE_COMMIT}"
         SUPERVOX_WEBUI_BUILD_ID="${SUPER_VOX_WEBUI_BUILD_ID}"
@@ -1674,6 +1677,47 @@ target_link_libraries(SuperVoxUI01LifecycleStressProbe
     PRIVATE
         SuperVoxWebUiData
         juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+add_executable(SuperVoxAudioIntegrityFlightRecorderProbe EXCLUDE_FROM_ALL
+    Tools/audio_integrity_flight_recorder_probe.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/UI/SuperVoxWebViewMotionShutdown.cpp
+    Source/Parameters/SuperVoxParameters.cpp
+    Source/AI/AiFrontend.cpp
+    Source/DSP/SmartMicLevel.cpp
+    Source/DSP/SuperDSPBase.cpp
+    Source/DSP/SpecialFxProcessor.cpp
+    Source/DSP/SuperVoxAudioEngine.cpp
+    Source/DSP/RealtimeState.cpp
+)
+
+target_include_directories(SuperVoxAudioIntegrityFlightRecorderProbe
+    PRIVATE
+        Source
+)
+
+target_compile_definitions(SuperVoxAudioIntegrityFlightRecorderProbe
+    PRIVATE
+        SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER=1
+        SUPERVOX_SOURCE_COMMIT="${SUPER_VOX_SOURCE_COMMIT}"
+        SUPERVOX_WEBUI_BUILD_ID="${SUPER_VOX_WEBUI_BUILD_ID}"
+        SUPERVOX_WEBUI_ARCHIVE_HASH="${SUPER_VOX_WEBUI_ARCHIVE_HASH}"
+        SUPERVOX_BUILD_TYPE="$<CONFIG>"
+        SUPERVOX_PARAMETER_CONTRACT_VERSION="${SUPER_VOX_PARAMETER_CONTRACT_VERSION}"
+        JUCE_WEB_BROWSER=1
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(SuperVoxAudioIntegrityFlightRecorderProbe
+    PRIVATE
+        SuperVoxWebUiData
+        juce::juce_audio_utils
+        juce::juce_audio_formats
         juce::juce_dsp
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags

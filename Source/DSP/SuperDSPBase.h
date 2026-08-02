@@ -5,6 +5,14 @@
 #include "RealtimeState.h"
 #include "SpecialFxProcessor.h"
 
+#ifndef SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+#define SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER 0
+#endif
+
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+#include "Diagnostics/AudioFlightRecorder.h"
+#endif
+
 namespace supervox::dsp
 {
 class SuperDSPBase
@@ -12,7 +20,11 @@ class SuperDSPBase
 public:
     void prepare(const juce::dsp::ProcessSpec& spec);
     void reset();
-    void process(juce::AudioBuffer<float>& buffer, const RealtimeState& state) noexcept;
+    void process(juce::AudioBuffer<float>& buffer, const RealtimeState& state
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                 , supervox::diagnostics::AudioFlightRecorder* flightRecorder
+#endif
+                 ) noexcept;
     float getLastAutoGainOffset() const noexcept { return lastAutoGain; }
     float getLastCompGainReductionDb() const noexcept { return lastCompGainReductionDb; }
     float getLastMainDeEssReductionDb() const noexcept { return mainDeEssReductionDb; }
@@ -63,7 +75,11 @@ private:
                                       int numSamples) noexcept;
     void processTriplePath(juce::AudioBuffer<float>& buffer,
                            const RealtimeState& state,
-                           int numSamples) noexcept;
+                           int numSamples
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+                           , supervox::diagnostics::AudioFlightRecorder* flightRecorder
+#endif
+                           ) noexcept;
     void applyHiddenSpacePolish(juce::AudioBuffer<float>& spaceReturn,
                                 const juce::AudioBuffer<float>& dryVocal,
                                 int numSamples) noexcept;
@@ -204,5 +220,8 @@ private:
     float tubeIdleDetectorPower = 0.0f;
     float tubeIdleWetGain = 0.0f;
     bool tubeIdleStateInitialised = false;
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    supervox::diagnostics::AudioFlightRecorder::WorkCounters flightRecorderWork {};
+#endif
 };
 } // namespace supervox::dsp

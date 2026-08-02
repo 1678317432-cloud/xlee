@@ -30,6 +30,23 @@
 
 namespace
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+void noteDiagnosticGestureOperation(SuperVoxAudioProcessor& processor,
+                                    const juce::String& parameterId) noexcept
+{
+    using Operation = supervox::diagnostics::AudioFlightRecorder::Operation;
+    if (parameterId == supervox::params::GO_AMOUNT)
+        processor.noteDiagnosticOperation(Operation::goGesture);
+    else if (parameterId == supervox::params::SPACE_AMOUNT)
+        processor.noteDiagnosticOperation(Operation::spaceGesture);
+    else if (parameterId.startsWith("DELAY_"))
+        processor.noteDiagnosticOperation(Operation::delayChange);
+    else if (parameterId == supervox::params::ROUTING_ORDER
+             || parameterId.startsWith("ROUTE_MODULE_"))
+        processor.noteDiagnosticOperation(Operation::routingChange);
+}
+#endif
+
 constexpr int editorWidth = 1180;
 constexpr int editorHeight = 664;
 constexpr int editorMinimumWidth = 860;
@@ -242,6 +259,9 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
     : AudioProcessorEditor(&p),
       editorCore(*this, p)
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    p.noteDiagnosticEditorState(true, 1);
+#endif
     setOpaque(true);
     setColour(juce::ResizableWindow::backgroundColourId, juce::Colours::black);
     setResizable(true, true);
@@ -257,7 +277,13 @@ SuperVoxAudioProcessorEditor::SuperVoxAudioProcessorEditor(SuperVoxAudioProcesso
     bringNativeResizeHandleToFront();
 }
 
-SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor() = default;
+SuperVoxAudioProcessorEditor::~SuperVoxAudioProcessorEditor()
+{
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (auto* p = dynamic_cast<SuperVoxAudioProcessor*>(getAudioProcessor()))
+        p->noteDiagnosticEditorState(false, 0);
+#endif
+}
 
 void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 {
@@ -266,6 +292,11 @@ void SuperVoxAudioProcessorEditor::paint(juce::Graphics& g)
 
 void SuperVoxAudioProcessorEditor::resized()
 {
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (auto* p = dynamic_cast<SuperVoxAudioProcessor*>(getAudioProcessor()))
+        p->noteDiagnosticOperation(
+            supervox::diagnostics::AudioFlightRecorder::Operation::resize);
+#endif
     editorCore.setBounds(getLocalBounds());
     bringNativeResizeHandleToFront();
 }
@@ -556,6 +587,17 @@ juce::WebBrowserComponent::Options SuperVoxEditorCore::createBrowserOptions(
                            {
                                editor.handleUi1ParameterGestureStream(payload);
                            }))
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+        .withEventListener("supervoxUiPageChanged",
+                           guardedEventListener(
+                           [] (SuperVoxEditorCore& editor,
+                               const juce::var& payload)
+                           {
+                               const auto page = juce::jlimit(0, 2, static_cast<int>(payload));
+                               editor.processorRef.noteDiagnosticUiPage(
+                                   static_cast<std::uint32_t>(page));
+                           }))
+#endif
         .withNativeFunction("supervoxReady",
                             guardedNativeFunction(
                             [] (SuperVoxEditorCore& editor,
@@ -1493,6 +1535,9 @@ bool SuperVoxEditorCore::beginGesture(const juce::String& parameterId)
     if (parameterId != supervox::params::LANGUAGE_CN)
         gesture.undoState = processorRef.captureUiCommandState();
     activeGestures.emplace(parameterId, std::move(gesture));
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    noteDiagnosticGestureOperation(processorRef, parameterId);
+#endif
     return true;
 }
 
@@ -1648,6 +1693,9 @@ juce::var SuperVoxEditorCore::beginUi2Gesture(const juce::var& payload)
     gesture.undoState = processorRef.captureUiCommandState();
     gesture.startPlainValue = parameter->convertFrom0to1(parameter->getValue());
     activeGestures.emplace(parameterId, std::move(gesture));
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    noteDiagnosticGestureOperation(processorRef, parameterId);
+#endif
     return object({ { "success", true } });
 }
 
@@ -1963,6 +2011,7 @@ juce::var SuperVoxEditorCore::setUi2RoutingPermutation(
         });
 
     const auto undoState = processorRef.captureUiCommandState();
+    [[maybe_unused]] auto routingChanged = false;
     for (std::size_t i = 0; i < routeIds.size(); ++i)
     {
         auto* parameter = routeParameters[i];
@@ -1973,6 +2022,7 @@ juce::var SuperVoxEditorCore::setUi2RoutingPermutation(
         parameter->beginChangeGesture();
         parameter->setValueNotifyingHost(target);
         parameter->endChangeGesture();
+        routingChanged = true;
     }
 
     const auto compatibilityTarget = compatibility->convertTo0to1(
@@ -1983,9 +2033,15 @@ juce::var SuperVoxEditorCore::setUi2RoutingPermutation(
         compatibility->beginChangeGesture();
         compatibility->setValueNotifyingHost(compatibilityTarget);
         compatibility->endChangeGesture();
+        routingChanged = true;
     }
 
     processorRef.commitUiCommand("Change module routing", undoState);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    if (routingChanged)
+        processorRef.noteDiagnosticOperation(
+            supervox::diagnostics::AudioFlightRecorder::Operation::routingChange);
+#endif
     commandStateDirty = true;
     return object({
         { "success", true },
@@ -2014,6 +2070,11 @@ juce::var SuperVoxEditorCore::performUi2DelayTap(const juce::var& payload)
     if (const auto measuredBpm = tapTempoTracker.tap(
             juce::Time::getMillisecondCounterHiRes()))
         processorRef.setTapTempoBpm(*measuredBpm);
+#if SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
+    else
+        processorRef.noteDiagnosticOperation(
+            supervox::diagnostics::AudioFlightRecorder::Operation::tapTempo);
+#endif
 
     sendTempoStateIfChanged(true);
     return buildTempoState();
