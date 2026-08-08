@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -102,6 +103,40 @@ def referenced_asset(index_html: str, suffix: str) -> str:
     return matches[0]
 
 
+def binary_architectures(binary: Path) -> list[str]:
+    """Return Mach-O architectures, or an empty list for a non-fat binary."""
+    try:
+        result = subprocess.run(
+            ["/usr/bin/lipo", "-archs", str(binary)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return result.stdout.split()
+
+
+def verified_archive_occurrences(binary: Path, archive_data: bytes) -> dict[str, int]:
+    """Count the archive once per Mach-O slice, never across a fat container."""
+    architectures = binary_architectures(binary)
+    if len(architectures) <= 1:
+        return {architectures[0] if architectures else "native": binary.read_bytes().count(archive_data)}
+
+    occurrences: dict[str, int] = {}
+    with tempfile.TemporaryDirectory(prefix="supervox-webui-") as temporary_directory:
+        temporary_root = Path(temporary_directory)
+        for architecture in architectures:
+            slice_path = temporary_root / architecture
+            subprocess.run(
+                ["/usr/bin/lipo", str(binary), "-extract", architecture, "-output", str(slice_path)],
+                check=True,
+                capture_output=True,
+            )
+            occurrences[architecture] = slice_path.read_bytes().count(archive_data)
+    return occurrences
+
+
 def verify(args: argparse.Namespace) -> None:
     source_root = args.source_root.resolve()
     webui_root = source_root / "WebUI"
@@ -163,15 +198,15 @@ def verify(args: argparse.Namespace) -> None:
             raise RuntimeError(f"invalid --binary value: {binary_argument!r}")
         binary = Path(filename).resolve()
         binary_data = binary.read_bytes()
-        occurrences = binary_data.count(archive_data)
-        if occurrences != 1:
+        occurrences_by_architecture = verified_archive_occurrences(binary, archive_data)
+        if any(occurrences != 1 for occurrences in occurrences_by_architecture.values()):
             raise RuntimeError(
-                f"{label} must embed exactly one verified WebUI archive, "
-                f"found {occurrences}: {binary}"
+                f"{label} must embed exactly one verified WebUI archive per architecture, "
+                f"found {occurrences_by_architecture}: {binary}"
             )
         print(f"{label}_path={binary}")
         print(f"{label}_sha256={sha256_bytes(binary_data)}")
-        print(f"{label}_webui_archive_occurrences={occurrences}")
+        print(f"{label}_webui_archive_occurrences={occurrences_by_architecture}")
 
 
 def parse_args() -> argparse.Namespace:
