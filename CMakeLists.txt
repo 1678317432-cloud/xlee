@@ -11,7 +11,9 @@ option(SUPERVOX_ENABLE_AUDIO_FLIGHT_RECORDER
        "Enable the diagnostic realtime-safe audio flight recorder." OFF)
 
 if (APPLE AND NOT DEFINED CMAKE_OSX_ARCHITECTURES)
-    set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Build Apple Silicon by default for Logic Pro ARM64." FORCE)
+    # VST3 hosts can run under either native Apple Silicon or Rosetta x86_64.
+    # Ship one universal plugin so the default build remains loadable in both.
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build universal macOS plugin binaries by default." FORCE)
 endif()
 
 # Option A: pass -DJUCE_DIR=/path/to/JUCE from the command line.
